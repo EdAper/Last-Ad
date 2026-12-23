@@ -1,0 +1,10 @@
+{
+  "name": "squad-surge",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "node dev.mjs",
+    "test": "node test.cjs",
+    "build": "node build.mjs"
+  }
+}
