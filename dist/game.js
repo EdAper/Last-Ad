@@ -47,7 +47,7 @@ function beginWave(){
  emit('wave',1)
 }
 function text(str,x,y,size,col=snow,stroke=null,l=3,extra=0,align='center'){
- c.font='700 '+size+'px Surge,sans-serif';c.textAlign=align;c.textBaseline='middle';c.lineJoin='round'
+ c.font='700 '+size+'px LastAdFont,sans-serif';c.textAlign=align;c.textBaseline='middle';c.lineJoin='round'
  y+=size*.056
  if(stroke){c.strokeStyle=stroke;c.lineWidth=l+extra;c.strokeText(str,x,y)}
  if(extra){c.lineWidth=extra;c.strokeStyle=col;c.strokeText(str,x,y)}
@@ -76,7 +76,7 @@ function logo(y,k){
  for(let i of [0,1]){
   const yy=i?24:-24
   at(0,yy,1,()=>{
-   const word=i?'SURGE':'SQUAD'
+   const word=i?'AD':'LAST'
    for(let z=7;z>=0;z-=7)text(word,0,z,63,z?'#1348ac':snow,ink,12,5)
    text(word,0,4,63,i?'#dc4c0f':'#4097ed',null,0,5)
    text(word,0,0,63,i?grad(-23,44,'#ffff87','#ffdb17','#ff9707'):grad(-22,44,'#fff','#fff','#b5eaff'),null,0,5)
@@ -638,6 +638,6 @@ function loop(now){
  }
  paint();lastPaint=mode;requestAnimationFrame(loop)
 }
-Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px Surge')]).then(()=>{
+Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
  resize();document.querySelector('#loading').remove();requestAnimationFrame(loop)
-}).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Squad Surge';loading.onclick=()=>location.reload()})
+}).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Last Ad';loading.onclick=()=>location.reload()})

@@ -13,4 +13,4 @@ createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':types[extname(file)],'Cache-Control':'no-store'})
     res.end(data)
   } catch {res.writeHead(404).end()}
-}).listen(port,'127.0.0.1',()=>console.log('Squad Surge ready at http://127.0.0.1:'+port+'/   (Ctrl+C to stop)'))
+}).listen(port,'127.0.0.1',()=>console.log('Last Ad ready at http://127.0.0.1:'+port+'/   (Ctrl+C to stop)'))

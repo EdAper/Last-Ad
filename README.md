@@ -1,6 +1,6 @@
-# Squad Surge • v10
+# Last Ad • v10
 
-Open this folder in VS Code. The game runs in a browser using JavaScript, Canvas 2D and Web Audio. All gameplay and assets are local. The snapshot matches release 10, including gate timing, glass breaks and pickup chimes.
+Open the extracted Last-Ad folder containing package.json in VS Code. The game runs in a browser using JavaScript, Canvas 2D and Web Audio. All gameplay and assets are local. The snapshot matches release 10, including gate timing, glass breaks and pickup chimes.
 
 ## Play or edit
 
