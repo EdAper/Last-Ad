@@ -112,7 +112,7 @@ function panel(){
   text('Sector '+run.sector+'   •   Wave '+run.wave+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+5 Coins  •  Session only':'+5 Coins'+(award?'  +1 Kukri Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?'Titan had '+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(award?'  +1 Kukri Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?'Titan had '+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,15,won?'#a3ff91':'#ffe882')
   primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
@@ -218,7 +218,7 @@ function boostPanel(){
   text('SECTOR '+n,-153,-253,21,snow,ink,4,.6,'left')
   wallet(96,-254)
   text('BOOSTS',0,-205,34,yellow,ink,6,1)
-  text('Optional  •  This attempt only',0,-170,16,'#bbe7ff')
+  text('Optional  •  One attempt',0,-170,16,'#bbe7ff')
   for(const key of ['rush','troops']){
    const rush=key==='rush',price=boostCosts[key],active=selection[key]
    const y=rush?-100:9,available=active||coins-cost>=price
@@ -240,13 +240,16 @@ function boostPanel(){
    if(available)action((active?'Remove ':'Add ')+title,0,y,322,96,()=>toggleBoost(key))
   }
   if(run.five){
-   text('ARCHER ISLES   •   5 LANES',0,85,17,'#ffdf6f',ink,3,.4)
-   text('Clear guards to hit archers. Dodge arrows!',0,109,14)
-   text('A hit costs 25% of your squad.',0,130,14)
+   text('ARCHER ISLES  •  5 LANES',0,75,16,'#ffdf6f',ink,3,.4)
+   text('Clear guards to hit archers. Dodge arrows!',0,96,14)
+   text('A hit costs 25% of your squad.',0,114,14)
   }else{
    text('Next case  •  Sector '+(Math.ceil(unlocked/5)*5),0,92,18,yellow,ink,3,.4)
-   text('Win to earn 5 Coins.',0,120,15)
+
   }
+  const replay=n<unlocked
+  const reward=(replay?'Replay win':'First win')+'  +'+winCoins(n)+' Coins'+(run.five&&!replay?'  +1 Case':'')
+  text(reward,0,run.five?136:120,15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
   action('Home',0,259,152,44,goHome)

@@ -43,12 +43,18 @@ function writeSuits(){
 readSuits()
 function refreshWallet(){if(lockerSaved)readSuits()}
 function caseCount(){return cases}
+let lastWinCoins=0
+function winCoins(n){
+ const firstWin=n%5===0?30:5
+ return n<unlocked?Math.ceil(firstWin/2):firstWin
+}
 function clearSector(n){
  readProgress();refreshWallet()
+ lastWinCoins=winCoins(n)
  award=n===unlocked&&n%5===0
  if(n===unlocked)unlock(n+1)
  if(award)cases++
- coins+=5
+ coins+=lastWinCoins
  delete losses[n]
  writeSuits()
 }
