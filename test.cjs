@@ -542,3 +542,63 @@ console.log('Passed specialist timing, stats, summon limits and interrupted cast
  r.strike([casts[0].caster],1000)
  step(r,2);assert.equal(casts.length,1)
 }
+
+// Each drop must be shot open and caught on the crossing tick.
+for(const n of [1,5,15,30]){
+ const r=new Run(n),ids=[]
+ r.shot=999
+ for(let j=0;j<55*60;j++){
+  r.count=500
+  if(r.weaponGate){
+   r.x=r.aim=r.weaponGate.x
+   if(j%7===0)r.fire()
+  }
+  r.tick(1/60)
+  if(r.weapon&&!ids.includes(r.weapon))ids.push(r.weapon)
+ }
+ assert.deepEqual(ids.sort(),['laser','minigun','shotgun'])
+ assert.equal(r.weaponGate,null)
+}
+for(const n of [1,5,15])for(const side of [-1,1])for(const shots of [0,21,22])for(const catchIt of [false,true]){
+ const r=new Run(n),lane=side*(r.siege?2:1)
+ r.dropWeapon(lane)
+ const g=r.weaponGate
+ g.z=.4
+ assert.equal(g.hp,22*r.shotDamage)
+ r.fire();assert.equal(g.hp,g.max)
+ r.aim=r.x=lane
+ for(let i=0;i<shots;i++)r.fire()
+ assert.equal(g.hp,(22-shots)*r.shotDamage)
+ assert.equal(r.charge,0);assert.equal(r.lock,1000);assert.equal(r.weapon,null)
+ if(!catchIt)r.aim=r.x=0
+ g.z=.999;r.shot=999;r.tick(.02)
+ assert.equal(r.weaponGate,null)
+ if(!catchIt||shots<22){assert.equal(r.weapon,null);continue}
+ assert.equal(r.weapon,g.weapon);assert.equal(r.weaponTime,4)
+ r.choosing=true;step(r,2);assert.equal(r.weaponTime,4)
+ r.choosing=false;r.count=500;step(r,3.95);assert.equal(r.weapon,g.weapon)
+ step(r,.05);assert.equal(r.weapon,null)
+}
+for(const w of ['laser','minigun','shotgun']){
+ function sample(x){
+  const r=isolated(1)
+  r.count=22;r.x=r.aim=x;r.weapon=w;r.weaponTime=4
+  for(const z of [.85,.6,.4,.2,.1])r.addGuard({x:0,z,hp:1000,speed:0,seed:0,cost:3})
+  return r
+ }
+ const r=sample(0)
+ r.fire()
+ const hits=r.foes.map(f=>f.max-f.hp)
+ if(w==='laser')assert(hits.every(d=>d===Math.round(r.shotDamage*1.15)))
+ if(w==='shotgun')assert(hits[0]>hits[1]&&hits[1]>hits[2]&&hits[3]>0&&!hits[4])
+ if(w==='minigun')assert(hits[0]&&!hits[1]&&r.cadence===2.4)
+ for(const x of [-1,1]){
+  const a=sample(x),b=sample(x);b.weapon=null
+  step(a,2);step(b,2)
+  assert.equal(a.count,b.count);assert.equal(a.lock,b.lock);assert.equal(a.charge,b.charge)
+ }
+ const boosted=sample(0);boosted.rush=4;boosted.permaRush=true
+ assert.equal(boosted.fireRate,1.5)
+ assert.equal(boosted.cadence,r.cadence)
+}
+console.log('Passed weapon rotation, pickup, expiry, pause, damage patterns, boosts and gate economy.')

@@ -8,6 +8,8 @@ class Run {
     const rank=sector-1
     this.scale=1+1.17*(1-Math.exp(-rank/8))
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
+    this.weapon=null;this.weaponTime=0;this.weaponGate=null
+    this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
     this.siege=sector%15===0
     if(this.siege){this.initSiege();return}
     for(let i=0;i<3;i++)this.spawn(.21-.115*i,i===0?2:3,1)
@@ -290,18 +292,71 @@ class Run {
     this.foes=this.foes.filter(f=>f.hp>0)
     if(reorder){this.archers=this.archers.filter(a=>a.hp>0);if(!this.siege)this.ranks()}
   }
+  dropWeapon(x){
+    const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
+    // Freeze the cost on spawn. Rush and the damage buff still help.
+    const hp=22*this.baseDamage
+    this.weaponGate={x,z:0,weapon,hp,max:hp,flash:0}
+  }
+  updateWeapons(dt){
+    this.weaponTime=Math.max(0,this.weaponTime-dt)
+    if(this.weaponTime<1e-8){this.weaponTime=0;this.weapon=null}
+    if(this.siege&&this.time>=this.nextDrop){
+      this.dropWeapon(this.drops%2?2:-2)
+      this.nextDrop+=21
+    }
+    const g=this.weaponGate
+    if(!g)return
+    g.flash=Math.max(0,g.flash-dt)
+    g.z+=.21*dt
+    if(g.z<1)return
+    this.weaponGate=null
+    if(g.hp>0||Math.round(this.x)!==g.x)return
+    this.weapon=g.weapon;this.weaponTime=4
+    this.emit('weapon',g)
+  }
+  // Only combat lanes use the special firing cadence. Gate farming is unchanged.
+  get combatWeapon(){
+    const x=Math.abs(Math.round(this.x))
+    return (this.siege?x<2:x!==1)?this.weapon:null
+  }
+  get cadence(){
+    const w=this.combatWeapon
+    return w==='minigun'?2.4:w==='shotgun'?.5:1
+  }
+  volleyDamage(list,damage,weapon){
+    if(weapon==='laser'){
+      // Pierce every target in the lane once, including a shielded back line.
+      for(const f of list){
+        this.strike([f],Math.round(damage*1.15))
+        if(this.over||this.choosing)break
+      }
+    }else if(weapon==='shotgun'){
+      // A focused blast plus a fan of pellets into the next three ranks.
+      for(const [i,f] of list.slice(0,4).entries()){
+        const close=Math.max(0,Math.min(1,(f.z-.24)/.54))
+        this.strike([f],Math.round(damage*(i===0?2.1+2.1*close:1+close)))
+        if(this.over||this.choosing)break
+      }
+    }else this.strike(list,weapon==='minigun'?Math.round(damage*.72):damage)
+  }
   fire(){
     if(this.choosing)return
-    const lane=Math.round(this.x),damage=this.shotDamage
+    const lane=Math.round(this.x),damage=this.shotDamage,weapon=this.combatWeapon
     let t,kind=''
     const outer=this.siege?2:1
     if(this.siege?Math.abs(lane)<2:!lane||Math.abs(lane)===2){
       const list=this.targets(lane)
       t=list[0];kind='enemy'
-      this.strike(list,damage)
+      this.volleyDamage(list,damage,weapon)
     }else{
       const gate=this.gates.find(g=>g.x===lane&&g.z>.02&&g.n<g.limit)
-      if(gate){
+      const lock=this.weaponGate
+      if(lock&&lock.x===lane&&lock.z>.02&&lock.hp>0){
+        t=lock;kind='gate';lock.flash=.075
+        lock.hp=Math.max(0,lock.hp-damage)
+        if(!lock.hp)this.emit('max',lock)
+      }else if(gate){
         t=gate;kind='gate';gate.flash=.08
         const prev=gate.n
         gate.hits+=damage
@@ -326,19 +381,22 @@ class Run {
         }
       }
     }
-    this.emit('shot',{x:t?t.x:lane,z:t?t.z:-.06,hit:!!t,kind,boss:t?.boss})
+    this.emit('shot',{weapon,lane,x:t?t.x:lane,z:t?t.z:-.06,hit:!!t,kind,boss:t?.boss})
     if(this.backup&&!this.over&&!this.choosing){
       const fronts=(this.siege?[-1,0,1]:this.five?[-2,0,2]:[0]).map(x=>this.targets(x).filter(f=>!f.boss))
       const list=fronts.filter(l=>l.length).sort((a,b)=>b[0].z-a[0].z)[0]
       if(list){
         const {x,z}=list[0]
-        this.strike(list,Math.round(damage*.45))
+        this.strike(list,Math.round(damage*.45/this.cadence))
         this.emit('cover',{x,z})
       }
     }
   }
+  get baseDamage(){
+    return Math.floor(4+Math.min(this.count,36)*.74+Math.max(0,this.count-36)*.15)
+  }
   get shotDamage(){
-    const base=Math.floor(4+Math.min(this.count,36)*.74+Math.max(0,this.count-36)*.15)
+    const base=this.baseDamage
     return this.damageTime>0?Math.round(base*1.25):base
   }
   get fireRate(){return 1+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
@@ -361,6 +419,7 @@ class Run {
       if(this.over)return
     }else this.normalTick(dt)
     if(this.over)return
+    this.updateWeapons(dt)
     this.advance(dt)
   }
   normalTick(dt){
@@ -386,7 +445,9 @@ class Run {
     }
     if(this.nextGate<=0&&this.time<51){
       const x=[-1,1,1,-1,1,-1,1][Math.round((this.time-4)/7)%7]
-      this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
+      const slot=Math.round((this.time-4)/7)
+      if(this.five?[1,4,6].includes(slot):slot%3===0)this.dropWeapon((this.five?-1:1)*(this.drops%2?-1:1))
+      else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
       this.nextGate=7
     }
     if(this.five){
@@ -462,7 +523,7 @@ class Run {
       }
     }
     this.shot-=dt
-    if(this.shot<=0){this.shot+=.115/this.fireRate;this.fire()}
+    if(this.shot<=0){this.shot+=.115/(this.fireRate*this.cadence);this.fire()}
   }
 }
 if(typeof module!=='undefined')module.exports=Run

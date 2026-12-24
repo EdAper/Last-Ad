@@ -372,6 +372,10 @@ function shatterSound(volume){
  }
 }
 function emit(kind,v){
+ if(kind==='weapon'){
+  pickupChime();arrival={...v,at:run.time,caught:true}
+  return
+ }
  if(kind==='summon'){
   const {caster,recruit}=v
   portals.push({fromX:caster.x,fromZ:caster.z,x:recruit.x,z:recruit.z,speed:recruit.speed,time:recruit.born})
@@ -426,10 +430,20 @@ function emit(kind,v){
  }else if(kind==='shot'){
   flash=.083
   const yy=floorY(v.z),to=laneX(v.x,yy),from=laneX(run.x,base),sz=min(1,roadSize/440)
+  if(v.weapon==='laser'){
+   bursts.push({x:from,y:base-65,tx:laneX(v.lane,186),ty:155,t:0,s:sz,weapon:v.weapon})
+  }else if(v.weapon){
+   const spread=v.weapon==='shotgun',n=spread?11:3
+   for(let i=0;i<n;i++){
+    const d=i/(n-1)-.5
+    bursts.push({x:from+d*25,y:base-65,tx:to+d*(spread?116:18)*sz,ty:yy-24-(spread?40*(1-abs(d)*2):0),t:0,s:sz,weapon:v.weapon})
+   }
+  }else{
   const num=min(8,Math.ceil(run.count/3))
   for(let i=0;i<num;i++){
    let off=((i+.5)/num-.5)*sz
    bursts.push({x:from+off*(fiveRoad?70:124),y:base-64,tx:to+off*(v.boss?100:30),ty:yy-(v.boss?54:22),t:-Math.random()*.04,s:sz})
+  }
   }
   beep(192,46,.067,.023,'triangle')
  }else if(kind==='count'){
@@ -481,6 +495,88 @@ function incoming(a,mark){
  })
  c.restore()
 }
+const arsenal={
+ laser:{name:'LASER CANNON',short:'LASER',color:'#57ffff',dark:'#0062d6'},
+ minigun:{name:'MINIGUN',short:'MINIGUN',color:'#ffe455',dark:'#e96a07'},
+ shotgun:{name:'SHOTGUN',short:'SHOTGUN',color:'#ff99ce',dark:'#c51b72'}
+}
+function weaponIcon(id,x,y,k){
+ const a=arsenal[id]
+ at(x,y,k,()=>{
+  c.rotate(-.22)
+  rect(-16,0,10,15,'#2a4160',3,ink,4)
+  rect(-27,-9,30,17,grad(-9,17,'#fff','#9eabce','#384869'),4,ink,4)
+  if(id==='laser'){
+   rect(-6,-8,27,15,a.color,4,ink,4)
+   rect(17,-11,7,21,'#408bc6',2,ink,3)
+   for(let j=0;j<3;j++)rect(-4+7*j,-7,3,13,'#0983c5',1)
+   line(snow,3,-3,-4,16,-4);sparkle(30,0,9,a.color)
+  }else if(id==='minigun'){
+   for(let j=-1;j<=1;j++)rect(-4,j*7-2,33,4,'#ddeeff',1,ink,3)
+   rect(16,-11,6,22,a.color,1,ink,3)
+   oval(-10,6,11,11,ink);oval(-10,6,8,8,a.color);oval(-10,6,4,4,a.dark)
+  }else{
+   for(let j of [-1,1])rect(-4,j*5-3,35,6,'#e1ecff',1,ink,3)
+   rect(0,2,19,10,a.dark,2,ink,3)
+   for(let j=3;j<19;j+=5)rect(j,3,2,7,a.color,1)
+  }
+  rect(-24,-6,13,5,a.color,2)
+ })
+}
+function weaponPickup(g){
+ const a=arsenal[g.weapon],y=floorY(g.z),x=laneX(g.x,y)
+ const k=clip(edge(y)*(fiveRoad?.00196:.00305),.56,1.05)
+ at(x,y,k,()=>{
+  oval(0,0,49,8,a.color+'88')
+  rect(-45,-77,90,74,grad(-77,74,a.dark,ink),10,ink,6)
+  rect(-42,-74,84,68,'#ffffff08',8,a.color,3)
+  for(const d of [-1,1]){
+   rect(d*44-5,-71,10,70,grad(-71,70,a.color,a.dark,a.color),3,ink,3)
+   for(const yy of [-76,-11])rect(d*44-8,yy,16,12,a.color,3,ink,3)
+  }
+  weaponIcon(g.weapon,0,-49+sin(clock*6)*2,1)
+  text(a.short,0,-18,16,a.color,ink,3,.4)
+  const locked=g.hp>0,col=locked?'#ff6267':'#69ff9e'
+  rect(-42,-100,84,27,ink,8,g.flash>0?snow:col,3)
+  if(locked){
+   rect(-37,-80,74,4,'#512744',2)
+   rect(-37,-80,74*g.hp/g.max,4,col,2)
+   text(g.hp+' HP',0,-90,16,snow)
+  }else{
+   text('READY',0,-86,17,col)
+   sparkle(34,-69,6+sin(clock*9)*3,snow)
+  }
+ })
+}
+function weaponHud(){
+ const g=run.weaponGate,id=run.weapon||g?.weapon
+ if(!id)return
+ const a=arsenal[id],active=!!run.weapon
+ const label=active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?g.hp+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
+ const pct=active?run.weaponTime/4:g.hp/g.max
+ at(0,base+82,min(1,W/330),()=>{
+  rect(-121,-19,242,38,'#081d3bf5',13,a.color,2)
+  weaponIcon(id,-94,-3,.61)
+  text(label,18,-4,16,active?a.color:snow,ink,2,.35)
+  rect(-108,9,216,4,'#395277',2)
+  rect(-108,9,216*(active||g.hp?pct:1),4,active?a.color:g.hp?'#ff6267':'#69ff9e',2)
+ })
+}
+function weaponBurst(b){
+ const p=b.t/.146,a=arsenal[b.weapon]
+ if(b.weapon==='laser'){
+  c.save();c.globalAlpha*=1-p
+  for(const [w,col] of [[18,'#00caff55'],[9,a.color],[3,snow]])line(col,w*b.s,b.x,b.y,b.tx,b.ty)
+  oval(b.x,b.y,9,9,snow)
+  c.restore()
+ }else{
+  const x=b.x+(b.tx-b.x)*p,y=b.y+(b.ty-b.y)*p
+  const w=b.weapon==='shotgun'?5:3
+  line(a.dark,w+2,x,y,x+(b.x-b.tx)*.085,y+(b.y-b.ty)*.085)
+  line(a.color,w,x,y,x+(b.x-b.tx)*.075,y+(b.y-b.ty)*.075)
+  oval(x,y,w*.6,w*.6,snow)
+ }
+}
 function movingGate(g){
   if(g.n<g.limit)gate(g.x,g.z,'mod',g.n,0,g.flash>0)
   else{
@@ -495,7 +591,7 @@ function movingGate(g){
 // The marker sits on the same z=1 line used by the simulation.
 function catchLine(g,lane){
  const x=laneX(g.x,base),w=clip(edge(base)*(fiveRoad?.155:.235),40,82)
- const aligned=g.x===lane,good=g.n>0
+ const aligned=g.x===lane,good=g.weapon?g.hp===0:g.n>0
  const col=good?(aligned?'#6aff94':'#ffe452'):'#ff867c'
  const pulse=g.z>.78?.5+.5*sin(clock*19):0
  at(x,base,1,()=>{
@@ -709,7 +805,7 @@ function siegeHud(y){
  const msg=run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3'
  text(msg+(run.permaRush?(run.rush?'   +50% FIRE':'   +25% FIRE'):''),0,y+56,14,yellow,ink,4,.4)
  if(run.damageTime>0){
-  const yy=base+83
+  const yy=run.weapon||run.weaponGate?y+88:base+83
   rect(-90,yy-16,180,32,'#582a09',13,yellow,2)
   text('+25% DMG   '+(Math.ceil(run.damageTime*10)/10).toFixed(1)+'s',0,yy,16,yellow,ink,2,.4)
  }
@@ -738,6 +834,7 @@ function playfield(){
 
   for(let x of (run.siege?[-2,2]:[-1,1])){
    let busy=run.gates.some(g=>g.x===x&&g.n<g.limit&&abs(g.z-.535)<.18)
+   if(run.weaponGate?.x===x&&abs(run.weaponGate.z-.535)<.18)busy=true
    if(busy)c.globalAlpha*=.17
    const depth=gateDepth(x)
    if(x<0)gate(x,depth,'farm',1,run.charge,0,run.bars)
@@ -749,6 +846,7 @@ function playfield(){
    c.globalAlpha=fading?1-t*t*(3-2*t):1
   }
  for(const g of run.gates)movingGate(g)
+ if(run.weaponGate)weaponPickup(run.weaponGate)
  if(run.boss&&!run.siege)enemy(run.boss)
  if(fallenTitan){
   const f=clip((clock-fallenTitan.at)/.72,0,1)
@@ -767,13 +865,14 @@ function playfield(){
   team(run.x,run.count,false)
   return
  }
- for(let b of bursts)if(b.t>0)tracer(b.x,b.y,b.tx,b.ty,b.t/.146,b.s,b.blue)
+ for(let b of bursts)if(b.t>0)b.weapon?weaponBurst(b):tracer(b.x,b.y,b.tx,b.ty,b.t/.146,b.s,b.blue)
  team(run.x,run.count,false)
  if(run.siege){
   for(const g of run.damageGates)damagePickup(g)
   if(run.attack)siegeAttack(run.attack)
  }
  for(const g of run.gates)catchLine(g,lane)
+ if(run.weaponGate)catchLine(run.weaponGate,lane)
  if(arrival)arrivalFx(arrival)
  for(const a of run.arrows)incoming(a,run.arrows.find(b=>b.target===a.target)===a)
  if(run.five&&!run.siege)for(const x of [-2,2]){
@@ -850,6 +949,7 @@ function homeHud(){
  if(!saveOK||!lockerSaved)text('Saves unavailable in this browser',0,536,15,snow,ink,4)
 }
 function hud(){
+ weaponHud()
  let y=topGap+43
  if(run.siege)return siegeHud(y)
  text('S'+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
