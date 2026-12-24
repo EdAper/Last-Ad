@@ -16,7 +16,6 @@ function unlock(next){
  }catch{saveOK=false}
 }
 readProgress()
-if(new URLSearchParams(location.search).get('return')==='8')unlock(8)
 window.addEventListener('storage',e=>{
  if(e.key===progressKey){readProgress();handle=''}
 })
@@ -72,7 +71,7 @@ function sectorSelect(){
    }else if(!open)lockIcon(x,y+17,.73,'#94abd0')
    if(open)action('Sector '+n,x,y,59,63,()=>start(n))
   }
-  text('Crowned sectors have 5 lanes',0,111,15,'#ffe881')
+  text('Crown = 5 lanes + first-clear case',0,111,15,'#ffe881')
   if(sectorPage>0)pill('Prev',-115,155,70,()=>{sectorPage--})
   if(first+pageSize<=unlocked)pill('Next',115,155,70,()=>{sectorPage++})
   text(saveOK?'Cleared  '+(unlocked-1):'Session only',0,155,16,'#a2ebff')
@@ -104,23 +103,7 @@ function instructions(){
 function panel(){
  if(mode==='map')return sectorSelect()
  if(mode==='help')return instructions()
- if(mode==='brief')return modal(()=>{
-  panelBase(426)
-  text('SECTOR '+run.sector,0,-170,19,'#cfedff',ink,3,.5)
-  text('ARCHER ISLES',0,-130,32,yellow,ink,6,1)
-  sprite(3,2,-112,12,86)
-  sprite(3,4,112,12,86)
-  for(let i=-2;i<=2;i++){
-   rect(i*23-9,-75,18,67,abs(i)===2?'#af62ff':i===0?'#ec5b47':'#279cff',5,ink,3)
-   line('#ffffffa0',2,i*23,-60,i*23,-22)
-  }
-  text('Archers join every wave!',0,29,17,'#ffe785')
-  text('Clear the guards to reach the archers.',0,59,15)
-  text('Dodge the marked lane or lose 25%.',0,82,15)
-  primary('START',133,beginWave,true)
-  action('Sectors',0,189,156,41,openSectors)
-  text('Sectors',0,189,16,'#aff1ff')
- })
+ if(mode==='boosts')return boostPanel()
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
   panelBase(422)
@@ -129,7 +112,7 @@ function panel(){
   text('Sector '+run.sector+'   •   Wave '+run.wave+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(award?(saveOK?'Sector '+(run.sector+1)+' unlocked  •  +1 Kukri Case':'Kukri Case earned • session only'):'Replay complete  •  No extra case'):paused?'Your current run is paused':run.boss?'Titan had '+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  const note=won?(!lockerSaved||!saveOK?'+5 Coins  •  Session only':'+5 Coins'+(award?'  +1 Kukri Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?'Titan had '+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,15,won?'#a3ff91':'#ffe882')
   primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
@@ -137,7 +120,7 @@ function panel(){
    else start(run.sector,initialScore)
   },true)
   pill('SECTORS',0,128,180,openSectors,true)
-  const option=paused?'Restart':won?'Skins':'How to play'
+  const option=paused?'Restart':won?'Shop':'How to play'
   if(won&&award){
    crate(-131,179,37);text('Kukri Case',-64,181,16,yellow,ink,2,.35)
    action('Kukri Case',-83,181,153,40,()=>visitSkins(true))
@@ -188,8 +171,84 @@ function powerHud(){
     }
    })
    text(backup?'BACKUP':'RUSH',x+13,3,17,ink,null,0,.6)
-   text(backup?'Auto cover • 5s':'+25% fire • 4s',x+13,21,13,ink)
+   text(backup?'Auto cover • 5s':run.permaRush?'+50% total • 4s':'+25% fire • 4s',x+13,21,13,ink)
    if(mode==='play')action(backup?'Backup':'Rush',x*k,y+10*k,161*k,48*k,()=>run.activate(backup?'backup':'rush'))
   }
+ })
+}
+
+function wallet(x,y){
+ const value=coins.toLocaleString()
+ at(x,y,1,()=>{
+  rect(-55,-15,110,32,'#082059',16,ink,4)
+  rect(-54,-15,108,30,grad(-15,30,'#164282','#082150'),15,'#659fe2',1.5)
+  oval(-38,1,14,14,'#a35207')
+  oval(-38,-1,14,14,grad(-15,28,'#fff99b','#ffb000'))
+  oval(-38,-1,10,10,'#ed890b')
+  oval(-38,0,9,9,'#ffc52e')
+  poly('#fff6a8',-38,-7,-33,0,-38,7,-43,0)
+  text(value,12,0,min(18,105/value.length),yellow,ink,2,.45)
+ })
+}
+let selection={rush:false,troops:false}
+const boostCosts={rush:50,troops:10}
+function troopBonus(n){return 5*((losses[n]||0)+1)}
+function totalCost(){return (selection.rush?boostCosts.rush:0)+(selection.troops?boostCosts.troops:0)}
+function toggleBoost(key){
+ if(mode!=='boosts')return
+ if(selection[key]||coins>=totalCost()+boostCosts[key])selection[key]=!selection[key]
+ handle=''
+}
+function deploy(){
+ if(mode!=='boosts')return
+ refreshWallet()
+ const cost=totalCost()
+ if(coins<cost){selection={rush:false,troops:false};handle='';return}
+ run.permaRush=selection.rush
+ run.extraTroops=selection.troops?troopBonus(run.sector):0
+ run.count+=run.extraTroops
+ run.peak=run.count
+ if(cost){coins-=cost;writeSuits()}
+ beginWave()
+}
+function boostPanel(){
+ modal(()=>{
+  panelBase(588)
+  const n=run.sector,bonus=troopBonus(n),cost=totalCost()
+  text('SECTOR '+n,-153,-253,21,snow,ink,4,.6,'left')
+  wallet(96,-254)
+  text('BOOSTS',0,-205,34,yellow,ink,6,1)
+  text('Optional  •  This attempt only',0,-170,16,'#bbe7ff')
+  for(const key of ['rush','troops']){
+   const rush=key==='rush',price=boostCosts[key],active=selection[key]
+   const y=rush?-100:9,available=active||coins-cost>=price
+   const accent=rush?'#ffdf47':'#6afaff'
+   const title=rush?'Perma-Rush':'Reinforcements'
+   rect(-161,y-46,322,96,'#061f50',17,ink,4)
+   rect(-161,y-48,322,94,grad(y-48,94,active?'#168872':'#144887',active?'#085759':'#09285a'),16,active?'#7dffb9':'#598ed2',2)
+   at(-130,y-9,1,()=>{
+    if(rush){
+     oval(0,0,22,22,'#f68c19')
+     poly('#fff881',-4,-18,13,-18,4,-4,15,-4,-7,19,-4,4,-14,4)
+    }else portrait(equipped,0,0,57)
+   })
+   text(title,-100,y-22,17,accent,ink,3,.4,'left')
+   text(rush?'+25% fire rate':('+'+bonus+' soldiers'),-100,y+1,15,snow,ink,2,0,'left')
+   rect(64,y-32,85,38,active?'#70ffae':available?yellow:'#274777',12,ink,3)
+   text(active?'ON':price+' Coins',106,y-13,15,active||available?ink:'#a4c4e5',null,0,.35)
+   text(rush?'Stacks with Rush for +50% for 4s.':'Lose with this boost: next buy adds 5 more.',0,y+26,13,'#dcf5ff')
+   if(available)action((active?'Remove ':'Add ')+title,0,y,322,96,()=>toggleBoost(key))
+  }
+  if(run.five){
+   text('ARCHER ISLES   •   5 LANES',0,85,17,'#ffdf6f',ink,3,.4)
+   text('Clear guards to hit archers. Dodge arrows!',0,109,14)
+   text('A hit costs 25% of your squad.',0,130,14)
+  }else{
+   text('Next case  •  Sector '+(Math.ceil(unlocked/5)*5),0,92,18,yellow,ink,3,.4)
+   text('Win to earn 5 Coins.',0,120,15)
+  }
+  primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
+  text('Home',0,259,17,'#b9edff')
+  action('Home',0,259,152,44,goHome)
  })
 }

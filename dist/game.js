@@ -110,7 +110,7 @@ function team(x,n,home){
  let s=min(76,roadSize*.176,roadSize*(home?.49:fiveRoad?.213:.332)/(cols*.62),174/(1+.39*(rows-1)))
  if(n<=3)s=min(81,s)
  const xc=laneX(x,base),yy=base-(rows-1)*s*.21
- if(!home&&(run.backup||run.rush)){
+ if(!home&&(run.backup||run.rush||run.permaRush)){
   const hue=run.backup?'#62f7ff':'#ffad21'
   c.beginPath();c.ellipse(xc,base-s*.33,s*cols*.325+5,s*(.61+rows*.176),0,0,TAU)
   c.fillStyle=hue+'30';c.fill();c.lineWidth=3;c.strokeStyle=hue;c.stroke()
@@ -491,12 +491,13 @@ function primary(label,y,cb,small=false){
   if(label.startsWith('PLAY')){
    poly(ink,-91,-15,-91,15,-68,0)
    text(label,18,0,label.length>10?26:30,ink,null,0,1.5)
-  }else text(label,0,0,small?24:27,ink,null,0,1)
+  }else text(label,0,0,small?24:label.includes('COINS')?23:27,ink,null,0,1)
  })
  action(label,0,y,w,h+10,cb)
 }
 function homeHud(){
- logo(94+topGap*.58,min(1.16,W/469))
+ wallet(0,topGap+34)
+ logo(127+topGap*.72,min(.99,W/469))
  const y=722-botGap*.9
  primary('PLAY  •  '+unlocked,y,()=>start(unlocked))
  const dx=min(86,(W-14)/4),w=dx*2-10
@@ -505,14 +506,14 @@ function homeHud(){
  rect(dx-w/2,y+60,w,44,'#461385',13,ink,5)
  rect(dx-w/2,y+57,w,42,grad(y+57,42,'#be67ff','#7525d2'),13,'#f2b5ff',2)
  crate(dx-w*.315,y+76,45)
- text('SKINS',dx+13,y+78,18,snow,ink,3,.6)
+ text('SHOP',dx+13,y+78,18,snow,ink,3,.6)
  if(n){
   const bx=dx+w/2-9
   oval(bx,y+56,16,16,ink);oval(bx,y+56,13,13,'#fa2657')
   text(n>99?'99+':n,bx,y+56,n>99?11:15,snow,ink,2,.48)
  }
- action('Skins',dx,y+79,w,50,()=>visitSkins())
- if(!saveOK)text('Saves unavailable in this browser',0,536,15,snow,ink,4)
+ action('Shop',dx,y+79,w,50,()=>visitSkins())
+ if(!saveOK||!lockerSaved)text('Saves unavailable in this browser',0,536,15,snow,ink,4)
 }
 function hud(){
  let y=topGap+43
@@ -521,6 +522,7 @@ function hud(){
  rect(-88,y+15,176*min(1,run.time/56),8,yellow,4)
  for(let i=1;i<=3;i++)rect(-90+45*i,y+13,3,12,ink)
  text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
+ if(run.permaRush)text(run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
  if(run.boss){
   text('TITAN  •  '+run.boss.hp+' HP',0,y+85,20,'#ffdc43',ink,6,1)
   rect(-137,y+104,274,17,ink,9)
@@ -571,7 +573,8 @@ function changeMode(newMode){mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
  if(sector>unlocked)return
  arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
- if(run.five)changeMode('brief');else beginWave()
+ selection={rush:false,troops:false}
+ changeMode('boosts')
 }
 function pause(){if(mode==='play')changeMode('pause')}
 function showHelp(){pausedFrom=mode;changeMode('help')}
@@ -597,7 +600,7 @@ canvas.onpointercancel=e=>{if(pointer===e.pointerId){run.aim=round(run.aim);poin
 window.addEventListener('keydown',e=>{
  if(e.repeat)return
  if(e.key==='Escape'||e.key.toLowerCase()==='p'){
-  if(inWardrobe())leaveWardrobe();else if(mode==='map')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
+  if(mode==='boosts')goHome();else if(inWardrobe())leaveWardrobe();else if(mode==='map')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
  }
  if(mode==='play'){
   if(e.key==='1')run.activate('backup')
@@ -610,6 +613,7 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();audio()
   if(mode==='home')start(unlocked)
   else if(mode==='play')pause()
+  else if(mode==='boosts')deploy()
   else if(mode!=='map')controls[0]?.cb()
  }
 })
@@ -631,6 +635,7 @@ function loop(now){
   shake-=dt;red-=dt;flash-=dt;banner-=dt
   if(run.over){
    if(run.over==='won')clearSector(run.sector)
+   else loseSector(run)
    changeMode(run.over);jingle(mode==='won')
    high=max(high,run.score);try{localStorage.surgeRecord=high}catch{}
    red=shake=0

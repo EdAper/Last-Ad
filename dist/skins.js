@@ -1,12 +1,11 @@
-// Each first clear is one case. Each opened case adds exactly one unique suit.
-// This also credits players who cleared sectors before the collection existed.
 const suitKey='surgeSuits1'
+// Relative weights total 782. Round only for the case screen.
 const tiers=[
  ['STANDARD',0,'#d2ebff','#3483cf'],
- ['COMMON',50,'#82ff9f','#109761'],
- ['RARE',27,'#68ecff','#1360e6'],
- ['EPIC',15,'#ee9dff','#8133df'],
- ['LEGENDARY',6,'#ffed66','#ef780c'],
+ ['COMMON',625,'#82ff9f','#109761'],
+ ['RARE',125,'#68ecff','#1360e6'],
+ ['EPIC',25,'#ee9dff','#8133df'],
+ ['LEGENDARY',5,'#ffed66','#ef780c'],
  ['ULTRA MEGA SICKTASTIC',2,'#ffe779','#f21478']
 ]
 const outfits=[
@@ -17,6 +16,8 @@ const outfits=[
 const gallery=[0,1,2,3,4,5,6,7,8,11,9,10]
 const suitSheets=[0,1,2,3,4,5,6,7,8,9,10,12]
 let owned=[0],equipped=0,preview=0,lockerFrom='home',revealAt=0,award=false,lockerSaved=true
+const refunds=[0,10,20,40,100,500],prices=[0,30,60,120,300,1500]
+let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
 function readSuits(){
  try{
   const state=JSON.parse(localStorage.getItem(suitKey)||'{}')
@@ -24,43 +25,76 @@ function readSuits(){
    owned=gallery.filter(id=>!id||state.owned.includes(id))
    equipped=owned.includes(state.equipped)?state.equipped:0
   }
+  // Freeze the old unspent case balance before purchases and repeats become possible.
+  if(state.version!==11){
+   cases=max(0,unlocked-owned.length)
+   writeSuits()
+  }else{
+   coins=state.coins;cases=state.cases;losses=state.losses
+  }
  }catch{lockerSaved=false}
 }
-readSuits()
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({owned,equipped}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
-function caseCount(){return max(0,unlocked-owned.length)}
+readSuits()
+function refreshWallet(){if(lockerSaved)readSuits()}
+function caseCount(){return cases}
 function clearSector(n){
- readProgress()
- award=n===unlocked
- if(award)unlock(n+1)
+ readProgress();refreshWallet()
+ award=n===unlocked&&n%5===0
+ if(n===unlocked)unlock(n+1)
+ if(award)cases++
+ coins+=5
+ delete losses[n]
+ writeSuits()
+}
+function loseSector(r){
+ if(!r.extraTroops)return
+ refreshWallet()
+ losses[r.sector]=(losses[r.sector]||0)+1
+ writeSuits()
+}
+function buySkin(id){
+ refreshWallet()
+ if(mode!=='skins'||preview!==id||owned.includes(id)||!gallery.includes(id))return
+ const price=prices[outfits[id][1]]
+ if(coins<price)return
+ if(confirmSkin!==id){confirmSkin=id;handle='';return}
+ coins-=price;owned.push(id);confirmSkin=-1;writeSuits()
 }
 window.addEventListener('storage',e=>{
  if(e.key===suitKey){readSuits();handle=''}
 })
 function chances(){
  const choices=tiers.map(([name,weight],tier)=>{
-  const ids=gallery.filter(id=>outfits[id][1]===tier&&!owned.includes(id))
+  const ids=gallery.filter(id=>outfits[id][1]===tier)
   return {ids,weight:ids.length?weight:0}
  })
  const total=choices.reduce((sum,g)=>sum+g.weight,0)
  return choices.map(g=>({...g,prob:total?g.weight/total:0}))
+}
+function caseTier(groups,random){
+ let ticket=floor(random*groups.reduce((sum,g)=>sum+g.weight,0))
+ return groups.find(g=>(ticket-=g.weight)<0)
 }
 function openCase(){
  if(mode!=='cases'&&mode!=='reveal')return
  if(mode==='reveal'&&clock-revealAt<1)return
  readProgress()
  if(lockerSaved)readSuits()
- if(!caseCount()||owned.length===gallery.length){changeMode('cases');return}
+ if(!caseCount()){changeMode('cases');return}
  const groups=chances().filter(g=>g.weight)
- let roll=Math.random(),group=groups[groups.length-1]
- for(const g of groups)if((roll-=g.prob)<0){group=g;break}
+ const group=caseTier(groups,Math.random())
  preview=group.ids[floor(Math.random()*group.ids.length)]
- owned.push(preview);writeSuits()
+ cases--
+ duplicate=owned.includes(preview)?refunds[outfits[preview][1]]:0
+ if(duplicate)coins+=duplicate
+ else owned.push(preview)
+ writeSuits()
  revealAt=clock;changeMode('reveal')
  tones([165,220,330,440],.105,.21,.08)
  beep(160,940,.66,.11,'triangle')
@@ -68,12 +102,13 @@ function openCase(){
  if(outfits[preview][1]>=4)tones([1047,1319,1568,2093],.112,.5,.075,'sine',.93)
 }
 function equipSuit(){
+ refreshWallet()
  if(!owned.includes(preview))return
  equipped=preview;writeSuits();changeMode('skins')
  tones([523,784,1047],.086,.24,.08)
 }
 function visitSkins(openBox=false){
- lockerFrom=mode;preview=equipped
+ lockerFrom=mode;preview=equipped;confirmSkin=-1
  changeMode(openBox?'cases':'skins')
 }
 function leaveWardrobe(){
@@ -128,7 +163,7 @@ function suitButton(label,y,cb,w=205,gold=true){
  rect(-w/2,y-h/2+5,w,h,gold?'#af4908':'#10429a',14,ink,5)
  rect(-w/2,y-h/2,w,h,gold?grad(y-23,46,'#fffa78','#ffbc0f'):grad(y-23,46,'#44baff','#1663d9'),14,ink,4)
  rect(-w/2+2,y-21,w-4,42,'#0000',12,gold?'#fff293':'#9ce8ff',2)
- text(label,0,y,19,gold?ink:snow,gold?null:ink,3,.77)
+ text(label,0,y,label.startsWith('CONFIRM')?17:19,gold?ink:snow,gold?null:ink,3,.77)
  action(label,0,y,w,52,cb)
 }
 function wardrobe(){
@@ -143,14 +178,13 @@ function wardrobe(){
   if(skin){
    if(mode==='skins')rays(191,165,hi)
    closeBadge(34)
-   text('SKINS',0,33,32,yellow,ink,6,1.2)
-   rect(100,21,69,27,'#082e73',13,'#629fea',1)
-   text(owned.length+'/'+gallery.length,134,34,15,snow,ink,2,.5)
+   text('SHOP',-26,33,30,yellow,ink,6,1.2)
+   wallet(110,34)
    for(const j of [0,1]){
-    const x=j?82:-82,selected=mode===(j?'soon':'skins'),label=j?'Coming soon':'Soldiers'
+    const x=j?82:-82,selected=mode===(j?'soon':'skins'),label=j?'Coming soon':'Skins  '+owned.length+'/'+gallery.length
     rect(x-81,65,162,39,selected?'#ffdf45':'#0a459a',12,ink,3)
     text(label,x,84,16,selected?ink:snow,null,0,.36)
-    action(label,x,84,160,43,()=>changeMode(j?'soon':'skins'))
+    action(label,x,84,160,43,()=>{confirmSkin=-1;changeMode(j?'soon':'skins')})
    }
    if(mode==='soon')comingSoon()
    else collection()
@@ -167,11 +201,17 @@ function collection(){
  rarity(preview,291)
  text(outfits[preview][0],0,325,27,snow,ink,6,1)
  if(owned.includes(preview)&&equipped!==preview)suitButton('EQUIP',369,equipSuit,174)
- else{
-  const locked=preview!==equipped
-  rect(-96,350,192,38,'#0a386e',18,locked?'#88bcf3':'#6df9a6',2)
-  if(locked)lockIcon(-70,369,.88,snow)
-  text(locked?'In Kukri Cases':'EQUIPPED',locked?9:0,369,16,locked?snow:'#85ffb4',ink,2,.4)
+ else if(equipped===preview){
+  text('EQUIPPED',0,369,18,'#85ffb4',ink,3,.5)
+ }else{
+  const price=prices[outfits[preview][1]]
+  if(coins>=price){
+   const id=preview
+   suitButton((confirmSkin===id?'CONFIRM':'BUY')+'  •  '+price+' COINS',369,()=>buySkin(id),264)
+  }else{
+   rect(-125,349,250,40,'#072960',16,'#74beed',2)
+   text(price+' COINS  •  NEED '+(price-coins)+' MORE',0,369,15,yellow,ink,2,.25)
+  }
  }
  gallery.forEach((id,index)=>{
   const x=(index%4-1.5)*83,y=437+floor(index/4)*79
@@ -187,7 +227,7 @@ function collection(){
    if(have){line(snow,2.7,bx-6,by,bx-1,by+5,bx+6,by-4)}
    else lockIcon(bx,by,.84,snow)
   }
-  action('Preview '+outfits[id][0],x,y,77,73,()=>{preview=id;beep(393,587,.11,.04)})
+  action('Preview '+outfits[id][0],x,y,77,73,()=>{confirmSkin=-1;preview=id;beep(393,587,.11,.04)})
  })
 }
 function comingSoon(){
@@ -220,33 +260,30 @@ function caseBanner(){
  text(n===1?'1 case saved':n+' cases saved',-69,705,14,snow,ink,2,0,'left')
  rect(68,675,85,38,'#ffcc25',12,ink,3)
  text('VIEW',110,694,16,ink,null,0,.52)
- action('Kukri Case',0,694,332,86,()=>changeMode('cases'))
+ action('Kukri Case',0,694,332,86,()=>{confirmSkin=-1;changeMode('cases')})
 }
 function casePage(){
- const n=caseCount(),done=owned.length===gallery.length
+ const n=caseCount()
  rays(208,208,'#ffc146')
  closeBadge(38)
  text('KUKRI CASE',10,38,29,yellow,ink,6,1)
  text(n+(n===1?' CASE':' CASES')+' SAVED',0,87,16,snow,ink,4,.4)
  oval(0,303,98,17,'#15074777')
  crate(0,204+sin(clock*2)*4,243)
- text('Earn one on each first sector clear.',0,348,16,snow,ink,3)
- if(done){
-  text('Collection complete!',0,445,24,yellow,ink,5,1)
-  text('Extra cases stay saved for future skins.',0,487,14)
-  suitButton('BACK TO SKINS',633,leaveWardrobe)
-  return
- }
+ text('First clear of sectors 5, 10, 15, …',0,348,16,snow,ink,3)
  rect(-164,379,328,248,'#130e52df',19,'#ab82ff',2)
- text('NEXT CASE ODDS',0,405,17,'#f1ceff',ink,3,.45)
+ text('RARITY',-147,405,14,'#f1ceff',ink,3,.45,'left')
+ text('ODDS',87,405,14,'#f1ceff',ink,3,.45,'right')
+ text('REPEAT',145,405,14,'#f1ceff',ink,3,.45,'right')
  const groups=chances()
  for(let j=1;j<=5;j++){
   const y=412+j*37,[name,,hi]=tiers[j],g=groups[j]
   if(j>1)line('#ffffff25',1,-146,y-18,146,y-18)
-  text(name,-147,y,14,hi,null,0,.3,'left')
-  text(g.weight?Number((100*g.prob).toFixed(1))+'%':'Owned',146,y,14,snow,null,0,0,'right')
+  text(name,-147,y,j===5?12:14,hi,null,0,.3,'left')
+  text((100*g.prob).toFixed(5)+'%',87,y,13,snow,null,0,0,'right')
+  text('+'+refunds[j],145,y,15,yellow,null,0,0,'right')
  }
- text('One new soldier skin per case. No repeats.',0,650,14)
+ text('Duplicate skins turn into Coins.',0,650,14)
  if(n)suitButton('OPEN CASE',703,openCase,244)
  else suitButton('BACK TO SKINS',703,leaveWardrobe,223,false)
 }
@@ -264,15 +301,16 @@ function reveal(t){
   const x=sin(a)*v*f,y=345+cos(a)*v*f+112*f*f
   if(y<749)at(x,y,1,()=>{c.rotate(a+t*6);rect(-3,-7,6,13,[hi,yellow,snow,'#ff6aaf'][i%4],2)})
  }
- text('SKIN UNLOCKED!',0,110,30,yellow,ink,6,1)
+ text(duplicate?'DUPLICATE  •  +'+duplicate+' COINS':'SKIN UNLOCKED!',0,110,duplicate?24:30,yellow,ink,6,1)
  at(0,315,1-Math.exp(-f*11)*cos(f*17),()=>podium(id,106,290))
  rarity(id,471)
  text(name,0,517,35,snow,ink,7,1.4)
  if(f<.35)rect(-W, -100,2*W,1000,'rgba(255,255,255,'+(.92*(1-f/.35))+')')
  if(t<1)return
  closeBadge(39)
+ if(duplicate)wallet(0,155)
  suitButton('EQUIP',593,equipSuit,229)
- if(caseCount()&&owned.length<gallery.length)suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
+ if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
  text('Back to skins',0,714,16,snow,ink,3)
  action('Back to skins',0,714,174,42,leaveWardrobe)
 }

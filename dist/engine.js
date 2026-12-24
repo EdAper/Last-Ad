@@ -3,7 +3,7 @@ class Run {
   constructor(sector=1,score=0,emit=()=>{}){
     const five=sector%5===0, count=7+Math.min(5,Math.floor(sector/2))+(five?2:0)
     Object.assign(this,{sector,score,emit,time:0,count,peak:count,kills:0,x:0,aim:0,wave:1,foes:[],gates:[],lock:1000,charge:0,respawn:0,shot:0,spawner:1.25,nextGate:4,seq:0,boss:null,over:'',
-      five,extent:five?2:1,archers:[],arrows:[],picks:0,backup:0,rush:0,volley:0,flankTimer:4})
+      five,extent:five?2:1,archers:[],arrows:[],permaRush:false,extraTroops:0,picks:0,backup:0,rush:0,volley:0,flankTimer:4})
     // The opening rush and the Titan have separate, bounded difficulty curves.
     const rank=sector-1
     this.scale=1+1.17*(1-Math.exp(-rank/8))
@@ -123,6 +123,7 @@ class Run {
       }
     }
   }
+  get fireRate(){return 1+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
   tick(dt){
     if(this.over)return
     this.time+=dt
@@ -210,7 +211,7 @@ class Run {
       }
     }
     this.shot-=dt
-    if(this.shot<=0){this.shot+=.115/(this.rush?1.25:1);this.fire()}
+    if(this.shot<=0){this.shot+=.115/this.fireRate;this.fire()}
   }
 }
 if(typeof module!=='undefined')module.exports=Run
