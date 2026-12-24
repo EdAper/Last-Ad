@@ -21,7 +21,7 @@ class Run {
     this.titanHP=13500+Math.min(4500,(this.sector/15-1)*750)
     this.boss={boss:true,x:0,z:.15,hp:this.titanHP,max:this.titanHP,phase:1}
     this.dwell=2.5;this.patrol=0;this.attackIndex=0;this.nextAttack=5/1.5;this.attack=null
-    this.marks=0;this.damageGates=[];this.nextArcher=5;this.archerIndex=0
+    this.guardRow=0;this.marks=0;this.damageGates=[];this.nextArcher=5;this.archerIndex=0
     this.spawner=2.15;this.volley=3;this.choosing=false;this.perk=null
     this.siegeGuards()
     this.siegeArcher()
@@ -29,9 +29,12 @@ class Run {
   get enemySpeed(){return this.boss.phase===2?1.12:1}
   get archerHP(){return this.boss.phase===2?200:150}
   siegeGuards(){
+    const row=this.guardRow++
     for(const x of [-1,0,1]){
       const hp=48+8*this.boss.phase
-      this.foes.push({x,z:.36,seed:this.seq++,hp,max:hp,speed:.091*this.enemySpeed,cost:3})
+      const role=row%2&&x===(Math.floor(row/2)+Math.floor(row/6)+this.sector/15)%3-1
+        ?['runner','heavy','summoner'][Math.floor(row/2)%3]:null
+      this.addGuard({x,z:.36,seed:this.seq++,hp,speed:.091*this.enemySpeed,cost:3},role)
     }
   }
   siegeArcher(){
@@ -53,7 +56,7 @@ class Run {
     const b=this.boss
     if(b.phase===1&&2*b.hp<=b.max){
       b.phase=2
-      for(const f of this.foes)f.speed*=this.enemySpeed
+      for(const f of this.foes){f.speed*=this.enemySpeed;if(f.calls)f.minionSpeed*=this.enemySpeed}
       for(const a of this.archers){
         a.hp=Math.ceil(a.hp*this.archerHP/a.max)
         a.max=this.archerHP
@@ -187,13 +190,36 @@ class Run {
     }
     this.damageGates=this.damageGates.filter(g=>g.z<1)
   }
+  // Replace one guard per selected row. Opening rows introduce all three
+  // threats before wave two. Later rows vary with the sector.
+  addGuard(f,role){
+    if(role==='runner'){
+      f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
+    }else if(role==='heavy'){
+      f.heavy=true
+      f.hp=this.siege?Math.ceil(f.hp*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale)
+      f.hp*=2
+      f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
+    }else if(role==='summoner'){
+      f.minionHP=f.hp;f.minionCost=f.cost;f.minionSpeed=f.speed
+      f.hp=Math.ceil(f.hp*2.4);f.speed*=.8
+      f.calls=this.five?1:2;f.cast=1.05
+    }
+    f.role=role||'grunt';f.max=f.hp
+    this.foes.push(f)
+  }
   spawn(z,num,wave){
     const pattern=[0,-.29,.29]
+    const index=this.seq-3
+    const cycle=['runner',null,'heavy',null,'summoner',this.five?null:'heavy',null,'runner','heavy']
+    const opening=['runner',null,'heavy',null,'summoner',null,'runner',null,null]
+    // Vary the approach after the first sector while keeping the first runner early.
+    const slot=index<9?(index===0?0:1+(index-1+(this.five?0:(this.sector-1)%4))%8):(index+this.sector*2)%9
     for(let i=0;i<num;i++){
       const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
-      const heavy=wave>=2&&i===0&&(this.seq+Math.floor((this.sector-1)/5))%3===0
-      const hp=Math.ceil((heavy?82:18+wave*4)*this.scale)
-      this.foes.push({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,max:hp,speed:(.157+wave*.013)*(heavy?.9:1),cost:heavy?9:wave>2?4:3,heavy})
+      const role=index>=0&&i===0?(index<9?opening:cycle)[slot]:null
+      const hp=Math.ceil((18+wave*4)*this.scale)
+      this.addGuard({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
     }
     this.seq++
   }
@@ -403,6 +429,7 @@ class Run {
   }
   advance(dt){
     let front=.905
+    const recruits=[]
     for(let f of this.foes){
       if(f.titan){
         f.z=Math.min(front,f.z+dt*f.speed)
@@ -415,9 +442,18 @@ class Run {
         continue
       }
       f.z+=dt*f.speed
+      if(f.calls&&f.z<.82&&(f.cast-=dt)<=0){
+        f.calls--;f.cast=1.8
+        const hp=f.minionHP
+        const recruit={role:'grunt',summoned:true,x:this.siege?f.x:(f.x>0?-.28:.28),z:f.z+.145,
+          hp,max:hp,seed:f.seed+7+f.calls,speed:f.minionSpeed,cost:f.minionCost,born:this.time}
+        recruits.push(recruit)
+        this.emit('summon',{caster:f,recruit})
+      }
       if(f.z>=1){this.change(-f.cost,f.x,1);if(this.over)return}
     }
     this.foes=this.foes.filter(f=>f.z<1)
+    if(recruits.length)this.foes.push(...recruits)
     if(this.boss&&!this.siege){
       let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077))
       if(b.z>=.91&&(b.cool-=dt)<=0){

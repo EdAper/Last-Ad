@@ -20,7 +20,7 @@ for(const lane of [-1,1]){
  const r=isolated(),log=[]
  r.emit=(k,v)=>log.push([k,v])
  r.count=180
- for(let i=0;i<60;i++){r.spawn(.1,2,1);r.fire()}
+ for(let i=0;i<60;i++){r.spawn(.1,2,1);r.fire();r.fire()}
  assert(r.kills>=60)
  assert(!r.picks&&!r.activate('rush'))
  r.aim=r.x=1
@@ -500,3 +500,45 @@ console.log('Passed phase-specific lanes, attack frequency, enemy acceleration a
  }finally{Math.random=random}
 }
 console.log('Passed all mortar patterns, impact lanes and contiguous charges.')
+
+// Every road introduces all three enemies, with no additions to the first pack.
+for(const n of [1,2,3,4,5,10,15,20,30,105,999]){
+ const r=new Run(n),seen=new Set()
+ assert(r.foes.every(f=>!f.role||f.role==='grunt'))
+ r.shot=100
+ for(let j=0;j<840;j++){
+  r.count=200;r.tick(1/60)
+  for(const f of r.foes)seen.add(f.role)
+ }
+ for(const role of ['runner','heavy','summoner'])assert(seen.has(role),n+' missing '+role)
+}
+for(const n of [1,5,15]){
+ const r=isolated(n)
+ r.shot=99
+ for(const role of ['runner','heavy','summoner'])r.addGuard({x:0,z:.1,hp:22,speed:.1,cost:3,seed:1},role)
+ const [runner,heavy,mage]=r.foes
+ assert(runner.hp===15&&runner.speed===.2)
+ assert(heavy.hp===2*(r.siege?Math.ceil(22*1.75):Math.ceil(48*r.scale))&&heavy.speed<.1&&heavy.cost>3)
+ for(let i=0;i<300;i++)r.advance(1/60)
+ const adds=r.foes.filter(f=>f.summoned)
+ assert.equal(adds.length,n===1?2:1)
+ assert(adds.every(f=>!f.calls&&f.role==='grunt'&&f.hp===22&&f.cost===3&&f.speed===.1&&f.z>mage.z))
+ const stopped=isolated(n)
+ stopped.shot=99
+ stopped.addGuard({x:0,z:.1,hp:30,speed:.1,cost:3,seed:1},'summoner')
+ stopped.strike(stopped.foes,100)
+ for(let i=0;i<300;i++)stopped.advance(1/60)
+ assert.equal(stopped.foes.length,0)
+}
+console.log('Passed specialist timing, stats, summon limits and interrupted casts.')
+{
+ const r=isolated(1),casts=[]
+ r.shot=100;r.emit=(kind,v)=>{if(kind==='summon')casts.push(v)}
+ r.addGuard({x:0,z:0,hp:22,speed:.17,cost:3,seed:2},'summoner')
+ step(r,1);assert.equal(casts.length,0)
+ step(r,.1);assert.equal(casts.length,1)
+ assert.equal(casts[0].recruit.max,22)
+ assert(r.foes.includes(casts[0].recruit))
+ r.strike([casts[0].caster],1000)
+ step(r,2);assert.equal(casts.length,1)
+}
