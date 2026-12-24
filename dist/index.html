@@ -780,18 +780,36 @@ function openCase(){
  if(lockerSaved)readSuits()
  if(!caseCount()){changeMode('cases');return}
  const groups=chances().filter(g=>g.weight)
- const group=caseTier(groups,Math.random())
- preview=group.ids[floor(Math.random()*group.ids.length)]
+ preview=drawSkin(groups)
  cases--
  duplicate=owned.includes(preview)?refunds[outfits[preview][1]]:0
  if(duplicate)coins+=duplicate
  else owned.push(preview)
  writeSuits()
- revealAt=clock;changeMode('reveal')
+ reel=Array.from({length:reelStop+5},(_,i)=>i===reelStop?preview:drawSkin(groups))
+ spinAt=clock
+ changeMode('rolling')
  tones([165,220,330,440],.105,.21,.08)
  beep(160,940,.66,.11,'triangle')
- tones([523,659,784,1047,1319],.084,.5,.089,'triangle',.64)
- if(outfits[preview][1]>=4)tones([1047,1319,1568,2093],.112,.5,.075,'sine',.93)
+}
+// The saved award is fixed before animation. Other slots are independent
+// draws from the same distribution, including the two adjacent cards.
+const reelStart=4,reelStop=33,spinTime=4.2,holdTime=.56
+let reel=[],spinAt=0
+function drawSkin(groups){
+ const group=caseTier(groups,Math.random())
+ return group.ids[floor(Math.random()*group.ids.length)]
+}
+function reelPosition(seconds){
+ const remaining=1-clip(seconds/spinTime,0,1)
+ return reelStop-(reelStop-reelStart)*remaining**2.18
+}
+function finishSpin(){
+ if(mode!=='rolling')return
+ revealAt=clock-.65
+ changeMode('reveal')
+ tones([523,659,784,1047,1319],.084,.5,.089,'triangle',0)
+ if(outfits[preview][1]>=4)tones([1047,1319,1568,2093],.112,.5,.075,'sine',.29)
 }
 function equipSuit(){
  refreshWallet()
@@ -804,10 +822,11 @@ function visitSkins(openBox=false){
  changeMode(openBox?'cases':'skins')
 }
 function leaveWardrobe(){
+ if(mode==='rolling')return finishSpin()
  if(mode==='reveal'&&clock-revealAt<1)return
  changeMode(mode==='skins'?lockerFrom:'skins')
 }
-function inWardrobe(){return ['skins','soon','cases','reveal'].includes(mode)}
+function inWardrobe(){return ['skins','soon','cases','rolling','reveal'].includes(mode)}
 function portrait(id,x,y,d){
  const r=heroes.naturalWidth/4
  c.drawImage(heroes,id%4*r,floor(id/4)*r,r,r,x-d/2,y-d/2,d,d)
@@ -882,6 +901,7 @@ function wardrobe(){
    else collection()
    caseBanner()
   }else if(mode==='cases')casePage()
+  else if(mode==='rolling')rolling(k)
   else reveal(t)
   if(!lockerSaved||!saveOK)text('Session only • storage unavailable',0,749,13,'#ffd37c',ink,3)
  })
@@ -979,13 +999,61 @@ function casePage(){
  if(n)suitButton('OPEN CASE',703,openCase,244)
  else suitButton('BACK TO SKINS',703,leaveWardrobe,223,false)
 }
+function reelCard(id,x,locked){
+ const [name,tier]=outfits[id],[,,hi,lo]=tiers[tier]
+ at(x,0,1,()=>{
+  rect(-49,-74,98,148,grad(-74,148,lo,'#121942'),11,locked?yellow:hi,locked?4:1.6)
+  rect(-46,-71,92,5,hi,3)
+  poly('#ffffff10',-46,-60,43,-60,-46,18)
+  oval(0,24,33,6,'#070b3266')
+  portrait(id,0,-17,95)
+  text(name,0,42,name.length>11?11:13,snow,ink,2,.18)
+  for(let i=0;i<tier;i++){
+   const dx=(i-(tier-1)/2)*11
+   poly(hi,dx,54,dx+4,59,dx,64,dx-4,59)
+  }
+ })
+}
+function rolling(k){
+ const elapsed=clock-spinAt
+ if(elapsed>=spinTime+holdTime){finishSpin();return reveal(clock-revealAt)}
+ const pos=reelPosition(elapsed),stopped=elapsed>=spinTime
+ const half=min(375,W/(2*k)-10),y=364
+ const accent=stopped?tiers[outfits[preview][1]][2]:yellow
+ rays(183,192,accent)
+ text('KUKRI CASE',0,55,30,yellow,ink,6,1)
+ crate(0,168+3*sin(clock*3),165)
+ rect(-half,y-94,half*2,188,'#100c36',18,ink,6)
+ rect(-half,y-94,half*2,188,'#100c36',18,'#a17ffa',2)
+ at(0,y,1,()=>{
+  c.beginPath();c.rect(-half+4,-85,half*2-8,170);c.clip()
+  for(let i=max(0,floor(pos)-4);i<=min(reel.length-1,floor(pos)+4);i++){
+   const x=(i-pos)*108
+   if(abs(x)>half+52)continue
+   reelCard(reel[i],x,stopped&&i===reelStop)
+   if(stopped&&i!==reelStop)rect(x-50,-75,100,150,'#09062588',11)
+  }
+  const shade=c.createLinearGradient(-half,0,half,0)
+  shade.addColorStop(0,'#100c36ed');shade.addColorStop(.22,'#100c3600')
+  shade.addColorStop(.78,'#100c3600');shade.addColorStop(1,'#100c36ed')
+  rect(-half,-85,half*2,170,shade)
+ })
+ for(const side of [-1,1])at(0,y,1,()=>{
+  poly(ink,-22,105,22,105,0,70)
+  poly(yellow,-16,102,16,102,0,77)
+  line('#fffbd2',3,-11,99,11,99)
+ },side)
+ text(stopped?outfits[preview][0]:'OPENING…',0,518,25,accent,ink,5,.75)
+ if(stopped)rarity(preview,559)
+ else{
+  rect(-92,551,184,8,'#130c52',4)
+  rect(-92,551,184*clip(elapsed/spinTime,0,1),8,yellow,4)
+ }
+ text(caseCount()+' CASE'+(caseCount()===1?'':'S')+' LEFT',0,625,15,'#dcd7ff',ink,3,.3)
+ if(!stopped)suitButton('SKIP',696,()=>{if(clock-spinAt>.35)finishSpin()},150,false)
+}
 function reveal(t){
  const id=preview,[name,tier]=outfits[id],hi=tiers[tier][2]
- if(t<.65){
-  rays(365,180+t*150,yellow)
-  at(sin(t*75)*10*t,359,1+t*.35,()=>{c.rotate(.09*sin(t*43));crate(0,0,251)})
-  return
- }
  const f=t-.65
  rays(326,271,hi)
  for(let i=0;i<56;i++){
