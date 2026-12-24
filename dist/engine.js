@@ -2,17 +2,190 @@
 class Run {
   constructor(sector=1,score=0,emit=()=>{}){
     const five=sector%5===0, count=7+Math.min(5,Math.floor(sector/2))+(five?2:0)
-    Object.assign(this,{sector,score,emit,time:0,count,peak:count,kills:0,x:0,aim:0,wave:1,foes:[],gates:[],lock:1000,charge:0,respawn:0,shot:0,spawner:1.25,nextGate:4,seq:0,boss:null,over:'',
+    Object.assign(this,{sector,score,emit,time:0,count,peak:count,kills:0,x:0,aim:0,wave:1,foes:[],gates:[],lockMax:1000,bars:4,damageTime:0,lock:1000,charge:0,respawn:0,shot:0,spawner:1.25,nextGate:4,seq:0,boss:null,over:'',
       five,extent:five?2:1,archers:[],arrows:[],permaRush:false,extraTroops:0,picks:0,backup:0,rush:0,volley:0,flankTimer:4})
     // The opening rush and the Titan have separate, bounded difficulty curves.
     const rank=sector-1
     this.scale=1+1.17*(1-Math.exp(-rank/8))
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
+    this.siege=sector%15===0
+    if(this.siege){this.initSiege();return}
     for(let i=0;i<3;i++)this.spawn(.21-.115*i,i===0?2:3,1)
     if(five){
       this.reinforce()
       this.flank(-2);this.flank(2)
     }
+  }
+  initSiege(){
+    this.count=this.peak=24
+    this.titanHP=13500+Math.min(4500,(this.sector/15-1)*750)
+    this.boss={boss:true,x:0,z:.15,hp:this.titanHP,max:this.titanHP,phase:1}
+    this.dwell=2.5;this.patrol=0;this.attackIndex=0;this.nextAttack=5/1.5;this.attack=null
+    this.marks=0;this.damageGates=[];this.nextArcher=5;this.archerIndex=0
+    this.spawner=2.15;this.volley=3;this.choosing=false;this.perk=null
+    this.siegeGuards()
+    this.siegeArcher()
+  }
+  get enemySpeed(){return this.boss.phase===2?1.12:1}
+  get archerHP(){return this.boss.phase===2?200:150}
+  siegeGuards(){
+    for(const x of [-1,0,1]){
+      const hp=48+8*this.boss.phase
+      this.foes.push({x,z:.36,seed:this.seq++,hp,max:hp,speed:.091*this.enemySpeed,cost:3})
+    }
+  }
+  siegeArcher(){
+    for(let i=0;i<3;i++){
+      const x=[0,-1,1][this.archerIndex++%3]
+      if(this.archers.some(a=>a.x===x))continue
+      const hp=this.archerHP
+      this.archers.push({x,z:.294,archer:true,hp,max:hp,seed:this.seq++,cool:this.boss.phase===2?2:3})
+      break
+    }
+  }
+  spawnTitan(){
+    const hp=Math.round(this.boss.max*.10)
+    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.enemySpeed*(this.perk==='weaker' ? .022 : .044),cool:.8,seed:0}
+    this.foes.push(titan)
+    return titan
+  }
+  phaseBreak(){
+    const b=this.boss
+    if(b.phase===1&&2*b.hp<=b.max){
+      b.phase=2
+      for(const f of this.foes)f.speed*=this.enemySpeed
+      for(const a of this.archers){
+        a.hp=Math.ceil(a.hp*this.archerHP/a.max)
+        a.max=this.archerHP
+        a.cool*=2/3
+      }
+      this.volley*=2/3
+      this.nextAttack/=1.5
+      this.choosing=true
+      this.escort=this.spawnTitan()
+      // Restart the reinforcement clock with a Titan, then alternate every 2.5s.
+      this.nextArcher=2.5
+      this.nextTitan=5
+      this.emit('halfway')
+    }
+  }
+  choosePerk(key){
+    if(!this.choosing||!['gates','weaker'].includes(key))return false
+    this.perk=key
+    this.choosing=false
+    if(key==='gates'){
+      this.lockMax=500;this.bars=2
+      // Keep the fraction already earned on each gate.
+      this.charge=Math.floor(this.charge/2)
+      this.lock=Math.ceil(this.lock/2)
+    }else{
+      this.escort.speed*=.5
+      this.rounding=0
+      if(this.attack)this.attack.duration=this.attack.ram?2.25:1.95
+    }
+    return true
+  }
+  planAttack(){
+    const b=this.boss,i=this.attackIndex++,ram=i%3===2
+    const width=b.phase+1
+    const aim=Math.round(this.x)
+    let lanes,center
+    if(ram){
+      const start=Math.max(-2,Math.min(3-width,aim-(width===2?i%2:Math.floor(width/2))))
+      lanes=Array.from({length:width},(_,j)=>start+j)
+      center=start+(width-1)/2
+    }else{
+      // Keep the aimed lane, then sample distinct targets without replacement.
+      const pool=[-2,-1,0,1,2].filter(x=>x!==aim)
+      lanes=[aim]
+      while(lanes.length<width)lanes.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0])
+      lanes.sort((a,b)=>a-b)
+      center=aim
+    }
+    this.attack={ram,lanes,center,origin:b.x,p:0,duration:(ram?2.25:1.95)/(this.perk==='weaker'?1:2)}
+    this.emit(ram?'charge':'mortar',this.attack)
+  }
+  get arrowTime(){
+    const base=this.perk==='weaker'?1.95:.975
+    return this.siege&&this.boss.phase===2?base*.8:base
+  }
+  siegeTick(dt){
+    const b=this.boss,lane=Math.round(this.x)
+    const route=[0,-1,1,0,1,-1]
+    const target=route[this.patrol%route.length]
+    if((this.spawner-=dt)<=0){this.siegeGuards();this.spawner=2.65-.23*b.phase}
+    if((this.nextArcher-=dt)<=1e-8){this.siegeArcher();this.nextArcher+=5.8-.4*b.phase}
+    if(b.phase===2&&(this.nextTitan-=dt)<=1e-8){
+      this.spawnTitan()
+      this.nextTitan+=5
+    }
+    this.nextAttack-=dt
+    this.volley-=dt
+    const gateSoon=this.damageGates.some(g=>g.z>.52)
+    if(!this.attack&&this.nextAttack<=0&&(b.phase===2||!this.arrows.length)&&!gateSoon)this.planAttack()
+    const a=this.attack
+    const clamp=t=>Math.max(0,Math.min(1,t))
+    const smooth=t=>clamp(t)**2*(3-2*clamp(t))
+    if(a){
+      a.p+=dt/a.duration
+      if(a.ram){
+        const retreat=smooth((a.p-1)/.32)
+        b.x=a.origin+(Math.max(-1,Math.min(1,a.center))-a.origin)*smooth(a.p*2)*(1-retreat)
+        b.z=.15+.79*smooth((a.p-.72)/.28)*(1-retreat)
+      }
+      if(!a.hit&&a.p>=1){
+        a.hit=true
+        const hit=a.lanes.includes(lane)
+        this.emit('land',{x:hit?lane:a.center,hit,clear:true})
+        if(hit)this.change(-Math.ceil(this.count*(a.ram ? .48 : .30)),lane,1)
+        if(this.over)return
+      }
+      if(a.p>=(a.ram?1.32:1.1)){
+        if(a.ram)b.x=a.origin
+        b.z=.15;this.attack=null
+        // Increase start-to-start rate, preserving the original wind-up and retreat.
+        const active=a.duration*(a.ram?1.32:1.1)
+        const rate=b.phase===2?2.25:1.5
+        this.nextAttack=(4.9-.55*b.phase+active)/rate-active
+      }
+    }
+    // Allow strafing during phase-two mortar flight; the shells keep their launch origin.
+    if(!a||(b.phase===2&&!a.ram)){
+      const dx=target-b.x
+      b.x+=Math.sign(dx)*Math.min(Math.abs(dx),dt*2.4*this.enemySpeed)
+      if(b.x===target&&(this.dwell-=dt)<=0){
+        this.patrol++;this.dwell=2.65-.22*b.phase
+      }
+    }
+    // Slowed arrows may still be flying during the next warning. Leave at least
+    // one safe lane and keep their impacts separated from the next boss hit.
+    const arrowWindow=b.phase===1?this.arrowTime+.2:this.perk==='weaker' ? .35 : this.arrowTime+.03
+    for(const archer of this.archers)archer.cool-=dt
+    const retreatShot=this.perk==='weaker'&&this.attack?.ram&&this.attack.hit&&this.attack.p<1.16
+    if((retreatShot||(!this.attack&&this.nextAttack>arrowWindow))&&this.volley<=0&&!gateSoon){
+      const archer=this.archers.find(u=>u.cool<=0)
+      if(archer){
+        const arrow={from:archer.x,z:archer.z,target:lane,p:0}
+        this.arrows.push(arrow);this.emit('arrow',arrow)
+        archer.cool=b.phase===2?4:6;this.volley=b.phase===2?2:3
+      }
+    }
+    for(const arrow of this.arrows){
+      if((arrow.p+=dt/this.arrowTime)>=1){
+        const hit=lane===arrow.target
+        this.emit('land',{x:arrow.target,hit,clear:true})
+        if(hit)this.change(-Math.ceil(this.count*.20),lane,1)
+        if(this.over)return
+      }
+    }
+    this.arrows=this.arrows.filter(u=>u.p<1)
+    for(const g of this.damageGates){
+      if((g.z+=dt*.15)>=1&&!lane){
+        this.damageTime=4
+        this.emit('damageGate')
+      }
+    }
+    this.damageGates=this.damageGates.filter(g=>g.z<1)
   }
   spawn(z,num,wave){
     const pattern=[0,-.29,.29]
@@ -47,6 +220,12 @@ class Run {
     return true
   }
   change(amount,x,z,fromGate=false){
+    // Carry half-soldier rounding between hits, so two 3-damage hits cost 3.
+    if(amount<0&&this.perk==='weaker'){
+      const loss=-amount/2+this.rounding
+      amount=-Math.ceil(loss)
+      this.rounding=loss+amount
+    }
     if(!amount)return
     const n=Math.max(0,this.count+amount)
     this.emit('count',{amount:n-this.count,x,z,fromGate})
@@ -57,7 +236,7 @@ class Run {
   // another lane, but it must clear that lane's guards to reach an archer.
   targets(lane){
     const list=this.foes.filter(f=>f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
-    if(!lane&&this.boss)list.push(this.boss)
+    if(this.boss&&(this.siege?Math.round(this.boss.x)===lane:!lane))list.push(this.boss)
     for(const a of this.archers)if(a.x===lane)list.push(a)
     return list.sort((a,b)=>b.z-a.z)
   }
@@ -67,21 +246,30 @@ class Run {
       f.flash=.073
       const used=Math.min(f.hp,dmg)
       f.hp-=used;dmg-=used
+      if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
-        this.score+=f.boss?2000:f.archer?125:f.heavy?100:25;this.kills++
+        this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){this.over='won';this.score+=5*this.count;break}
-        if(f.archer){this.change(3,f.x,f.z);reorder=true}
+        if(f.archer){
+          if(!this.siege)this.change(3,f.x,f.z)
+          reorder=true
+          if(this.siege&&++this.marks===3){
+            this.marks=0;this.damageGates.push({z:.24})
+          }
+        }
       }
       if(!dmg)break
     }
     this.foes=this.foes.filter(f=>f.hp>0)
-    if(reorder){this.archers=this.archers.filter(a=>a.hp>0);this.ranks()}
+    if(reorder){this.archers=this.archers.filter(a=>a.hp>0);if(!this.siege)this.ranks()}
   }
   fire(){
-    const lane=Math.round(this.x),damage=Math.floor(4+Math.min(this.count,36)*.74+Math.max(0,this.count-36)*.15)
+    if(this.choosing)return
+    const lane=Math.round(this.x),damage=this.shotDamage
     let t,kind=''
-    if(!lane||Math.abs(lane)===2){
+    const outer=this.siege?2:1
+    if(this.siege?Math.abs(lane)<2:!lane||Math.abs(lane)===2){
       const list=this.targets(lane)
       t=list[0];kind='enemy'
       this.strike(list,damage)
@@ -95,14 +283,14 @@ class Run {
         if(gate.n===0)gate.n=1
         if(prev<0&&gate.n>0)this.emit('flip',gate)
         if(gate.n===gate.limit)this.emit('max',gate)
-      }else if(lane===-1){
-        t={x:-1,z:.535};kind='farm';this.charge++
-        if(this.charge>=4){this.charge=0;this.change(1,-1,t.z)}
+      }else if(lane===-outer){
+        t={x:lane,z:.535};kind='farm';this.charge++
+        if(this.charge>=this.bars){this.charge=0;this.change(1,lane,t.z)}
       }else if(!this.respawn){
-        t={x:1,z:.535};kind='lock'
+        t={x:lane,z:.535};kind='lock'
         this.lock=Math.max(0,this.lock-damage)
         if(!this.lock){
-          this.change(99,1,t.z);this.score+=500;this.respawn=20
+          this.change(99,lane,t.z);this.score+=500;this.respawn=20
           // A saved choice or an active power occupies the same slot.
           if(this.picks||this.rush||this.backup)this.emit('full')
           else{
@@ -113,8 +301,8 @@ class Run {
       }
     }
     this.emit('shot',{x:t?t.x:lane,z:t?t.z:-.06,hit:!!t,kind,boss:t?.boss})
-    if(this.backup&&!this.over){
-      const fronts=(this.five?[-2,0,2]:[0]).map(x=>this.targets(x).filter(f=>!f.boss))
+    if(this.backup&&!this.over&&!this.choosing){
+      const fronts=(this.siege?[-1,0,1]:this.five?[-2,0,2]:[0]).map(x=>this.targets(x).filter(f=>!f.boss))
       const list=fronts.filter(l=>l.length).sort((a,b)=>b[0].z-a[0].z)[0]
       if(list){
         const {x,z}=list[0]
@@ -123,9 +311,14 @@ class Run {
       }
     }
   }
+  get shotDamage(){
+    const base=Math.floor(4+Math.min(this.count,36)*.74+Math.max(0,this.count-36)*.15)
+    return this.damageTime>0?Math.round(base*1.25):base
+  }
   get fireRate(){return 1+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
   tick(dt){
-    if(this.over)return
+    if(this.over||this.choosing)return
+    this.damageTime=Math.max(0,this.damageTime-dt)
     this.time+=dt
     for(const key of ['rush','backup'])if(this[key]){
       this[key]-=dt
@@ -136,6 +329,15 @@ class Run {
     }
     const move=dt*(this.five?9:6)
     this.x+=Math.max(-move,Math.min(move,this.aim-this.x))
+    if(this.respawn>0){this.respawn=Math.max(0,this.respawn-dt);if(!this.respawn)this.lock=this.lockMax}
+    if(this.siege){
+      this.siegeTick(dt)
+      if(this.over)return
+    }else this.normalTick(dt)
+    if(this.over)return
+    this.advance(dt)
+  }
+  normalTick(dt){
     const w=Math.min(5,Math.floor(this.time/14)+1)
     if(w!==this.wave){
       this.wave=w
@@ -150,7 +352,7 @@ class Run {
       }
       this.emit('wave',w)
     }
-    if(this.respawn>0){this.respawn=Math.max(0,this.respawn-dt);if(!this.respawn)this.lock=1000}
+
     this.spawner-=dt;this.nextGate-=dt
     if(w<5&&this.spawner<=0){
       this.spawn(-.06,(w===1?2:3)-(this.five&&this.seq%2===0?1:0),w)
@@ -178,7 +380,7 @@ class Run {
         next.cool=4.4;this.volley=.88;this.emit('arrow',arrow)
       }
       for(const a of this.arrows){
-        a.p+=dt/1.8
+        a.p+=dt/this.arrowTime
         if(a.p>=1){
           const hit=Math.round(this.x)===a.target
           this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
@@ -198,12 +400,25 @@ class Run {
       if(this.over)return
     }
     this.gates=this.gates.filter(g=>g.z<1)
+  }
+  advance(dt){
+    let front=.905
     for(let f of this.foes){
+      if(f.titan){
+        f.z=Math.min(front,f.z+dt*f.speed)
+        front=Math.max(.225,f.z-.14)
+        if(f.z>=.905&&(f.cool-=dt)<=0){
+          f.cool=this.perk==='weaker'?2.8:1.4;f.slam=.24
+          this.change(-16,0,1)
+          if(this.over)return
+        }
+        continue
+      }
       f.z+=dt*f.speed
       if(f.z>=1){this.change(-f.cost,f.x,1);if(this.over)return}
     }
     this.foes=this.foes.filter(f=>f.z<1)
-    if(this.boss){
+    if(this.boss&&!this.siege){
       let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077))
       if(b.z>=.91&&(b.cool-=dt)<=0){
         this.change(-28,0,1);b.cool=.88;b.slam=.24

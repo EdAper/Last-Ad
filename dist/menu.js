@@ -59,9 +59,12 @@ function sectorSelect(){
    const x=(j%5-2)*64,y=-98+floor(j/5)*74
    const edgeColor=current?'#fff9bb':special?'#d9abff':open?'#7de4ff':'#48679f'
    const fill=current?['#fff566','#ffad11']:special?open?['#bb78ff','#702cdd']:['#554280','#352c61']:open?['#2aa7ff','#1654ce']:['#27497c','#193760']
+   if(n%15===0){
+    fill[0]=open?'#ff9359':'#9f4768';fill[1]=open?'#dc2342':'#572044'
+   }
    rect(x-26,y-26,52,57,ink,13,ink,4)
    rect(x-26,y-27,52,53,grad(y-26,52,...fill),12,edgeColor,current?5:2)
-   text(n,x,y-2,n<100?23:17,current?ink:open?snow:'#a5b9dc',open&&!current?ink:null,3,.7)
+   text(n,x,y-2,n<100?23:17,current&&n%15!==0?ink:open?snow:'#a5b9dc',open&&!current?ink:null,3,.7)
    if(special){
     poly('#ffcb46',x-12,y-24,x-14,y-35,x-6,y-30,x,y-38,x+6,y-30,x+14,y-35,x+12,y-24)
    }
@@ -71,7 +74,7 @@ function sectorSelect(){
    }else if(!open)lockIcon(x,y+17,.73,'#94abd0')
    if(open)action('Sector '+n,x,y,59,63,()=>start(n))
   }
-  text('Crown = 5 lanes + first-clear case',0,111,15,'#ffe881')
+  text('Crown = 5 lanes   •   Red = Admiral Claw',0,111,15,'#ffe881')
   if(sectorPage>0)pill('Prev',-115,155,70,()=>{sectorPage--})
   if(first+pageSize<=unlocked)pill('Next',115,155,70,()=>{sectorPage++})
   text(saveOK?'Cleared  '+(unlocked-1):'Session only',0,155,16,'#a2ebff')
@@ -89,7 +92,7 @@ function instructions(){
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
    ['BACKUP','For 5s, extra shots hit the','nearest foe except the Titan.'],
    ['RUSH','Fire 25% faster for 4 seconds.','Works against the Titan.'],
-   ['5 LANES','Clear the flanks for +3 per','archer. Arrows cost 25%.']
+   ['5 LANES','Archer Isles: +3 per archer.','Claw: 3 kills give a DMG gate.']
   ]
   let y=-199
   rows.forEach(([name,...lines],i)=>{
@@ -100,19 +103,52 @@ function instructions(){
   primary('GOT IT',245,()=>changeMode(pausedFrom),true)
  })
 }
+function siegeChoice(){
+ modal(()=>{
+  panelBase(476)
+  text('TITAN SURGE',0,-192,29,yellow,ink,6,1)
+  text('3 lanes  •  Faster attacks  •  Titans every 5s',0,-151,16,snow,ink,2,.2)
+  for(const gates of [true,false]){
+   const y=gates?-65:79,accent=gates?'#ffe25e':'#82fbff'
+   const name=gates?'Better Gates':'Weaker Boss'
+   rect(-158,y-58,316,122,'#0b2047',17,ink,4)
+   rect(-158,y-61,316,120,grad(y-61,120,...(gates?['#71400c','#422240']:['#224d93','#112662'])),17,accent,2)
+   at(-115,y,1,()=>{
+    if(gates){
+     for(const j of [-1,1])rect(22*j-4,-24,8,48,accent,3,ink,3)
+     rect(-19,-20,38,40,'#fc8b16',2)
+     text('+',0,-1,27,snow,ink,3,1)
+    }else{
+     poly(ink,-26,-20,0,-29,26,-20,23,9,0,30,-23,9)
+     poly(accent,-22,-17,0,-25,22,-17,19,7,0,25,-19,7)
+     poly('#215196',-17,-14,0,-20,17,-14,14,5,0,19,-14,5)
+     line(snow,5,-10,-6,0,3,10,-6)
+    }
+   })
+   text(name,-74,y-30,22,accent,ink,3,.65,'left')
+   text(gates?'+1 needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
+   text(gates?'+99 needs 500 damage.':'Take 50% less damage.',-74,y+23,15,snow,ink,2,0,'left')
+   action(name,0,y,316,120,()=>{
+    if(mode==='perk'&&run.choosePerk(gates?'gates':'weaker'))changeMode('play')
+   })
+  }
+  text('CHOOSE ONE  •  BATTLE PAUSED',0,193,15,'#acdfff',ink,3,.5)
+ })
+}
 function panel(){
+ if(mode==='perk')return siegeChoice()
  if(mode==='map')return sectorSelect()
  if(mode==='help')return instructions()
  if(mode==='boosts')return boostPanel()
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
   panelBase(422)
-  const title=paused?'PAUSED':won?'TITAN DOWN!':'SQUAD DOWN'
+  const title=paused?'PAUSED':won?(run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
   text(title,0,-167,33,yellow,ink,7,1.6)
-  text('Sector '+run.sector+'   •   Wave '+run.wave+'   •   '+run.kills+' KOs',0,-113,17)
+  text('Sector '+run.sector+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(award?'  +1 Kukri Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?'Titan had '+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(award?'  +1 Kukri Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,15,won?'#a3ff91':'#ffe882')
   primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
@@ -136,6 +172,7 @@ function powerHud(){
  const ready=run.picks>0&&!active
  at(0,y,k,()=>{
   if(!active&&!ready){
+   if(run.siege&&run.time>=slotNoticeUntil)return
    const tip=run.time<slotNoticeUntil?'+99 soldiers only':run.time<4?'Drag or tap a lane':run.five&&run.arrows.length?'Dodge the marked lane!':'Break +99 for a power-up'
    rect(-125,-19,250,38,'#09234dde',19,'#80caff',2)
    text(tip,0,0,16,snow,ink,2,.25)
@@ -146,7 +183,7 @@ function powerHud(){
    rect(-144,-37,288,67,'#0b244dee',18,col,2)
    const gateOnly=!run.respawn||run.time<slotNoticeUntil
    const timer=(Math.ceil(active*10)/10).toFixed(1)
-   text((rush?'RUSH':'BACKUP')+'   •   '+timer+'s'+(gateOnly?'   •   +99 ONLY':''),0,-15,gateOnly?16:19,col,ink,2,.65)
+   text((rush&&run.backup?'RUSH + BACKUP':rush?'RUSH':'BACKUP')+'   •   '+timer+'s'+(gateOnly&&!(rush&&run.backup)?'   •   +99 ONLY':''),0,-15,gateOnly?16:19,col,ink,2,.65)
    rect(-121,4,242,12,'#05162b',6)
    rect(-119,6,238*active/(rush?4:5),8,col,4)
    return
@@ -239,7 +276,11 @@ function boostPanel(){
    text(rush?'Stacks with Rush for +50% for 4s.':'Lose with this boost: next buy adds 5 more.',0,y+26,13,'#dcf5ff')
    if(available)action((active?'Remove ':'Add ')+title,0,y,322,96,()=>toggleBoost(key))
   }
-  if(run.five){
+  if(run.siege){
+   text('ADMIRAL CLAW',0,75,16,'#ffdf6f',ink,3,.4)
+   text('Choose an upgrade at half health.',0,95,14)
+   text('3 archer KOs unlock a +25% DMG gate.',0,113,14)
+  }else if(run.five){
    text('ARCHER ISLES  •  5 LANES',0,75,16,'#ffdf6f',ink,3,.4)
    text('Clear guards to hit archers. Dodge arrows!',0,96,14)
    text('A hit costs 25% of your squad.',0,114,14)

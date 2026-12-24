@@ -85,7 +85,7 @@ for(const power of ['rush','backup'])for(const timing of ['active','last frame',
   step(r,24);assert.equal(r.picks,1)
  }
 }
-for(const s of [5,10,15,40]){
+for(const s of [5,10,20,40]){
  const r=new Run(s),a=r.archers[0],b=r.archers[1],guard=r.foes.find(f=>f.x===-2)
  r.x=r.aim=-2;r.fire();assert(guard.hp<guard.max);assert.equal(a.hp,a.max)
  r.x=r.aim=0;r.shot=999
@@ -110,12 +110,12 @@ for(const s of [5,10,15,40]){
  v.emit=(k,val)=>{if(k==='arrow'||k==='land')events.push([k,val,v.time])}
  v.count=200;v.shot=999;v.flankTimer=999
  step(v,4.2);assert.equal(v.count,150);assert.equal(events[1][0],'land')
- step(v,1);v.aim=1;step(v,1.2);assert.equal(v.count,150)
+ step(v,.35);v.aim=1;step(v,1.85);assert.equal(v.count,150)
  assert(!events[3][1].hit)
  step(v,.6);assert(events[4][2]-events[0][2]<4.5)
 }
 // An empty flank never redirects regular shots to the center.
-for(const sector of [5,10,15,40])for(const lane of [-2,2]){
+for(const sector of [5,10,20,40])for(const lane of [-2,2]){
  const r=new Run(sector),shots=[]
  r.emit=(kind,v)=>{if(kind==='shot')shots.push(v)}
  r.x=r.aim=lane
@@ -156,6 +156,8 @@ function verifyClear(n,expect){
   if(${j}%9===0)run.aim=run.boss||run.foes.some(f=>f.z>.74)?0:run.gates.find(g=>g.z>.62)?.x??(run.foes.some(f=>f.z>.54)?0:run.count<18||run.respawn?-1:1)
   loop(last+50)`)
  }
+ assert.equal(test('mode'),'victory')
+ test('for(let i=0;i<24;i++)loop(last+60)')
  assert.equal(test('mode'),'won')
  assert.equal(test('unlocked'),expect)
  test=load()
@@ -198,17 +200,20 @@ test=load()
 assert.equal(test("visitSkins(true);openCase();preview=10;equipSuit();equipped"),0)
 for(let i=1;i<=15;i++){
  test('clearSector('+i+')')
- assert.equal(test('coins'),i*5+Math.floor(i/5)*25)
- assert.equal(test('lastWinCoins'),i%5===0?30:5)
+ assert.equal(test('coins'),i*5+Math.floor(i/5)*25+Math.floor(i/15)*70)
+ assert.equal(test('lastWinCoins'),i%15===0?100:i%5===0?30:5)
  assert.equal(test('caseCount()'),Math.floor(i/5))
  assert.equal(test('award'),i%5===0)
 }
 test('clearSector(5)')
-assert.equal(test('coins'),165)
+assert.equal(test('coins'),235)
 assert.equal(test('lastWinCoins'),15)
 test('clearSector(1)')
 assert.equal(test('lastWinCoins'),3)
-assert.equal(load()('coins'),168)
+assert.equal(load()('coins'),238)
+test('clearSector(15)')
+assert.equal(test('lastWinCoins'),50)
+assert.equal(load()('coins'),288)
 assert.equal(test('caseCount()'),3)
 assert.equal(test('award'),false)
 assert.equal(test('chances().map(g=>g.weight).join(",")'),'0,625,125,25,5,2')
@@ -294,3 +299,204 @@ for(const sector of [5,8])for(const x of [-1,1])for(const n of [-4,8,14])for(con
  assert.equal(r.picks,0)
 }
 console.log('Passed 24 gate arrival tests across both road layouts.')
+
+// Every sector page ends in one Admiral Claw. It never enters the wave loop.
+for(const sector of [15,30,45,150,1500]){
+ const r=new Run(sector)
+ assert(r.siege&&r.boss&&r.five)
+ assert.equal(r.count,24)
+ assert.deepEqual(r.foes.map(f=>f.x),[-1,0,1])
+ assert.equal(r.targets(0).at(-1),r.boss)
+ assert.equal(r.targets(-1).length,1)
+ r.x=r.aim=-2
+ for(let i=0;i<4;i++)r.fire()
+ assert.equal(r.count,25)
+ r.x=r.aim=2;r.lock=1;r.fire()
+ assert.equal(r.count,124);assert.equal(r.picks,1)
+ r.count=20
+ r.strike([r.boss],r.boss.max/2-1)
+ assert(!r.choosing)
+ r.strike([r.boss],1)
+ assert(r.choosing)
+ const before=JSON.stringify(r)
+ step(r,3)
+ assert.equal(JSON.stringify(r),before)
+ assert(r.choosePerk('gates'))
+ assert(!r.choosePerk('weaker'))
+ assert.equal(r.count,20)
+ r.strike([r.boss],1)
+ assert(!r.choosing)
+ assert.equal(r.boss.phase,2)
+ assert.equal(r.bars,2)
+ r.x=r.aim=-2;r.fire();r.fire();assert.equal(r.count,21)
+ r.respawn=.01;r.tick(.02);assert.equal(r.lock,500)
+ r.strike([r.boss],r.boss.hp)
+ assert.equal(r.over,'won')
+}
+for(const sector of [1,5,10,14,16,20,25,31])assert(!new Run(sector).siege)
+for(const lane of [0,1]){
+ const r=new Run(15)
+ r.siegeArcher();r.siegeArcher()
+ for(const a of [...r.archers])r.strike([a],a.hp)
+ assert.equal(r.count,24);assert.equal(r.damageGates.length,1);assert.equal(r.marks,0)
+ r.x=r.aim=lane;r.permaRush=true;r.picks=1;r.damageGates[0].z=.999
+ r.tick(.016)
+ assert.equal(r.damageGates.length,0);assert.equal(r.picks,1)
+ assert.equal(r.fireRate,1.25)
+ assert.equal(r.damageTime,lane===0?4:0)
+ const dmg=r.shotDamage
+ assert(r.activate('rush'));assert.equal(r.fireRate,1.5)
+ assert.equal(r.shotDamage,dmg)
+ step(r,4.1);assert.equal(r.fireRate,1.25);assert.equal(r.damageTime,0)
+}
+for(const index of [0,1,2,5])for(const dodge of [false,true]){
+ const r=new Run(15);r.count=100;r.shot=999
+ r.attackIndex=index;r.boss.phase=index===5?2:1;r.planAttack()
+ assert.equal(r.attack.lanes.length,r.boss.phase+1)
+ if(dodge)r.aim=[-2,-1,1,2].find(x=>!r.attack.lanes.includes(x))
+ step(r,3.1)
+ assert.equal(r.count,dodge?100:index<2?70:52)
+ assert.equal(r.boss.z,.15)
+}
+{
+ const r=new Run(15),seen=new Set()
+ r.shot=999
+ for(let i=0;i<6000;i++){
+  r.count=100;r.tick(1/60)
+  assert(Math.abs(r.boss.x)<=1);seen.add(Math.abs(r.boss.x)<.5?0:Math.round(r.boss.x))
+  assert(r.archers.length<=3&&r.archers.every(a=>Math.abs(a.x)<=1))
+  assert(r.foes.length<=12&&r.foes.every(a=>Math.abs(a.x)<=1))
+  assert(!r.attack||!r.arrows.length)
+ }
+ assert.equal(r.wave,1);assert.deepEqual([...seen].sort(),[-1,0,1])
+}
+console.log('Passed Admiral Claw phases, charge and mortar dodges, gate positions, patrol, archer cap and damage catches.')
+
+for(const index of [0,2]){
+ const r=new Run(15)
+ r.attackIndex=index;r.planAttack()
+ const slow=index===0?1.95:2.25
+ assert.equal(r.attack.duration,slow/2)
+ r.tick(.1)
+ const progress=r.attack.p
+ r.strike([r.boss],6751)
+ assert(r.choosePerk('weaker'))
+ assert.equal(r.attack.p,progress)
+ assert.equal(r.attack.duration,slow)
+ r.attackIndex=index;r.planAttack()
+ assert.equal(r.attack.duration,slow)
+ assert.equal(r.bars,4);assert.equal(r.lockMax,1000)
+}
+{
+ const r=new Run(15)
+ r.charge=2;r.lock=600;r.strike([r.boss],6750)
+ r.choosePerk('gates')
+ assert.equal(r.lock,300);assert.equal(r.charge,1)
+ r.count=24;assert.equal(r.shotDamage,21)
+ r.damageTime=4;assert.equal(r.shotDamage,26)
+ r.x=r.aim=2;r.fire();assert.equal(r.lock,274)
+ r.x=r.aim=-2;r.fire();assert.equal(r.count,25)
+ assert.equal(r.boss.hp,6750)
+}
+console.log('v13.1 passed both perks, attack speeds, gate progress, damage, pause and siege economy.')
+
+for(const sector of [5,10,15,20,30]){
+ const r=new Run(sector)
+ assert.equal(r.arrowTime,.975)
+ r.arrows=[{p:0,target:0}]
+ r.count=100;r.shot=999
+ step(r,.95);assert.equal(r.count,100)
+ step(r,.05);assert.equal(r.count,r.siege?80:75)
+}
+for(const perk of ['weaker','gates']){
+ const events=[],r=new Run(15,0,k=>events.push(k))
+ r.strike([r.boss],6750)
+ assert(r.choosing&&r.escort.x===0&&r.targets(0).includes(r.escort))
+ assert.equal(r.foes.filter(f=>f.titan).length,1)
+ r.choosePerk(perk)
+ const weak=perk==='weaker'
+ assert.equal(r.escort.speed,1.12*(weak?.022:.044))
+ assert.equal(r.arrowTime,weak?1.56:.78)
+ r.count=100
+ for(const loss of [30,48,16,3,3,16])r.change(-loss,0,1)
+ assert.equal(r.count,weak?42:0)
+ if(weak){
+  r.strike([r.escort],r.escort.hp)
+  assert(!r.over&&!r.targets(0).includes(r.escort))
+  r.planAttack();r.attackIndex=2;r.planAttack()
+  for(const cue of ['halfway','charge','mortar'])assert.equal(events.filter(v=>v===cue).length,1)
+ }
+}
+console.log('Passed archer flight, reinforcement, incoming damage and sound triggers.')
+
+for(const sector of [15,30,45])for(const perk of ['weaker','gates']){
+ const r=new Run(sector)
+ r.shot=999
+ r.strike([r.boss],r.boss.hp/2)
+ assert(r.choosePerk(perk))
+ const times=[],old=r.siegeArcher.bind(r)
+ r.siegeArcher=()=>{times.push(Math.round(r.time*10)/10);old()}
+ const titans=()=>r.foes.filter(f=>f.titan)
+ for(let j=1;j<=900;j++){
+  r.count=999;r.tick(1/60)
+  assert.equal(titans().length,1+Math.floor(j/300))
+  assert(!r.attack||!r.arrows.length||perk==='weaker')
+ }
+ assert.deepEqual(times,[2.5,7.5,12.5])
+ assert(titans().every(f=>f.x===0&&f.hp===r.boss.max/10&&f.speed===1.12*(perk==='weaker'?.022:.044)))
+}
+{
+ for(const index of [0,2])for(const x of [-2,-1,0,1,2])for(const phase of [1,2]){
+  const r=new Run(15)
+  r.attackIndex=index;r.x=x;r.boss.phase=phase;r.planAttack()
+  assert.equal(r.attack.lanes.length,phase+1)
+  assert(r.attack.lanes.includes(x)&&r.attack.lanes.every(l=>Math.abs(l)<=2))
+ }
+}
+for(const perk of ['weaker','gates']){
+ const r=new Run(15),a=r.archers[0],speed=r.foes[0].speed
+ assert.equal(a.hp,150);a.hp=75
+ r.strike([r.boss],r.boss.hp/2)
+ assert.equal(a.hp,100);assert.equal(a.max,200)
+ assert.equal(r.foes[0].speed,speed*1.12)
+ r.choosePerk(perk);r.siegeArcher()
+ assert.equal(r.archers[1].hp,200)
+ r.shot=999;r.nextAttack=0
+ const times=[],shots=[]
+ r.emit=k=>{if(k==='charge'||k==='mortar')times.push(r.time);if(k==='arrow')shots.push(r.time)}
+ for(let i=0;i<3600;i++){r.count=10000;r.tick(1/60)}
+ assert(shots.length>=15)
+ for(let i=1;i<times.length;i++){
+  const ram=i%3===0
+  const active=(ram?2.25*1.32:1.95*1.1)/(perk==='weaker'?1:2)
+  assert(Math.abs(times[i]-times[i-1]-(3.8+active)/2.25)<.04)
+ }
+}
+console.log('Passed phase-specific lanes, attack frequency, enemy acceleration and archer buffs.')
+{
+ const random=Math.random
+ try{
+  for(const phase of [1,2])for(const aim of [-2,-1,0,1,2]){
+   const patterns=new Set()
+   for(let first=0;first<4;first++)for(let second=0;second<3;second++){
+    const rolls=[(first+.5)/4,(second+.5)/3]
+    Math.random=()=>rolls.shift()
+    const r=new Run(15)
+    r.boss.phase=phase;r.x=aim;r.planAttack()
+    const lanes=r.attack.lanes
+    assert.equal(new Set(lanes).size,phase+1)
+    assert(lanes.includes(aim))
+    patterns.add(lanes.join(','))
+    for(const x of [-2,-1,0,1,2]){
+     r.count=100;r.x=x;r.attack.p=.999;r.attack.hit=false
+     r.siegeTick(.01)
+     assert.equal(r.count,lanes.includes(x)?70:100)
+    }
+    r.attackIndex=2;r.planAttack()
+    assert.equal(r.attack.lanes.at(-1)-r.attack.lanes[0],phase)
+   }
+   assert.equal(patterns.size,phase===1?4:6)
+  }
+ }finally{Math.random=random}
+}
+console.log('Passed all mortar patterns, impact lanes and contiguous charges.')

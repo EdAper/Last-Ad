@@ -45,7 +45,7 @@ function refreshWallet(){if(lockerSaved)readSuits()}
 function caseCount(){return cases}
 let lastWinCoins=0
 function winCoins(n){
- const firstWin=n%5===0?30:5
+ const firstWin=n%15===0?100:n%5===0?30:5
  return n<unlocked?Math.ceil(firstWin/2):firstWin
 }
 function clearSector(n){
