@@ -8,6 +8,7 @@ class Run {
     const rank=sector-1
     this.scale=1+1.17*(1-Math.exp(-rank/8))
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
+    this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
     this.siege=sector%15===0
@@ -399,7 +400,14 @@ class Run {
     const base=this.baseDamage
     return this.damageTime>0?Math.round(base*1.25):base
   }
-  get fireRate(){return 1+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
+  get berserkSquad(){return Math.ceil(this.count*(this.five ? .9 : .75))}
+  get berserkRate(){return this.five ? 1 : .9}
+  startSquad(berserk,extra=0){
+    this.berserk=berserk
+    this.extraTroops=extra
+    this.count=this.peak=(berserk?this.berserkSquad:this.count)+extra
+  }
+  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
   tick(dt){
     if(this.over||this.choosing)return
     this.damageTime=Math.max(0,this.damageTime-dt)

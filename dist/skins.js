@@ -17,6 +17,7 @@ const gallery=[0,1,2,3,4,5,6,7,8,11,9,10]
 const suitSheets=[0,1,2,3,4,5,6,7,8,9,10,12]
 let owned=[0],equipped=0,preview=0,lockerFrom='home',revealAt=0,award=false,lockerSaved=true
 const refunds=[0,10,20,40,100,500],prices=[0,30,60,120,300,1500]
+let berserkWins=new Set(),newBadge=false
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
 function readSuits(){
  try{
@@ -30,13 +31,14 @@ function readSuits(){
    cases=max(0,unlocked-owned.length)
    writeSuits()
   }else{
+   berserkWins=new Set(Array.isArray(state.berserkWins)?state.berserkWins.filter(n=>Number.isSafeInteger(n)&&n>0):[])
    coins=state.coins;cases=state.cases;losses=state.losses
   }
  }catch{lockerSaved=false}
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,berserkWins:[...berserkWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -44,13 +46,15 @@ readSuits()
 function refreshWallet(){if(lockerSaved)readSuits()}
 function caseCount(){return cases}
 let lastWinCoins=0
-function winCoins(n){
+function winCoins(n,berserk=false){
  const firstWin=n%15===0?100:n%5===0?30:5
- return n<unlocked?Math.ceil(firstWin/2):firstWin
+ return (n<unlocked?Math.ceil(firstWin/2):firstWin)*(berserk?2:1)
 }
-function clearSector(n){
+function clearSector(n,berserk=false){
  readProgress();refreshWallet()
- lastWinCoins=winCoins(n)
+ lastWinCoins=winCoins(n,berserk)
+ newBadge=berserk&&!berserkWins.has(n)
+ if(berserk)berserkWins.add(n)
  award=n===unlocked&&n%5===0
  if(n===unlocked)unlock(n+1)
  if(award)cases++

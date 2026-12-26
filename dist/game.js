@@ -803,7 +803,7 @@ function siegeHud(y){
  }
  text('PHASE '+b.phase+'   •   '+b.hp.toLocaleString()+' HP',0,y+35,16,snow,ink,4,.3)
  const msg=run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3'
- text(msg+(run.permaRush?(run.rush?'   +50% FIRE':'   +25% FIRE'):''),0,y+56,14,yellow,ink,4,.4)
+ text(msg+(run.permaRush?'   '+Math.round(run.fireRate*100)+'% FIRE':''),0,y+56,14,yellow,ink,4,.4)
  if(run.damageTime>0){
   const yy=run.weapon||run.weaponGate?y+88:base+83
   rect(-90,yy-16,180,32,'#582a09',13,yellow,2)
@@ -951,13 +951,14 @@ function homeHud(){
 function hud(){
  weaponHud()
  let y=topGap+43
+ if(run.berserk)flameBadge(-min(W/2-37,414),y+42,.92)
  if(run.siege)return siegeHud(y)
  text('S'+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
  rect(-90,y+13,180,12,ink,6,ink,2)
  rect(-88,y+15,176*min(1,run.time/56),8,yellow,4)
  for(let i=1;i<=3;i++)rect(-90+45*i,y+13,3,12,ink)
  text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
- if(run.permaRush)text(run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
+ if(run.permaRush)text(run.berserk?('BERSERK  '+Math.round(run.fireRate*100)+'% FIRE'):run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
  if(run.boss){
   text('TITAN  •  '+run.boss.hp+' HP',0,y+85,20,'#ffdc43',ink,6,1)
   rect(-137,y+104,274,17,ink,9)
@@ -1008,7 +1009,7 @@ function changeMode(newMode){mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
  if(sector>unlocked)return
  portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
- selection={rush:false,troops:false}
+ selection={rush:false,troops:false,berserk:false}
  changeMode('boosts')
 }
 function pause(){if(mode==='play')changeMode('pause')}
@@ -1073,7 +1074,7 @@ function loop(now){
   shake-=dt;red-=dt;flash-=dt;banner-=dt
   if(run.choosing)changeMode('perk')
   if(run.over){
-   if(run.over==='won')clearSector(run.sector)
+   if(run.over==='won')clearSector(run.sector,run.berserk)
    else loseSector(run)
    if(run.over==='won'){
     victoryTime=0;flash=0

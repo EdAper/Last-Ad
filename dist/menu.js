@@ -48,11 +48,35 @@ function modal(draw){
   a.x*=k;a.y=425+a.y*k;a.w*=k;a.h*=k
  }
 }
+function flameBadge(x,y,k){
+ at(x,y,k,()=>{
+  oval(0,0,13,13,ink);oval(0,0,11,11,'#b52b21')
+  poly('#ff9427',-10,2,-7,-8,-4,-3,1,-14,6,-5,7,-7,10,2,7,8,0,11,-7,8)
+  poly('#fff594',-5,4,0,-5,2,1,5,-1,5,5,0,10)
+ })
+}
+function challengeRow(n,bonus){
+ const on=selection.berserk,accent=on?'#ffda63':'#fc9666'
+ const count=(on?run.berserkSquad:run.count)+(selection.troops?bonus:0)
+ const speed=(on?run.berserkRate*100:100)+(selection.rush?25:0)
+ rect(-161,-223,322,75,grad(-223,75,on?'#af342a':'#3c345e',on?'#651839':'#212349'),16,accent,2)
+ flameBadge(-136,-202,1.06)
+ text('BERSERK',-114,-202,19,snow,ink,3,.5,'left')
+ text('2x COINS',26,-202,15,yellow,ink,2,.4)
+ rect(87,-215,62,26,on?'#ffe381':'#131a39',13,ink,2)
+ oval(on?135:101,-202,10,10,on?'#952a16':'#899ab4')
+ text(on?'ON':'OFF',on?107:129,-202,13,on?ink:snow)
+ text(run.five?'90% starting soldiers  •  Full fire rate':'75% starting soldiers  •  10% slower fire',0,-175,14,'#ffe8c5')
+ action((on?'Disable':'Enable')+' Berserk',0,-185,322,75,()=>{selection.berserk=!on;handle=''})
+ text(count+' soldiers   •   '+speed+'% fire rate',0,74,16,'#cbf6ff',ink,3,.2)
+}
 function sectorSelect(){
+ refreshWallet()
  modal(()=>{
   panelBase(496)
   text('SECTORS',0,-204,34,yellow,ink,7,1.5)
-  text('Choose a sector to play',0,-164,16)
+  flameBadge(-98,-164,.85)
+  text('Berserk clears   '+berserkWins.size,10,-164,16,'#ffe09b')
   let first=1+pageSize*sectorPage
   for(let j=0;j<pageSize;j++){
    const n=first+j,open=n<=unlocked,special=n%5===0,current=n===unlocked
@@ -68,7 +92,8 @@ function sectorSelect(){
    if(special){
     poly('#ffcb46',x-12,y-24,x-14,y-35,x-6,y-30,x,y-38,x+6,y-30,x+14,y-35,x+12,y-24)
    }
-   if(n<unlocked){
+   if(berserkWins.has(n))flameBadge(x+16,y+18,.96)
+   else if(n<unlocked){
     oval(x+17,y+19,10,10,ink);oval(x+17,y+19,8,8,'#00b76b')
     line(snow,2.5,x+13,y+19,x+16,y+22,x+22,y+15)
    }else if(!open)lockIcon(x,y+17,.73,'#94abd0')
@@ -147,7 +172,10 @@ function panel(){
   text(title,0,-167,33,yellow,ink,7,1.6)
   text('Sector '+run.sector+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
-  text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
+  if(run.berserk){
+   flameBadge(-108,-36,.96)
+   text(won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,'#ffcf68',ink,2,.25)
+  }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
   const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(award?'  +1 Kukri Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,15,won?'#a3ff91':'#ffe882')
   primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
@@ -208,7 +236,7 @@ function powerHud(){
     }
    })
    text(backup?'BACKUP':'RUSH',x+13,3,17,ink,null,0,.6)
-   text(backup?'Auto cover • 5s':run.permaRush?'+50% total • 4s':'+25% fire • 4s',x+13,21,13,ink)
+   text(backup?'Auto cover • 5s':run.permaRush&&!run.berserk?'+50% total • 4s':'+25% fire • 4s',x+13,21,13,ink)
    if(mode==='play')action(backup?'Backup':'Rush',x*k,y+10*k,161*k,48*k,()=>run.activate(backup?'backup':'rush'))
   }
  })
@@ -227,7 +255,7 @@ function wallet(x,y){
   text(value,12,0,min(18,105/value.length),yellow,ink,2,.45)
  })
 }
-let selection={rush:false,troops:false}
+let selection={rush:false,troops:false,berserk:false}
 const boostCosts={rush:50,troops:10}
 function troopBonus(n){return 5*((losses[n]||0)+1)}
 function totalCost(){return (selection.rush?boostCosts.rush:0)+(selection.troops?boostCosts.troops:0)}
@@ -240,11 +268,9 @@ function deploy(){
  if(mode!=='boosts')return
  refreshWallet()
  const cost=totalCost()
- if(coins<cost){selection={rush:false,troops:false};handle='';return}
+ if(coins<cost){selection={rush:false,troops:false,berserk:false};handle='';return}
  run.permaRush=selection.rush
- run.extraTroops=selection.troops?troopBonus(run.sector):0
- run.count+=run.extraTroops
- run.peak=run.count
+ run.startSquad(selection.berserk,selection.troops?troopBonus(run.sector):0)
  if(cost){coins-=cost;writeSuits()}
  beginWave()
 }
@@ -254,11 +280,10 @@ function boostPanel(){
   const n=run.sector,bonus=troopBonus(n),cost=totalCost()
   text('SECTOR '+n,-153,-253,21,snow,ink,4,.6,'left')
   wallet(96,-254)
-  text('BOOSTS',0,-205,34,yellow,ink,6,1)
-  text('Optional  •  One attempt',0,-170,16,'#bbe7ff')
+  challengeRow(n,bonus)
   for(const key of ['rush','troops']){
    const rush=key==='rush',price=boostCosts[key],active=selection[key]
-   const y=rush?-100:9,available=active||coins-cost>=price
+   const y=rush?-91:11,available=active||coins-cost>=price
    const accent=rush?'#ffdf47':'#6afaff'
    const title=rush?'Perma-Rush':'Reinforcements'
    rect(-161,y-46,322,96,'#061f50',17,ink,4)
@@ -273,24 +298,14 @@ function boostPanel(){
    text(rush?'+25% fire rate':('+'+bonus+' soldiers'),-100,y+1,15,snow,ink,2,0,'left')
    rect(64,y-32,85,38,active?'#70ffae':available?yellow:'#274777',12,ink,3)
    text(active?'ON':price+' Coins',106,y-13,15,active||available?ink:'#a4c4e5',null,0,.35)
-   text(rush?'Stacks with Rush for +50% for 4s.':'Lose with this boost: next buy adds 5 more.',0,y+26,13,'#dcf5ff')
+   text(rush?'Adds 25% fire rate. Stacks with Rush.':'Lose with this boost: next buy adds 5 more.',0,y+26,13,'#dcf5ff')
    if(available)action((active?'Remove ':'Add ')+title,0,y,322,96,()=>toggleBoost(key))
   }
-  if(run.siege){
-   text('ADMIRAL CLAW',0,75,16,'#ffdf6f',ink,3,.4)
-   text('Choose an upgrade at half health.',0,95,14)
-   text('3 archer KOs unlock a +25% DMG gate.',0,113,14)
-  }else if(run.five){
-   text('ARCHER ISLES  •  5 LANES',0,75,16,'#ffdf6f',ink,3,.4)
-   text('Clear guards to hit archers. Dodge arrows!',0,96,14)
-   text('A hit costs 25% of your squad.',0,114,14)
-  }else{
-   text('Next case  •  Sector '+(Math.ceil(unlocked/5)*5),0,92,18,yellow,ink,3,.4)
-
-  }
+  const tip=run.siege?'Admiral Claw  •  Choose a perk at half HP':run.five?'Archer Isles  •  Dodge arrows and clear guards':'Next case  •  Sector '+(Math.ceil(unlocked/5)*5)
+  text(tip,0,98,14,yellow,ink,2,.15)
   const replay=n<unlocked
-  const reward=(replay?'Replay win':'First win')+'  +'+winCoins(n)+' Coins'+(run.five&&!replay?'  +1 Case':'')
-  text(reward,0,run.five?136:120,15,'#9cffbb',ink,2,.3)
+  const reward=(replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(run.five&&!replay?'  +1 Case':'')
+  text(reward,0,124,15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
   action('Home',0,259,152,44,goHome)

@@ -602,3 +602,44 @@ for(const w of ['laser','minigun','shotgun']){
  assert.equal(boosted.cadence,r.cadence)
 }
 console.log('Passed weapon rotation, pickup, expiry, pause, damage patterns, boosts and gate economy.')
+
+// Legacy saves gain badges without altering coins, inventory or unlocked sectors.
+for(const [n,first,replay] of [[1,10,6],[5,60,30],[15,200,100],[30,200,100]]){
+ data.clear()
+ data.set('surgeHighestUnlocked',String(n))
+ data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,1],equipped:1,coins:70,cases:2,losses:{}}))
+ test=load()
+ assert(test('!berserkWins.size&&equipped===1&&coins===70&&unlocked==='+n))
+ test('start('+n+');selection.berserk=true;deploy()')
+ assert.equal(test('run.count'),Math.ceil(new Run(n).count*(n%5===0?.9:.75)))
+ assert.equal(test('run.fireRate'),n%5===0?1:.90)
+ test("run.over='lost';loop(last+16)")
+ assert(test('coins===70&&!berserkWins.size'))
+ test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
+ assert(test('newBadge&&berserkWins.has('+n+')'))
+ assert.equal(test('coins'),70+first)
+ assert.equal(test('cases'),n===1?2:3)
+ test=load()
+ assert(test('berserkWins.has('+n+')&&equipped===1'))
+ test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
+ assert.equal(test('coins'),70+first+replay)
+ assert(test('!newBadge&&berserkWins.size===1'))
+ test('start('+n+');deploy();run.over="won";loop(last+16)')
+ assert.equal(test('coins'),70+first+replay+replay/2)
+ assert.equal(test('cases'),n===1?2:3)
+ assert(load()('berserkWins.has('+n+')'))
+}
+test('start(1);selection.berserk=true;toggleBoost("troops");toggleBoost("rush");deploy()')
+assert(test('run.count===11&&run.peak===11&&run.fireRate===1.15'))
+test("run.picks=1;run.activate('rush')")
+assert.equal(test('run.fireRate'),1.4)
+console.log('Passed Berserk starting squad, boosts, rates, first and replay payouts, losses, case limits, badge saving and migration.')
+
+for(const [n,count] of [[1,6],[5,10],[10,13],[15,22],[20,13],[30,22],[105,22]]){
+ const r=new Run(n)
+ assert.equal(r.berserkSquad,count)
+ r.startSquad(true,5)
+ assert.equal(r.count,count+5)
+ r.permaRush=true;r.rush=4
+ assert.equal(r.fireRate,n%5===0?1.5:1.4)
+}
