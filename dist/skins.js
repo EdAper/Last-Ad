@@ -291,17 +291,17 @@ function caseBanner(){
  rect(-166,658,332,81,'#240d59',18,ink,4)
  rect(-166,653,332,81,grad(653,81,'#994aff','#6026b9'),18,'#dfaaff',2)
  crate(-119,690,90)
- text('KUKRI CASE',-69,680,19,yellow,ink,4,.55,'left')
+ text('SOLDIER CASE',-69,680,19,yellow,ink,4,.55,'left')
  text(n===1?'1 case saved':n+' cases saved',-69,705,14,snow,ink,2,0,'left')
  rect(68,675,85,38,'#ffcc25',12,ink,3)
  text('VIEW',110,694,16,ink,null,0,.52)
- action('Kukri Case',0,694,332,86,()=>{confirmSkin=-1;changeMode('cases')})
+ action('Soldier Case',0,694,332,86,()=>{confirmSkin=-1;changeMode('cases')})
 }
 function casePage(){
  const n=caseCount()
  rays(208,208,'#ffc146')
  closeBadge(38)
- text('KUKRI CASE',10,38,29,yellow,ink,6,1)
+ text('SOLDIER CASE',10,38,29,yellow,ink,6,1)
  text(n+(n===1?' CASE':' CASES')+' SAVED',0,87,16,snow,ink,4,.4)
  oval(0,303,98,17,'#15074777')
  crate(0,204+sin(clock*2)*4,243)
@@ -344,7 +344,7 @@ function rolling(k){
  const half=min(375,W/(2*k)-10),y=364
  const accent=stopped?tiers[outfits[preview][1]][2]:yellow
  rays(183,192,accent)
- text('KUKRI CASE',0,55,30,yellow,ink,6,1)
+ text('SOLDIER CASE',0,55,30,yellow,ink,6,1)
  crate(0,168+3*sin(clock*3),165)
  rect(-half,y-94,half*2,188,'#100c36',18,ink,6)
  rect(-half,y-94,half*2,188,'#100c36',18,'#a17ffa',2)

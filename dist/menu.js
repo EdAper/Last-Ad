@@ -206,8 +206,8 @@ function panel(){
   pill('SECTORS',0,128,180,openSectors,true)
   const option=paused?'Restart':won?'Shop':'How to play'
   if(won&&award){
-   crate(-131,179,37);text(lastCases===2?'2 Cases':'Kukri Case',-64,181,16,yellow,ink,2,.35)
-   action('Kukri Case',-83,181,153,40,()=>visitSkins(true))
+   crate(-131,179,37);text(lastCases===2?'2 Cases':'Soldier Case',-64,181,16,yellow,ink,2,.35)
+   action('Soldier Case',-83,181,153,40,()=>visitSkins(true))
   }else {
    text(option,-77,181,16);action(option,-77,181,135,40,paused?()=>start(run.sector,initialScore):won?()=>visitSkins():showHelp)
   }
