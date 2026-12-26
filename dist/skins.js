@@ -45,7 +45,11 @@ function writeSuits(){
 readSuits()
 function refreshWallet(){if(lockerSaved)readSuits()}
 function caseCount(){return cases}
-let lastWinCoins=0
+let lastWinCoins=0,lastCases=0
+function winCases(n,berserk=false){
+ if(n!==unlocked||n%5!==0)return 0
+ return berserk&&n%15!==0?2:1
+}
 function winCoins(n,berserk=false){
  const firstWin=n%15===0?100:n%5===0?30:5
  return (n<unlocked?Math.ceil(firstWin/2):firstWin)*(berserk?2:1)
@@ -55,9 +59,10 @@ function clearSector(n,berserk=false){
  lastWinCoins=winCoins(n,berserk)
  newBadge=berserk&&!berserkWins.has(n)
  if(berserk)berserkWins.add(n)
- award=n===unlocked&&n%5===0
+ lastCases=winCases(n,berserk)
+ award=lastCases>0
  if(n===unlocked)unlock(n+1)
- if(award)cases++
+ cases+=lastCases
  coins+=lastWinCoins
  delete losses[n]
  writeSuits()
@@ -388,7 +393,12 @@ function reveal(t){
  closeBadge(39)
  if(duplicate)wallet(0,155)
  suitButton('EQUIP',593,equipSuit,229)
- if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
+ if(lockerFrom==='won'&&run?.sector===5&&award){
+  if(caseCount()){
+   pill('Open next',-81,660,148,openCase)
+   pill('Sector 6',81,660,148,()=>start(6,run.score))
+  }else suitButton('SECTOR 6',660,()=>start(6,run.score),229,false)
+ } else if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
  text('Back to skins',0,714,16,snow,ink,3)
  action('Back to skins',0,714,174,42,leaveWardrobe)
 }

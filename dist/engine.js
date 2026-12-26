@@ -1,3 +1,22 @@
+// One character per arriving row. Capital letters signal a second specialist.
+const campaign=[
+ null,
+ ['First Steps','Build your squad and learn the gates.','.........'],
+ ['Fast Track','Runners sprint past the front line.','r...r..r.'],
+ ['The Call','Stop Summoners before they cast.','s...r.s..'],
+ ['Ironclad','Heavies shield the soldiers behind them.','h...r.h.s'],
+ ['Archer Isles','Dodge arrows from the two outer lanes.','r.h.s..r.'],
+ ['Crossfire','Runners race ahead of mixed squads.','r.h..s.r.h..'],
+ ['Double Dash','Pairs of Runners break formation.','R...h..R..s.'],
+ ['Bodyguards','Heavies lead Summoners into battle.','hs...r..hs..'],
+ ['The Swarm','Two Summoners call for reinforcements.','S....r.h..r.'],
+ ['Twin Shores','Runners attack between archer volleys.','r..r..h.s...'],
+ ['Steel Wall','Heavy pairs guard the center.','H....r.s..r.'],
+ ['Quick Draw','Runner bursts follow each Summoner.','sR....h.sR....'],
+ ['High Tide','Larger groups attack in short bursts.','r.h.s...rh..'],
+ ['Last Stand','All three specialists march together.','T....r..T....'],
+ ['Admiral Claw','Dodge mortars and charges on five lanes.']
+]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 class Run {
   constructor(sector=1,score=0,emit=()=>{}){
@@ -7,6 +26,8 @@ class Run {
     // The opening rush and the Titan have separate, bounded difficulty curves.
     const rank=sector-1
     this.scale=1+1.17*(1-Math.exp(-rank/8))
+    // Ease new formations in before returning to the infinite curve.
+    if(sector<=14)this.scale=Math.min(this.scale,1+.045*rank)
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
     this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null
@@ -193,8 +214,8 @@ class Run {
     }
     this.damageGates=this.damageGates.filter(g=>g.z<1)
   }
-  // Replace one guard per selected row. Opening rows introduce all three
-  // threats before wave two. Later rows vary with the sector.
+  // The first campaign page chooses formations by sector. Later pages
+  // use the repeating mixed patrols. 
   addGuard(f,role){
     if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
@@ -218,9 +239,16 @@ class Run {
     const opening=['runner',null,'heavy',null,'summoner',null,'runner',null,null]
     // Vary the approach after the first sector while keeping the first runner early.
     const slot=index<9?(index===0?0:1+(index-1+(this.five?0:(this.sector-1)%4))%8):(index+this.sector*2)%9
+    const route=campaign[this.sector]?.[2]
+    const mark=route&&index>=0?route[index%route.length]:''
+    const roles={r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
+    const row=roles[mark]
+    if(row)num=Math.max(num,row.length)
+    if(this.sector===13&&index>=0&&index%4===0)num=3
     for(let i=0;i<num;i++){
       const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
-      const role=index>=0&&i===0?(index<9?opening:cycle)[slot]:null
+      let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
+      if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale)
       this.addGuard({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
     }
@@ -312,7 +340,10 @@ class Run {
     g.z+=.21*dt
     if(g.z<1)return
     this.weaponGate=null
-    if(g.hp>0||Math.round(this.x)!==g.x)return
+    if(g.hp>0||Math.round(this.x)!==g.x){
+      this.emit('arrival',{...g,caught:false})
+      return
+    }
     this.weapon=g.weapon;this.weaponTime=4
     this.emit('weapon',g)
   }
@@ -449,12 +480,12 @@ class Run {
     this.spawner-=dt;this.nextGate-=dt
     if(w<5&&this.spawner<=0){
       this.spawn(-.06,(w===1?2:3)-(this.five&&this.seq%2===0?1:0),w)
-      this.spawner=[0,1.48,1.3,1.08,.91][w]
+      this.spawner=[0,1.48,1.3,1.08,.91][w]*(this.sector===13?(this.seq%4===0?2.15:.9):1)
     }
     if(this.nextGate<=0&&this.time<51){
       const x=[-1,1,1,-1,1,-1,1][Math.round((this.time-4)/7)%7]
       const slot=Math.round((this.time-4)/7)
-      if(this.five?[1,4,6].includes(slot):slot%3===0)this.dropWeapon((this.five?-1:1)*(this.drops%2?-1:1))
+      if((this.five||this.sector===1)?[1,4,6].includes(slot):slot%3===0)this.dropWeapon((this.five?-1:1)*(this.drops%2?-1:1))
       else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
       this.nextGate=7
     }

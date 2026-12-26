@@ -501,16 +501,16 @@ console.log('Passed phase-specific lanes, attack frequency, enemy acceleration a
 }
 console.log('Passed all mortar patterns, impact lanes and contiguous charges.')
 
-// Every road introduces all three enemies, with no additions to the first pack.
+// New specialists first appear in sectors 2, 3 and 4.
 for(const n of [1,2,3,4,5,10,15,20,30,105,999]){
  const r=new Run(n),seen=new Set()
- assert(r.foes.every(f=>!f.role||f.role==='grunt'))
+ if(n<2||n>4)assert(r.foes.every(f=>!f.role||f.role==='grunt'))
  r.shot=100
  for(let j=0;j<840;j++){
   r.count=200;r.tick(1/60)
   for(const f of r.foes)seen.add(f.role)
  }
- for(const role of ['runner','heavy','summoner'])assert(seen.has(role),n+' missing '+role)
+ for(const [role,first] of [['runner',2],['heavy',4],['summoner',3]])assert.equal(seen.has(role),n>=first,n+' '+role)
 }
 for(const n of [1,5,15]){
  const r=isolated(n)
@@ -560,7 +560,8 @@ for(const n of [1,5,15,30]){
  assert.equal(r.weaponGate,null)
 }
 for(const n of [1,5,15])for(const side of [-1,1])for(const shots of [0,21,22])for(const catchIt of [false,true]){
- const r=new Run(n),lane=side*(r.siege?2:1)
+ const events=[]
+ const r=new Run(n,0,(kind,v)=>{if(kind==='arrival'||kind==='weapon')events.push([kind,v])}),lane=side*(r.siege?2:1)
  r.dropWeapon(lane)
  const g=r.weaponGate
  g.z=.4
@@ -573,7 +574,13 @@ for(const n of [1,5,15])for(const side of [-1,1])for(const shots of [0,21,22])fo
  if(!catchIt)r.aim=r.x=0
  g.z=.999;r.shot=999;r.tick(.02)
  assert.equal(r.weaponGate,null)
- if(!catchIt||shots<22){assert.equal(r.weapon,null);continue}
+ assert.equal(events.length,1)
+ if(!catchIt||shots<22){
+  assert.equal(r.weapon,null)
+  assert.deepEqual(events[0],['arrival',{...g,caught:false}])
+  continue
+ }
+ assert.equal(events[0][0],'weapon')
  assert.equal(r.weapon,g.weapon);assert.equal(r.weaponTime,4)
  r.choosing=true;step(r,2);assert.equal(r.weaponTime,4)
  r.choosing=false;r.count=500;step(r,3.95);assert.equal(r.weapon,g.weapon)
@@ -604,9 +611,10 @@ for(const w of ['laser','minigun','shotgun']){
 console.log('Passed weapon rotation, pickup, expiry, pause, damage patterns, boosts and gate economy.')
 
 // Legacy saves gain badges without altering coins, inventory or unlocked sectors.
-for(const [n,first,replay] of [[1,10,6],[5,60,30],[15,200,100],[30,200,100]]){
+for(const [n,first,replay] of [[7,10,6],[5,60,30],[15,200,100],[30,200,100]]){
  data.clear()
  data.set('surgeHighestUnlocked',String(n))
+ data.set('lastAdLessons1',JSON.stringify(['boosts','rushUsed','archer']))
  data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,1],equipped:1,coins:70,cases:2,losses:{}}))
  test=load()
  assert(test('!berserkWins.size&&equipped===1&&coins===70&&unlocked==='+n))
@@ -618,7 +626,7 @@ for(const [n,first,replay] of [[1,10,6],[5,60,30],[15,200,100],[30,200,100]]){
  test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
  assert(test('newBadge&&berserkWins.has('+n+')'))
  assert.equal(test('coins'),70+first)
- assert.equal(test('cases'),n===1?2:3)
+ assert.equal(test('cases'),n%5?2:n%15?4:3)
  test=load()
  assert(test('berserkWins.has('+n+')&&equipped===1'))
  test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
@@ -626,7 +634,7 @@ for(const [n,first,replay] of [[1,10,6],[5,60,30],[15,200,100],[30,200,100]]){
  assert(test('!newBadge&&berserkWins.size===1'))
  test('start('+n+');deploy();run.over="won";loop(last+16)')
  assert.equal(test('coins'),70+first+replay+replay/2)
- assert.equal(test('cases'),n===1?2:3)
+ assert.equal(test('cases'),n%5?2:n%15?4:3)
  assert(load()('berserkWins.has('+n+')'))
 }
 test('start(1);selection.berserk=true;toggleBoost("troops");toggleBoost("rush");deploy()')
@@ -643,3 +651,83 @@ for(const [n,count] of [[1,6],[5,10],[10,13],[15,22],[20,13],[30,22],[105,22]]){
  r.permaRush=true;r.rush=4
  assert.equal(r.fireRate,n%5===0?1.5:1.4)
 }
+
+// Onboarding across reloads and retries. Only the first S5 deployment is free.
+data.clear()
+test=load()
+test('start(1)')
+assert.equal(test('guide.id'),'farm')
+test('leaveLesson();leaveLesson();run.gates=[{x:-1,z:.14}];gateLesson()')
+assert.equal(test('guide.id'),'number')
+test('leaveLesson();run.dropWeapon(1);run.weaponGate.z=.15;gateLesson()')
+assert.equal(test('guide.id'),'weapon')
+test('leaveLesson()')
+test=load()
+test('start(1)')
+assert.equal(test('mode'),'play')
+for(let n=2;n<=4;n++){
+ test('unlock('+n+');start('+n+')')
+ assert(test('guide.id===run.foes[0].role'))
+ test('leaveLesson()')
+ assert.equal(test('mode'),'play')
+}
+test('unlock(5);start(5)')
+assert.equal(test('guide.id'),'boosts')
+test('leaveLesson()')
+assert.equal(test('guide.id'),'berserk')
+test('leaveLesson();goHome();start(5)')
+assert(test('mode==="boosts"&&selection.rush&&totalCost()===0'))
+test('deploy()')
+assert(test('run.permaRush&&guide.id==="archer"&&coins===0'))
+test("leaveLesson()")
+test=load()
+test('start(5)')
+assert(test('mode==="boosts"&&!run.freeRush&&!selection.rush&&rushPrice()===50'))
+test('deploy()')
+assert(test('mode==="play"&&!run.permaRush'))
+test('clearSector(5);start(6)')
+assert(test('guide.id==="horizon"&&cases===1'))
+test('leaveLesson();start(6)')
+assert.equal(test('mode'),'boosts')
+test('unlock(7);start(7);deploy()')
+assert.equal(test('mode'),'play')
+console.log('Passed new player tutorials, replay, one-use Rush, lesson persistence and Sector 6 handoff.')
+{
+ const routes=new Set()
+ for(let n=1;n<=14;n++){
+  const r=new Run(n),rows=[]
+  for(let i=0;i<16;i++){
+   r.foes=[];r.spawn(0,2,1)
+   rows.push(r.foes.map(f=>f.role).join(','))
+  }
+  routes.add(rows.join('|'))
+  if(n===7)assert(rows.includes('runner,runner'))
+  if(n===9)assert(rows.includes('summoner,summoner'))
+  if(n===11)assert(rows.includes('heavy,heavy'))
+  if(n===14)assert(rows.includes('heavy,summoner,runner'))
+ }
+ assert.equal(routes.size,14)
+ const r=new Run(1)
+ r.shot=999;r.count=999
+ step(r,4.5);assert(r.gates[0].n<0&&r.gates[0].limit===14&&!r.weaponGate)
+ step(r,7);assert(r.weaponGate&&r.weaponGate.hp>0)
+}
+
+for(const n of [5,10,15,20,25,30,45,100]){
+ for(const berserk of [true,false]){
+  data.clear()
+  data.set('surgeHighestUnlocked',String(n))
+  data.set('surgeSuits1',JSON.stringify({version:11,owned:[0],equipped:0,coins:0,cases:0,losses:{}}))
+  test=load()
+  const count=berserk&&n%15!==0?2:1
+  assert.equal(test('winCases('+n+','+berserk+')'),count)
+  test('clearSector('+n+','+berserk+')')
+  assert.equal(test('lastCases'),count)
+  test=load()
+  assert.equal(test('cases'),count)
+  test('clearSector('+n+',true)')
+  assert.equal(test('lastCases'),0)
+  assert.equal(test('cases'),count)
+ }
+}
+console.log('Passed Archer Isles first-clear doubles, boss exclusions and no replay cases.')

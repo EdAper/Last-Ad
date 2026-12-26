@@ -389,7 +389,7 @@ function emit(kind,v){
   if(!v.caught||v.n>0){
    arrival={...v,at:run.time,z:1}
    if(v.caught)pickupChime()
-   else shatterSound(v.n>0?1:.45)
+   else shatterSound(v.weapon||v.n>0?1:.45)
   }
   return
  }
@@ -523,9 +523,10 @@ function weaponIcon(id,x,y,k){
   rect(-24,-6,13,5,a.color,2)
  })
 }
+function weaponScale(y){return clip(edge(y)*(fiveRoad?.00196:.00305),.56,1.05)}
 function weaponPickup(g){
  const a=arsenal[g.weapon],y=floorY(g.z),x=laneX(g.x,y)
- const k=clip(edge(y)*(fiveRoad?.00196:.00305),.56,1.05)
+ const k=weaponScale(y)
  at(x,y,k,()=>{
   oval(0,0,49,8,a.color+'88')
   rect(-45,-77,90,74,grad(-77,74,a.dark,ink),10,ink,6)
@@ -628,7 +629,7 @@ function arrivalFx(g){
  }else{
   // Clip the actual gate or capped bonus along a shared jagged seam.
   const p=clip((t-.062)/.49,0,1)
-  const height=g.n===g.limit?30:76*max(.55,min(176,edge(y)*(fiveRoad?.201:.316))/130)
+  const height=g.weapon?102*weaponScale(y):g.n===g.limit?30:76*max(.55,min(176,edge(y)*(fiveRoad?.201:.316))/130)
   const cy=y-height*.5,r=min(9,w*.11)
   const seam=[0,-height,-r,-height*.26,r*.6,-height*.13,-r*.7,0,r,height*.16,-r*.2,height*.33,0,height]
   c.globalAlpha=min(1,(1-p)*2)
@@ -639,7 +640,8 @@ function arrivalFx(g){
     for(let j=2;j<seam.length;j+=2)c.lineTo(seam[j],seam[j+1])
     c.lineTo(side*160,height);c.lineTo(side*160,-height);c.closePath();c.clip()
     c.translate(-x,-cy)
-    movingGate(g)
+    if(g.weapon)weaponPickup(g)
+    else movingGate(g)
     c.translate(x,cy)
     c.beginPath();c.rect(-120,-height*.5,240,height);c.clip()
     line('#f3ffff',3,...seam)
@@ -650,7 +652,7 @@ function arrivalFx(g){
    at(x+side*p*(14+(i*13)%53),cy+110*p*p-p*(23+(i*31)%91),1,()=>{
     c.rotate(i+side*p*8)
     const d=2+(i%4)
-    poly(i%3===0?'#ecffff':g.n>0?'#96ffb5':'#ffab9d',-d,-d,d,-.7*d,0,2*d)
+    poly(i%3===0?'#ecffff':g.weapon?arsenal[g.weapon].color:g.n>0?'#96ffb5':'#ffab9d',-d,-d,d,-.7*d,0,2*d)
    })
   }
  }
@@ -953,7 +955,11 @@ function hud(){
  let y=topGap+43
  if(run.berserk)flameBadge(-min(W/2-37,414),y+42,.92)
  if(run.siege)return siegeHud(y)
- text('S'+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
+ const chapter=campaign[run.sector]
+ if(chapter){
+  text('S'+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.049),snow,ink,4,.55)
+  text('WAVE '+run.wave+'/5',0,y+2,14,yellow,ink,3,.45)
+ }else text('S'+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
  rect(-90,y+13,180,12,ink,6,ink,2)
  rect(-88,y+15,176*min(1,run.time/56),8,yellow,4)
  for(let i=1;i<=3;i++)rect(-90+45*i,y+13,3,12,ink)
@@ -964,9 +970,12 @@ function hud(){
   rect(-137,y+104,274,17,ink,9)
   rect(-134,y+107,268*run.boss.hp/run.boss.max,11,grad(y+107,11,'#ff8352','#fa204b'),6)
  }
- if(banner>0){
+ if(banner>0&&mode!=='lesson'){
   c.globalAlpha=min(1,banner*3)
-  text(run.wave===5?'TITAN INBOUND':'WAVE '+run.wave,0,276,32,yellow,ink,8,2)
+  if(run.wave===1&&chapter){
+   text(chapter[0],0,253,29,yellow,ink,6,1)
+   text(chapter[1],0,282,min(16,W/26),snow,ink,4)
+  }else text(run.wave===5?'TITAN INBOUND':'WAVE '+run.wave,0,276,32,yellow,ink,8,2)
   c.globalAlpha=1
  }
  powerHud()
@@ -1010,7 +1019,14 @@ function start(sector=1,score=0){
  if(sector>unlocked)return
  portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:false}
+ run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
+ selection.rush=run.freeRush
  changeMode('boosts')
+ if(unlocked<5){deploy();return}
+ if(sector===unlocked){
+  if(sector===5&&run.freeRush&&!teach('boosts'))teach('berserk')
+  if(sector===6)teach('horizon')
+ }
 }
 function pause(){if(mode==='play')changeMode('pause')}
 function showHelp(){pausedFrom=mode;changeMode('help')}
@@ -1035,6 +1051,7 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{if(pointer===e.pointerId){run.aim=round(run.aim);pointer=null}}
 window.addEventListener('keydown',e=>{
  if(e.repeat)return
+ if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
  if(e.key==='Escape'||e.key.toLowerCase()==='p'){
   if(mode==='boosts')goHome();else if(inWardrobe())leaveWardrobe();else if(mode==='map')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
  }
@@ -1063,7 +1080,7 @@ function loop(now){
  else if(handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='victory'){
   victoryTime+=dt
-  if(victoryTime>=fadeDuration){changeMode('won');jingle(true)}
+  if(victoryTime>=fadeDuration){changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
  }else if(mode==='play'){
   let rest=dt
   while(rest>0){run.tick(min(rest,.016));rest-=.016}
@@ -1072,6 +1089,7 @@ function loop(now){
   effects=effects.filter(p=>p.t>0)
   bursts=bursts.filter(b=>(b.t+=dt)<.146)
   shake-=dt;red-=dt;flash-=dt;banner-=dt
+  gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
    if(run.over==='won')clearSector(run.sector,run.berserk)
