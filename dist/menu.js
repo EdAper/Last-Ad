@@ -191,7 +191,7 @@ function sectorBrowser(){
 }
 function goHome(){
  carryStage=null
- setRoad(false);changeMode('home')
+ setRoad(false,hasSectors());changeMode('home')
 }
 function panelBase(height){
  rect(-180,-height/2+5,360,height,'#0a244b',27,ink,6)

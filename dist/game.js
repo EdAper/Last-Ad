@@ -86,9 +86,17 @@ function logo(y,k){
   for(let i=0;i<3;i++){
    const x=172-i*14,h=-18+i*16
    poly(ink,90,h-5,x+9,h-5,x-8,h+13,90,h+13)
-   poly(i===0?'#fff693':'#ffac13',90,h,x,h,x-9,h+9,90,h+9)
+   poly(frozenRoad?['#e9ffff','#61f6ff','#319eff'][i]:i===0?'#fff693':'#ffac13',90,h,x,h,x-9,h+9,90,h+9)
+   if(frozenRoad&&i===0){
+    poly('#89eaff',105,h+2,114,h+19,119,h,149,h,154,h+13,158,h)
+    for(const px of [103,123,142,158])oval(px,h-5,14,5,snow)
+   }
   }
  },1)
+ if(frozenRoad){
+  for(const x of [-76,-10,52]){oval(x,-54,15,5,snow);oval(x+9,-54,9,7,snow)}
+  sparkle(-93,-45,10,'#abfdff');sparkle(101,26,9,snow)
+ }
  for(let i of [0,1]){
   const yy=i?24:-24
   at(0,yy,1,()=>{
@@ -1306,6 +1314,7 @@ function paint(){
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
+ if(home)setRoad(false,mode==='map'?sectorPage===1:hasSectors())
  base=home?602-botGap*.88:641-botGap*.97
  c.save()
  if(shake>0)c.translate((Math.random()-.5)*7,(Math.random()-.5)*8)
@@ -1346,7 +1355,7 @@ function changeMode(newMode){
 function start(sector=1,score=0){
  if(!mapOpen(sector))return
  carryStage=null
- portals=[];fallenTitan=null;victoryTime=0;arrivals=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrivals=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,sector>pageSize);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:false}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush
