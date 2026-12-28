@@ -522,7 +522,7 @@ for(const n of [1,5,15]){
  for(let i=0;i<300;i++)r.advance(1/60)
  const adds=r.foes.filter(f=>f.summoned)
  assert.equal(adds.length,n===1?2:1)
- assert(adds.every(f=>!f.calls&&f.role==='grunt'&&f.hp===22&&f.cost===3&&f.speed===.1&&f.z>mage.z))
+ assert(adds.every(f=>!f.calls&&f.role==='grunt'&&f.hp===17&&f.max===17&&f.cost===3&&f.speed===.1&&f.z>mage.z))
  const stopped=isolated(n)
  stopped.shot=99
  stopped.addGuard({x:0,z:.1,hp:30,speed:.1,cost:3,seed:1},'summoner')
@@ -537,7 +537,7 @@ console.log('Passed specialist timing, stats, summon limits and interrupted cast
  r.addGuard({x:0,z:0,hp:22,speed:.17,cost:3,seed:2},'summoner')
  step(r,1);assert.equal(casts.length,0)
  step(r,.1);assert.equal(casts.length,1)
- assert.equal(casts[0].recruit.max,22)
+ assert.equal(casts[0].recruit.max,17)
  assert(r.foes.includes(casts[0].recruit))
  r.strike([casts[0].caster],1000)
  step(r,2);assert.equal(casts.length,1)
@@ -810,3 +810,18 @@ for(const n of [1,5,15,30]){
  }
 }
 console.log('Passed perk migration, payouts, purchases, toggles, all eight effects, weapon stacking and Titan targeting.')
+// A hidden fraction survives weapon expiry, a payout and a lane switch.
+{
+ const r=isolated(8)
+ r.weapon='minigun';r.weaponTime=.01;r.x=-1
+ const before=r.count
+ for(let i=0;i<3;i++)r.fire()
+ assert.equal(r.charge,3.75)
+ r.updateWeapons(.02)
+ assert.equal(r.weapon,null)
+ r.fire()
+ assert.equal(r.count,before+1)
+ assert.equal(r.charge,.75)
+ r.x=0;r.fire();r.x=-1;r.fire()
+ assert.equal(r.charge,1.75)
+}

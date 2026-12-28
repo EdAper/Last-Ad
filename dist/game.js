@@ -201,7 +201,7 @@ function drawSummons(){
  }
 }
 function summonedGuard(f,k,size){
- const p=clip((run.time-f.born)/.24,0,1)
+ const p=f.born==null?1:clip((run.time-f.born)/.24,0,1)
  at(0,0,size/100,()=>{
   oval(0,-4,45,11,'#b76dff99')
   at(0,0,1,()=>{
@@ -221,7 +221,7 @@ function summonedGuard(f,k,size){
 }
 function enemy(f,home=false){
  const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
- const size=f.titan?min(104,edge(y)*.31): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*.155)*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:1))
+ const size=f.titan?min(104,edge(y)*.31): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*(home?.13:.155))*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:1))
  let k=floor(clock*(b?7:f.role==="runner"?22:12)+(f.seed||0))%8
  const hit=f.flash>0
  oval(x+size*.06,y-size*.02,size*.39,size*.12,'#18264655')
@@ -302,7 +302,7 @@ function gate(x,z,type,n,bar,glow=0,bars=4,lockMax=1000){
   for(let i=0;i<bars;i++){
    const w=88/bars-2,x=-44+88*i/bars
    rect(x,-20,w,7,'#084696',2)
-   if(bar>i)rect(x,-20,w*min(1,bar-i),7,'#fff881',2)
+   if(i<floor(bar))rect(x,-20,w,7,'#fff881',2)
   }
  }
  if(type==='lock'){
@@ -321,24 +321,36 @@ function tracer(x1,y1,x2,y2,p,s,blue=false){
  rect(-1.6*s,-7*s,3.2*s,16*s,'#ffffdf',2*s)
  c.restore()
 }
+// The title scene has its own cast, independent of campaign spawns and timers.
+function rollMenuGate(previous){
+ const sign=Math.random()<.5?-1:1
+ // Choose a magnitude from 2 through 14, skipping the previous signed value.
+ const excluded=previous*sign
+ const value=2+floor(Math.random()*(excluded>0?12:13))
+ return sign*(excluded>0&&value>=excluded?value+1:value)
+}
+let showcaseNumber=rollMenuGate(0)
 function attract(){
- for(let i=0;i<5;i++){
-  let z=.025+.063*i
-  for(let j=-1;j<=1;j++)enemy({z:z-abs(j)*.021,x:j*.38,seed:i*7+j+3},true)
+ const pair=(x,z,role='grunt')=>{
+  for(const side of [-1,1])enemy({x:x*side,z,role,seed:floor(z*100)+side,
+   heavy:role==='heavy',summoned:role==='summoned'},true)
  }
- gate(0,.347,'mod',-12)
- for(let i=0;i<3;i++){
-  let z=.445+.103*i
-  for(let j=-1;j<=1;j++){
-   if(i===2&&j!==0)continue
-   enemy({z:z-abs(j)*.037,x:j*.409,seed:i*3+j+2,heavy:i===2},true)
-  }
- }
- gate(-1,.543,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
- gate(1,.543,'lock',99,1000)
+ const inset=min(.052,topGap*.001)
+ if(inset<.025)pair(.31,.105)
+ pair(.34,.195+inset)
+ gate(-1,.26+inset,'mod',showcaseNumber)
+ const hp=Math.ceil(22*9*(activePerks.has('weapons')?.75:1))
+ weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
+ enemy({x:0,z:.296+inset,role:'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
+ pair(.252,.389+inset*.72,'summoned')
+ enemy({x:0,z:.462+inset*.55,seed:6},true)
+ pair(.29,.544+inset*.35,'runner')
+ pair(.244,.697+inset*.2,'heavy')
+ gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
+ gate(1,.585,'lock',99,1000)
  let k=min(1,roadSize/430)
  for(let i=-1;i<=1;i++)for(let j=0;j<3;j++){
-  tracer(i*50*k+12,base-69,i*27*k,floorY(.661),(clock*1.6+j/3+i*.08+1)%1,k)
+  tracer(i*50*k+12,base-69,i*27*k,floorY(.711+inset*.2),(clock*1.6+j/3+i*.08+1)%1,k)
  }
  team(0,7,true)
 }
@@ -504,6 +516,8 @@ const arsenal={
  minigun:{name:'MINIGUN',short:'MINIGUN',color:'#ffe455',dark:'#e96a07'},
  shotgun:{name:'SHOTGUN',short:'SHOTGUN',color:'#ff99ce',dark:'#c51b72'}
 }
+const showcaseWeapons=Object.keys(arsenal)
+let showcaseIndex=floor(Math.random()*showcaseWeapons.length)
 function weaponIcon(id,x,y,k){
  const a=arsenal[id]
  at(x,y,k,()=>{
@@ -936,7 +950,7 @@ function primary(label,y,cb,small=false){
 }
 function homeHud(){
  wallet(0,topGap+34)
- logo(127+topGap*.72,min(.99,W/469))
+ logo(127+topGap*.68,min(.99-topGap*.0018,W/489))
  const y=722-botGap*.9
  primary('PLAY  •  '+unlocked,y,()=>start(unlocked))
  const dx=min(86,(W-14)/4),w=dx*2-10
@@ -1018,7 +1032,12 @@ function toggleSound(){
  sound=!sound;if(mix)mix.gain.value=sound?1:0;try{localStorage.surgeMute=sound?'0':'1'}catch{}
  if(sound)beep(500,880,.1)
 }
-function changeMode(newMode){mode=newMode;key=0;pointer=null;handle=''}
+function changeMode(newMode){
+ if(newMode==='home'&&mode!=='home'){
+  showcaseNumber=rollMenuGate(showcaseNumber)
+  showcaseIndex=(showcaseIndex+1+floor(Math.random()*(showcaseWeapons.length-1)))%showcaseWeapons.length
+ }
+ mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
  if(sector>unlocked)return
  portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0

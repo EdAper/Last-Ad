@@ -227,7 +227,7 @@ class Run {
       f.hp*=2
       f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
     }else if(role==='summoner'){
-      f.minionHP=f.hp;f.minionCost=f.cost;f.minionSpeed=f.speed
+      f.minionHP=Math.round(f.hp*.75);f.minionCost=f.cost;f.minionSpeed=f.speed
       f.hp=Math.ceil(f.hp*2.4);f.speed*=.8
       f.calls=this.five?1:2;f.cast=1.05
     }
