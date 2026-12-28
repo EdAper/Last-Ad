@@ -19,7 +19,8 @@ const campaign=[
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 class Run {
-  constructor(sector=1,score=0,emit=()=>{}){
+  constructor(sector=1,score=0,emit=()=>{},perks=[]){
+    this.perks=new Set(perks)
     const five=sector%5===0, count=7+Math.min(5,Math.floor(sector/2))+(five?2:0)
     Object.assign(this,{sector,score,emit,time:0,count,peak:count,kills:0,x:0,aim:0,wave:1,foes:[],gates:[],lockMax:1000,bars:4,damageTime:0,lock:1000,charge:0,respawn:0,shot:0,spawner:1.25,nextGate:4,seq:0,boss:null,over:'',
       five,extent:five?2:1,archers:[],arrows:[],permaRush:false,extraTroops:0,picks:0,backup:0,rush:0,volley:0,flankTimer:4})
@@ -72,7 +73,7 @@ class Run {
   }
   spawnTitan(){
     const hp=Math.round(this.boss.max*.10)
-    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.enemySpeed*(this.perk==='weaker' ? .022 : .044),cool:.8,seed:0}
+    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.enemySpeed*.044*(this.perk==='weaker'?5/6:1),cool:.8,seed:0}
     this.foes.push(titan)
     return titan
   }
@@ -103,15 +104,16 @@ class Run {
     if(key==='gates'){
       this.lockMax=500;this.bars=2
       // Keep the fraction already earned on each gate.
-      this.charge=Math.floor(this.charge/2)
+      this.charge/=2
       this.lock=Math.ceil(this.lock/2)
     }else{
-      this.escort.speed*=.5
+      this.escort.speed*=5/6
       this.rounding=0
-      if(this.attack)this.attack.duration=this.attack.ram?2.25:1.95
+      if(this.attack)this.attack.duration*=this.warningScale
     }
     return true
   }
+  get warningScale(){return this.perk==='weaker'?4/3:1}
   planAttack(){
     const b=this.boss,i=this.attackIndex++,ram=i%3===2
     const width=b.phase+1
@@ -129,11 +131,11 @@ class Run {
       lanes.sort((a,b)=>a-b)
       center=aim
     }
-    this.attack={ram,lanes,center,origin:b.x,p:0,duration:(ram?2.25:1.95)/(this.perk==='weaker'?1:2)}
+    this.attack={ram,lanes,center,origin:b.x,p:0,duration:(ram?1.125:.975)*this.warningScale}
     this.emit(ram?'charge':'mortar',this.attack)
   }
   get arrowTime(){
-    const base=this.perk==='weaker'?1.95:.975
+    const base=.975*this.warningScale
     return this.siege&&this.boss.phase===2?base*.8:base
   }
   siegeTick(dt){
@@ -269,17 +271,20 @@ class Run {
     const rows={'-2':0,'2':0}
     for(const a of this.archers)a.z=.29-.083*rows[a.x]++
   }
+  get recruits(){return this.perks.has('gate')?2:1}
+  get weaponDuration(){return this.perks.has('weapons')?9:6}
+  powerDuration(which){return (which==='rush'?4:5)*(this.perks.has('power')?1.5:1)}
   activate(which){
     if(this.over||!this.picks||this.rush||this.backup||!['backup','rush'].includes(which))return false
     this.picks=0
-    this[which]=which==='rush'?4:5
+    this[which]=this.powerDuration(which)
     this.emit('power',which)
     return true
   }
   change(amount,x,z,fromGate=false){
-    // Carry half-soldier rounding between hits, so two 3-damage hits cost 3.
+    // Carry fractional losses between hits.
     if(amount<0&&this.perk==='weaker'){
-      const loss=-amount/2+this.rounding
+      const loss=-amount*.75+this.rounding
       amount=-Math.ceil(loss)
       this.rounding=loss+amount
     }
@@ -297,12 +302,18 @@ class Run {
     for(const a of this.archers)if(a.x===lane)list.push(a)
     return list.sort((a,b)=>b.z-a.z)
   }
+  get titanBonus(){return this.perks.has('titan')?10:0}
   strike(list,dmg){
     let reorder=false
     for(const f of list){
       f.flash=.073
-      const used=Math.min(f.hp,dmg)
-      f.hp-=used;dmg-=used
+      // Carry hundredths on this Titan only. Overflow spends unmodified damage.
+      const bonus=(f.titan||(f.boss&&!this.siege))?this.titanBonus:0
+      const carry=f.bonusCarry||0
+      const used=Math.min(dmg,Math.ceil((100*f.hp-carry)/(100+bonus)))
+      const scaled=used*(100+bonus)+carry
+      if(bonus)f.bonusCarry=scaled%100
+      f.hp=Math.max(0,f.hp-Math.floor(scaled/100));dmg-=used
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
@@ -324,7 +335,7 @@ class Run {
   dropWeapon(x){
     const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
     // Freeze the cost on spawn. Rush and the damage buff still help.
-    const hp=22*this.baseDamage
+    const hp=Math.ceil(22*this.baseDamage*(this.perks.has('weapons')?.75:1))
     this.weaponGate={x,z:0,weapon,hp,max:hp,flash:0}
   }
   updateWeapons(dt){
@@ -344,10 +355,10 @@ class Run {
       this.emit('arrival',{...g,caught:false})
       return
     }
-    this.weapon=g.weapon;this.weaponTime=4
+    this.weapon=g.weapon;this.weaponTime=this.weaponDuration
     this.emit('weapon',g)
   }
-  // Only combat lanes use the special firing cadence. Gate farming is unchanged.
+  // Normalize gate cadence so each weapon gives the same gate bonus.
   get combatWeapon(){
     const x=Math.abs(Math.round(this.x))
     return (this.siege?x<2:x!==1)?this.weapon:null
@@ -374,7 +385,7 @@ class Run {
   }
   fire(){
     if(this.choosing)return
-    const lane=Math.round(this.x),damage=this.shotDamage,weapon=this.combatWeapon
+    const lane=Math.round(this.x),damage=this.shotDamage,weapon=this.weapon
     let t,kind=''
     const outer=this.siege?2:1
     if(this.siege?Math.abs(lane)<2:!lane||Math.abs(lane)===2){
@@ -382,28 +393,39 @@ class Run {
       t=list[0];kind='enemy'
       this.volleyDamage(list,damage,weapon)
     }else{
-      const gate=this.gates.find(g=>g.x===lane&&g.z>.02&&g.n<g.limit)
+      const moving=this.gates.filter(g=>g.x===lane&&g.z>.02&&g.n<g.limit)
       const lock=this.weaponGate
-      if(lock&&lock.x===lane&&lock.z>.02&&lock.hp>0){
-        t=lock;kind='gate';lock.flash=.075
-        lock.hp=Math.max(0,lock.hp-damage)
-        if(!lock.hp)this.emit('max',lock)
-      }else if(gate){
+      if(lock&&lock.x===lane&&lock.z>.02&&lock.hp>0)moving.push(lock)
+      moving.sort((a,b)=>b.z-a.z)
+      const laser=weapon==='laser',transparent=this.perks.has('pierce')
+      const fixed=lane===-outer||!this.respawn
+      const overlap=moving.length+Number(fixed)>1
+      const mult=laser&&transparent&&overlap?1.5:weapon?1.25:1
+      const pierce=laser||transparent
+      for(const gate of moving){
         t=gate;kind='gate';gate.flash=.08
-        const prev=gate.n
-        gate.hits+=damage
-        while(gate.hits>=gate.step&&gate.n<gate.limit){gate.hits-=gate.step;gate.n++}
-        if(gate.n===0)gate.n=1
-        if(prev<0&&gate.n>0)this.emit('flip',gate)
-        if(gate.n===gate.limit)this.emit('max',gate)
-      }else if(lane===-outer){
-        t={x:lane,z:.535};kind='farm';this.charge++
-        if(this.charge>=this.bars){this.charge=0;this.change(1,lane,t.z)}
-      }else if(!this.respawn){
+        if(gate===lock){
+          lock.hp=Math.max(0,lock.hp-damage*mult)
+          if(!lock.hp)this.emit('max',lock)
+        }else{
+          const prev=gate.n
+          gate.hits+=damage*mult
+          while(gate.hits>=gate.step&&gate.n<gate.limit){gate.hits-=gate.step;gate.n++}
+          if(gate.n===0)gate.n=1
+          if(prev<0&&gate.n>0)this.emit('flip',gate)
+          if(gate.n===gate.limit)this.emit('max',gate)
+        }
+        if(!pierce)break
+      }
+      const reachesBase=!moving.length||pierce
+      if(reachesBase&&lane===-outer){
+        t={x:lane,z:.535};kind='farm';this.charge+=mult
+        if(this.charge>=this.bars){this.charge-=this.bars;this.change(this.recruits,lane,t.z)}
+      }else if(reachesBase&&!this.respawn){
         t={x:lane,z:.535};kind='lock'
-        this.lock=Math.max(0,this.lock-damage)
+        this.lock=Math.max(0,this.lock-damage*mult)
         if(!this.lock){
-          this.change(99,lane,t.z);this.score+=500;this.respawn=20
+          this.change(99,lane,t.z);this.score+=500;this.respawn=this.perks.has('recharge')?10:20
           // A saved choice or an active power occupies the same slot.
           if(this.picks||this.rush||this.backup)this.emit('full')
           else{
@@ -433,10 +455,13 @@ class Run {
   }
   get berserkSquad(){return Math.ceil(this.count*(this.five ? .9 : .75))}
   get berserkRate(){return this.five ? 1 : .9}
+  startingCount(berserk,extra=0){
+    return (berserk?this.berserkSquad:this.count)*(this.perks.has('squad')?2:1)+extra
+  }
   startSquad(berserk,extra=0){
     this.berserk=berserk
     this.extraTroops=extra
-    this.count=this.peak=(berserk?this.berserkSquad:this.count)+extra
+    this.count=this.peak=this.startingCount(berserk,extra)
   }
   get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
   tick(dt){
@@ -535,7 +560,7 @@ class Run {
         f.z=Math.min(front,f.z+dt*f.speed)
         front=Math.max(.225,f.z-.14)
         if(f.z>=.905&&(f.cool-=dt)<=0){
-          f.cool=this.perk==='weaker'?2.8:1.4;f.slam=.24
+          f.cool=1.4*this.warningScale;f.slam=.24
           this.change(-16,0,1)
           if(this.over)return
         }

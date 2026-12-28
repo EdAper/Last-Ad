@@ -19,9 +19,92 @@ let owned=[0],equipped=0,preview=0,lockerFrom='home',revealAt=0,award=false,lock
 const refunds=[0,10,20,40,100,500],prices=[0,30,60,120,300,1500]
 let berserkWins=new Set(),newBadge=false
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
+const perkCatalog=[
+ ['gate','Double Gate','The +1 gate gives +2 troops.','#5ce7ff'],
+ ['sale','Half Price','Both boosts cost 50% less.','#ffe566'],
+ ['squad','Double Trouble','Double your starting squad','', 'before Reinforcements.'],
+ ['recharge','Quick Reload','The +99 gate returns in 10s.','#dfabff'],
+ ['power','Overtime','Rush 6s  •  Backup 7.5s','#91fdbb'],
+ ['weapons','Arsenal','Weapon gates lose 25% HP.','#ffb769','Weapons last 9 seconds.'],
+ ['pierce','Transparent Gates','Shots hit every gate in a lane.','#79f4ff','Laser +50% on stacked gates.'],
+ ['titan','Titan Who?','+10% damage to Titans.','#ff949c','Excludes Admiral Claw.']
+]
+let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()
+function perkAction(id){
+ if(mode!=='perks'||!perkCatalog.some(p=>p[0]===id))return
+ refreshWallet()
+ if(ownedPerks.has(id)){
+  if(activePerks.has(id))activePerks.delete(id)
+  else activePerks.add(id)
+ }else{
+  if(perkTokens<1)return
+  if(confirmPerk!==id){confirmPerk=id;handle='';return}
+  perkTokens--;ownedPerks.add(id);activePerks.add(id)
+ }
+ confirmPerk='';writeSuits();handle=''
+}
+function perkCoin(x,y,k=1){
+ at(x,y,k,()=>{
+  poly(ink,0,-18,16,-9,16,10,0,20,-16,10,-16,-9)
+  poly('#147b92',0,-16,14,-8,14,9,0,17,-14,9,-14,-8)
+  poly(grad(-16,30,'#d5ffff','#36f6df','#16abbf'),0,-16,14,-8,14,6,0,14,-14,6,-14,-8)
+  poly('#075578',0,-12,10,-6,10,4,0,10,-10,4,-10,-6)
+  sparkle(0,-1,9,'#bffff9')
+ })
+}
+function perkArt(id,x,y,col){
+ at(x,y,1,()=>{
+  oval(0,1,22,22,ink);oval(0,0,20,20,col);oval(0,0,18,18,'#11366a')
+  if(id==='squad')sprite(0,2,0,17,38)
+  if(id==='titan')sprite(2,0,0,16,39)
+  if(id==='weapons')weaponIcon('shotgun',0,0,.54)
+  if(id==='gate'||id==='sale')text(id==='gate'?'+2':'%',0,0,18,col,ink,2,.5)
+  if(id==='pierce'){
+   for(const d of [-1,1])rect(d*7-2,-12,4,24,'#1dc3fc',2,snow,1)
+   line('#ffeb57',3,-16,4,14,-4);poly(yellow,16,-5,7,-7,10,1)
+  }
+  if(id==='recharge'||id==='power'){
+   c.beginPath();c.arc(0,0,12,-1.3,4.4);c.strokeStyle=col;c.lineWidth=3;c.stroke()
+   if(id==='power')line(snow,3,0,-9,0,0,6,3)
+   else{poly(col,3,-12,-6,-17,-6,-7);text('10',0,1,12,snow)}
+  }
+ })
+}
+function perkShop(){
+ rect(-166,116,332,57,'#062750',14,ink,3)
+ perkCoin(-142,144,1.06)
+ text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
+ text('Earn 1 per Admiral Claw first clear.',-116,156,12.5,snow,ink,2,0,'left')
+ text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
+ perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
+  const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
+  const y=215+i*69,confirm=!have&&confirmPerk===id&&perkTokens>0
+  rect(-166,y-30,332,64,'#041e42',12,ink,2)
+  rect(-166,y-32,332,62,grad(y-32,62,on?'#09666e':'#154e92',on?'#083e57':'#0c3067'),12,on?'#53ffd7':confirm?yellow:'#438bce',1.7)
+  perkArt(id,-139,y,col)
+  text(title,-110,y-(line2?17:10),16,col,ink,2,.25,'left')
+  text(desc,-110,y+(line2?2:11),12,snow,ink,1,0,'left')
+  if(line2)text(line2,-110,y+17,12,snow,ink,1,0,'left')
+  const can=have||perkTokens>0
+  rect(85,y-17,73,34,have?(on?'#63ffd4':'#597794'):can?yellow:'#092345',11,ink,3)
+  if(have){
+   oval(on?142:101,y,11,11,on?'#0a6957':'#d2e4f2')
+   text(on?'ON':'OFF',on?108:133,y,13,on?ink:snow)
+  }else if(confirm)text('Confirm',121,y,13,ink)
+  else{
+   perkCoin(103,y,.69)
+   text('1',132,y,17,can?ink:'#9bcadf')
+  }
+  if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
+ })
+}
 function readSuits(){
  try{
   const state=JSON.parse(localStorage.getItem(suitKey)||'{}')
+  const valid=perkCatalog.map(p=>p[0])
+  ownedPerks=new Set(valid.filter(id=>Array.isArray(state.ownedPerks)&&state.ownedPerks.includes(id)))
+  activePerks=new Set([...ownedPerks].filter(id=>state.activePerks?.includes(id)))
+  perkTokens=Number.isSafeInteger(state.perkTokens)&&state.perkTokens>=0?state.perkTokens:state.perkTokens===undefined?Math.floor((unlocked-1)/15):0
   if(Array.isArray(state.owned)){
    owned=gallery.filter(id=>!id||state.owned.includes(id))
    equipped=owned.includes(state.equipped)?state.equipped:0
@@ -33,12 +116,13 @@ function readSuits(){
   }else{
    berserkWins=new Set(Array.isArray(state.berserkWins)?state.berserkWins.filter(n=>Number.isSafeInteger(n)&&n>0):[])
    coins=state.coins;cases=state.cases;losses=state.losses
+   if(state.perkTokens===undefined)writeSuits()
   }
  }catch{lockerSaved=false}
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,berserkWins:[...berserkWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -59,6 +143,8 @@ function clearSector(n,berserk=false){
  lastWinCoins=winCoins(n,berserk)
  newBadge=berserk&&!berserkWins.has(n)
  if(berserk)berserkWins.add(n)
+ lastTokens=Number(n===unlocked&&n%15===0)
+ perkTokens+=lastTokens
  lastCases=winCases(n,berserk)
  award=lastCases>0
  if(n===unlocked)unlock(n+1)
@@ -141,15 +227,15 @@ function equipSuit(){
  tones([523,784,1047],.086,.24,.08)
 }
 function visitSkins(openBox=false){
- lockerFrom=mode;preview=equipped;confirmSkin=-1
+ confirmPerk='';lockerFrom=mode;preview=equipped;confirmSkin=-1
  changeMode(openBox?'cases':'skins')
 }
 function leaveWardrobe(){
  if(mode==='rolling')return finishSpin()
  if(mode==='reveal'&&clock-revealAt<1)return
- changeMode(mode==='skins'?lockerFrom:'skins')
+ changeMode(['skins','perks','soon'].includes(mode)?lockerFrom:'skins')
 }
-function inWardrobe(){return ['skins','soon','cases','rolling','reveal'].includes(mode)}
+function inWardrobe(){return ['skins','perks','soon','cases','rolling','reveal'].includes(mode)}
 function portrait(id,x,y,d){
  const r=heroes.naturalWidth/4
  c.drawImage(heroes,id%4*r,floor(id/4)*r,r,r,x-d/2,y-d/2,d,d)
@@ -204,7 +290,7 @@ function wardrobe(){
  // Full-height layout in phone coordinates, respecting the phone's safe area.
  controls=[]
  const y0=topGap+(H-topGap-botGap)*.5,k=min((W-12)/360,(H-topGap-botGap-8)/764,1.16)
- const skin=mode==='skins'||mode==='soon',t=clock-revealAt
+ const skin=['skins','perks','soon'].includes(mode),t=clock-revealAt
  const hi=tiers[outfits[preview][1]][2]
  rect(-W/2,0,W,H,skin?grad(0,H,'#086ac7','#1886da','#08347f','#041b50'):grad(0,H,'#332797','#6e2abc','#1b1266'))
  for(let i=-12;i<13;i++)poly('#ffffff06',i*95,0,i*95+43,0,i*95-332,H,i*95-375,H)
@@ -214,15 +300,19 @@ function wardrobe(){
    closeBadge(34)
    text('SHOP',-26,33,30,yellow,ink,6,1.2)
    wallet(110,34)
-   for(const j of [0,1]){
-    const x=j?82:-82,selected=mode===(j?'soon':'skins'),label=j?'Coming soon':'Skins  '+owned.length+'/'+gallery.length
-    rect(x-81,65,162,39,selected?'#ffdf45':'#0a459a',12,ink,3)
-    text(label,x,84,16,selected?ink:snow,null,0,.36)
-    action(label,x,84,160,43,()=>{confirmSkin=-1;changeMode(j?'soon':'skins')})
+   for(const [i,tab] of ['skins','perks','soon'].entries()){
+    const label=['Skins '+owned.length+'/'+gallery.length,'Perks','Coming soon'][i]
+    const x=(i-1)*111,selected=mode===tab
+    rect(x-54,65,108,39,selected?'#ffdf45':'#0a459a',12,ink,3)
+    text(label,x,84,14,selected?ink:snow,null,0,.3)
+    action(label,x,84,108,42,()=>{confirmPerk='';confirmSkin=-1;changeMode(tab)})
    }
-   if(mode==='soon')comingSoon()
-   else collection()
-   caseBanner()
+   if(mode==='perks')perkShop()
+   else{
+    if(mode==='soon')comingSoon()
+    else collection()
+    caseBanner()
+   }
   }else if(mode==='cases')casePage()
   else if(mode==='rolling')rolling(k)
   else reveal(t)
@@ -239,13 +329,13 @@ function collection(){
  else if(equipped===preview){
   text('EQUIPPED',0,369,18,'#85ffb4',ink,3,.5)
  }else{
-  const price=prices[outfits[preview][1]]
+  const price=prices[outfits[preview][1]],cost='  •  '+price+' COINS'
   if(coins>=price){
    const id=preview
-   suitButton((confirmSkin===id?'CONFIRM':'BUY')+'  •  '+price+' COINS',369,()=>buySkin(id),264)
+   suitButton((confirmSkin===id?'CONFIRM':'BUY')+cost,369,()=>buySkin(id),264)
   }else{
-   rect(-125,349,250,40,'#072960',16,'#74beed',2)
-   text(price+' COINS  •  NEED '+(price-coins)+' MORE',0,369,15,yellow,ink,2,.25)
+   rect(-161,349,322,40,'#072960',16,'#74beed',2)
+   text('BUY'+cost+'  •  NEED '+(price-coins)+' MORE',0,369,15,yellow,ink,2,.25)
   }
  }
  gallery.forEach((id,index)=>{

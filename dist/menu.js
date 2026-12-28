@@ -58,7 +58,7 @@ function flameBadge(x,y,k){
 }
 function challengeRow(n,bonus){
  const on=selection.berserk,accent=on?'#ffda63':'#fc9666'
- const count=(on?run.berserkSquad:run.count)+(selection.troops?bonus:0)
+ const count=run.startingCount(on,selection.troops?bonus:0)
  const speed=(on?run.berserkRate*100:100)+(selection.rush?25:0)
  rect(-161,-223,322,75,grad(-223,75,on?'#af342a':'#3c345e',on?'#651839':'#212349'),16,accent,2)
  flameBadge(-136,-202,1.06)
@@ -131,11 +131,11 @@ function instructions(){
   text('HOW TO PLAY',0,-258,32,yellow,ink,6,1)
   const rows=[
    ['MOVE','Drag or tap a lane to fire.','Shots stay in your lane.'],
-   ['GATES','Farm +1 on the left. Break','+99 to earn a power-up.'],
+   ['GATES','Farm +'+(activePerks.has('gate')?2:1)+' on the left. Break','+99 to earn a power-up.'],
    ['CATCH','Turn red gates green. At max,','shots pass through. Be in the','lane when the bar fills.'],
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
-   ['BACKUP','For 5s, extra shots hit the','nearest foe except the Titan.'],
-   ['RUSH','Fire 25% faster for 4 seconds.','Works against the Titan.'],
+   ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
+   ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
    ['5 LANES','Archer Isles: +3 per archer.','Claw: 3 kills give a DMG gate.']
   ]
   let y=-199
@@ -170,8 +170,8 @@ function siegeChoice(){
     }
    })
    text(name,-74,y-30,22,accent,ink,3,.65,'left')
-   text(gates?'+1 needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
-   text(gates?'+99 needs 500 damage.':'Take 50% less damage.',-74,y+23,15,snow,ink,2,0,'left')
+   text(gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
+   text(gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
    action(name,0,y,316,120,()=>{
     if(mode==='perk'&&run.choosePerk(gates?'gates':'weaker'))changeMode('play')
    })
@@ -196,8 +196,8 @@ function panel(){
    flameBadge(-108,-36,.96)
    text(won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,'#ffcf68',ink,2,.25)
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
-  text(note,0,1,15,won?'#a3ff91':'#ffe882')
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
    else if(won)start(run.sector+1,run.score)
@@ -234,7 +234,7 @@ function powerHud(){
    const timer=(Math.ceil(active*10)/10).toFixed(1)
    text((rush&&run.backup?'RUSH + BACKUP':rush?'RUSH':'BACKUP')+'   •   '+timer+'s'+(gateOnly&&!(rush&&run.backup)?'   •   +99 ONLY':''),0,-15,gateOnly?16:19,col,ink,2,.65)
    rect(-121,4,242,12,'#05162b',6)
-   rect(-119,6,238*active/(rush?4:5),8,col,4)
+   rect(-119,6,238*active/run.powerDuration(rush?'rush':'backup'),8,col,4)
    return
   }
   rect(-175,-46,350,86,'#0b244df6',18,ink,3)
@@ -257,7 +257,7 @@ function powerHud(){
     }
    })
    text(backup?'BACKUP':'RUSH',x+13,3,17,ink,null,0,.6)
-   text(backup?'Auto cover • 5s':run.permaRush&&!run.berserk?'+50% total • 4s':'+25% fire • 4s',x+13,21,13,ink)
+   text((backup?'Auto cover':run.permaRush&&!run.berserk?'+50% total':'+25% fire')+' • '+run.powerDuration(backup?'backup':'rush')+'s',x+13,21,13,ink)
    if(mode==='play')action(backup?'Backup':'Rush',x*k,y+10*k,161*k,48*k,()=>run.activate(backup?'backup':'rush'))
   }
  })
@@ -279,11 +279,15 @@ function wallet(x,y){
 let selection={rush:false,troops:false,berserk:false}
 const boostCosts={rush:50,troops:10}
 function troopBonus(n){return 5*((losses[n]||0)+1)}
-function rushPrice(){return run?.freeRush?0:boostCosts.rush}
-function totalCost(){return (selection.rush?rushPrice():0)+(selection.troops?boostCosts.troops:0)}
+function boostPrice(key){
+ if(key==='rush'&&run?.freeRush)return 0
+ return boostCosts[key]*(run?.perks.has('sale')?.5:1)
+}
+function rushPrice(){return boostPrice('rush')}
+function totalCost(){return (selection.rush?rushPrice():0)+(selection.troops?boostPrice("troops"):0)}
 function toggleBoost(key){
  if(mode!=='boosts')return
- if(selection[key]||coins>=totalCost()+(key==="rush"?rushPrice():boostCosts[key]))selection[key]=!selection[key]
+ if(selection[key]||coins>=totalCost()+boostPrice(key))selection[key]=!selection[key]
  handle=''
 }
 function deploy(){
@@ -306,7 +310,7 @@ function boostPanel(){
   wallet(96,-254)
   challengeRow(n,bonus)
   for(const key of ['rush','troops']){
-   const rush=key==='rush',price=rush?rushPrice():boostCosts[key],active=selection[key]
+   const rush=key==='rush',price=boostPrice(key),active=selection[key]
    const y=rush?-91:11,available=active||coins-cost>=price
    const accent=rush?'#ffdf47':'#6afaff'
    const title=rush?'Perma-Rush':'Reinforcements'
@@ -329,8 +333,9 @@ function boostPanel(){
   text(tip,0,98,13,yellow,ink,2,.15)
   const replay=n<unlocked
   const prizes=winCases(n,selection.berserk)
-  const reward=(replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(prizes===2?'  +2 Cases':prizes?'  +1 Case':'')
-  text(reward,0,124,15,'#9cffbb',ink,2,.3)
+  const token=n===unlocked&&n%15===0
+  const reward=(token?'':replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(prizes===2?'  +2 Cases':prizes?'  +1 Case':'')
+  text(token?reward+'  +1 Perk Token':reward,0,124,15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
   action('Home',0,259,152,44,goHome)
@@ -348,7 +353,7 @@ const lessons={
  farm:['Grow your squad','Drag or tap to move. Fire four shots','at +1 to gain a soldier. Move back','to the middle to fight enemies.'],
  lock:['The Big Boy Gate','Deal 1,000 damage to +99 to gain','99 soldiers and a power-up choice.','Use it before earning another.'],
  number:['Flip the gate','Shoot the red number past zero.','Keep firing up to +14, then be in','its lane when it reaches you.'],
- weapon:['Weapon gates','Shoot until the gate says READY.','Catch it in its lane to equip a','special weapon for 4 seconds.'],
+ weapon:['Weapon gates','Shoot until the gate says READY.','Catch it in its lane to equip a','special weapon for 6 seconds.'],
  runner:['Runner','The cyan visor means double speed.','Return to the middle lane early','to stop it reaching your squad.'],
  summoner:['Summoner','Watch the glowing staff. Take out','the purple Summoner before it','calls in more soldiers.'],
  heavy:['Heavy','Orange armor soaks up shots.','Focus fire before this Heavy gets','close enough to crush your squad.'],

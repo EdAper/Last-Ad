@@ -47,7 +47,8 @@ const campaign=[
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 class Run {
-  constructor(sector=1,score=0,emit=()=>{}){
+  constructor(sector=1,score=0,emit=()=>{},perks=[]){
+    this.perks=new Set(perks)
     const five=sector%5===0, count=7+Math.min(5,Math.floor(sector/2))+(five?2:0)
     Object.assign(this,{sector,score,emit,time:0,count,peak:count,kills:0,x:0,aim:0,wave:1,foes:[],gates:[],lockMax:1000,bars:4,damageTime:0,lock:1000,charge:0,respawn:0,shot:0,spawner:1.25,nextGate:4,seq:0,boss:null,over:'',
       five,extent:five?2:1,archers:[],arrows:[],permaRush:false,extraTroops:0,picks:0,backup:0,rush:0,volley:0,flankTimer:4})
@@ -100,7 +101,7 @@ class Run {
   }
   spawnTitan(){
     const hp=Math.round(this.boss.max*.10)
-    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.enemySpeed*(this.perk==='weaker' ? .022 : .044),cool:.8,seed:0}
+    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.enemySpeed*.044*(this.perk==='weaker'?5/6:1),cool:.8,seed:0}
     this.foes.push(titan)
     return titan
   }
@@ -131,15 +132,16 @@ class Run {
     if(key==='gates'){
       this.lockMax=500;this.bars=2
       // Keep the fraction already earned on each gate.
-      this.charge=Math.floor(this.charge/2)
+      this.charge/=2
       this.lock=Math.ceil(this.lock/2)
     }else{
-      this.escort.speed*=.5
+      this.escort.speed*=5/6
       this.rounding=0
-      if(this.attack)this.attack.duration=this.attack.ram?2.25:1.95
+      if(this.attack)this.attack.duration*=this.warningScale
     }
     return true
   }
+  get warningScale(){return this.perk==='weaker'?4/3:1}
   planAttack(){
     const b=this.boss,i=this.attackIndex++,ram=i%3===2
     const width=b.phase+1
@@ -157,11 +159,11 @@ class Run {
       lanes.sort((a,b)=>a-b)
       center=aim
     }
-    this.attack={ram,lanes,center,origin:b.x,p:0,duration:(ram?2.25:1.95)/(this.perk==='weaker'?1:2)}
+    this.attack={ram,lanes,center,origin:b.x,p:0,duration:(ram?1.125:.975)*this.warningScale}
     this.emit(ram?'charge':'mortar',this.attack)
   }
   get arrowTime(){
-    const base=this.perk==='weaker'?1.95:.975
+    const base=.975*this.warningScale
     return this.siege&&this.boss.phase===2?base*.8:base
   }
   siegeTick(dt){
@@ -297,17 +299,20 @@ class Run {
     const rows={'-2':0,'2':0}
     for(const a of this.archers)a.z=.29-.083*rows[a.x]++
   }
+  get recruits(){return this.perks.has('gate')?2:1}
+  get weaponDuration(){return this.perks.has('weapons')?9:6}
+  powerDuration(which){return (which==='rush'?4:5)*(this.perks.has('power')?1.5:1)}
   activate(which){
     if(this.over||!this.picks||this.rush||this.backup||!['backup','rush'].includes(which))return false
     this.picks=0
-    this[which]=which==='rush'?4:5
+    this[which]=this.powerDuration(which)
     this.emit('power',which)
     return true
   }
   change(amount,x,z,fromGate=false){
-    // Carry half-soldier rounding between hits, so two 3-damage hits cost 3.
+    // Carry fractional losses between hits.
     if(amount<0&&this.perk==='weaker'){
-      const loss=-amount/2+this.rounding
+      const loss=-amount*.75+this.rounding
       amount=-Math.ceil(loss)
       this.rounding=loss+amount
     }
@@ -325,12 +330,18 @@ class Run {
     for(const a of this.archers)if(a.x===lane)list.push(a)
     return list.sort((a,b)=>b.z-a.z)
   }
+  get titanBonus(){return this.perks.has('titan')?10:0}
   strike(list,dmg){
     let reorder=false
     for(const f of list){
       f.flash=.073
-      const used=Math.min(f.hp,dmg)
-      f.hp-=used;dmg-=used
+      // Carry hundredths on this Titan only. Overflow spends unmodified damage.
+      const bonus=(f.titan||(f.boss&&!this.siege))?this.titanBonus:0
+      const carry=f.bonusCarry||0
+      const used=Math.min(dmg,Math.ceil((100*f.hp-carry)/(100+bonus)))
+      const scaled=used*(100+bonus)+carry
+      if(bonus)f.bonusCarry=scaled%100
+      f.hp=Math.max(0,f.hp-Math.floor(scaled/100));dmg-=used
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
@@ -352,7 +363,7 @@ class Run {
   dropWeapon(x){
     const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
     // Freeze the cost on spawn. Rush and the damage buff still help.
-    const hp=22*this.baseDamage
+    const hp=Math.ceil(22*this.baseDamage*(this.perks.has('weapons')?.75:1))
     this.weaponGate={x,z:0,weapon,hp,max:hp,flash:0}
   }
   updateWeapons(dt){
@@ -372,10 +383,10 @@ class Run {
       this.emit('arrival',{...g,caught:false})
       return
     }
-    this.weapon=g.weapon;this.weaponTime=4
+    this.weapon=g.weapon;this.weaponTime=this.weaponDuration
     this.emit('weapon',g)
   }
-  // Only combat lanes use the special firing cadence. Gate farming is unchanged.
+  // Normalize gate cadence so each weapon gives the same gate bonus.
   get combatWeapon(){
     const x=Math.abs(Math.round(this.x))
     return (this.siege?x<2:x!==1)?this.weapon:null
@@ -402,7 +413,7 @@ class Run {
   }
   fire(){
     if(this.choosing)return
-    const lane=Math.round(this.x),damage=this.shotDamage,weapon=this.combatWeapon
+    const lane=Math.round(this.x),damage=this.shotDamage,weapon=this.weapon
     let t,kind=''
     const outer=this.siege?2:1
     if(this.siege?Math.abs(lane)<2:!lane||Math.abs(lane)===2){
@@ -410,28 +421,39 @@ class Run {
       t=list[0];kind='enemy'
       this.volleyDamage(list,damage,weapon)
     }else{
-      const gate=this.gates.find(g=>g.x===lane&&g.z>.02&&g.n<g.limit)
+      const moving=this.gates.filter(g=>g.x===lane&&g.z>.02&&g.n<g.limit)
       const lock=this.weaponGate
-      if(lock&&lock.x===lane&&lock.z>.02&&lock.hp>0){
-        t=lock;kind='gate';lock.flash=.075
-        lock.hp=Math.max(0,lock.hp-damage)
-        if(!lock.hp)this.emit('max',lock)
-      }else if(gate){
+      if(lock&&lock.x===lane&&lock.z>.02&&lock.hp>0)moving.push(lock)
+      moving.sort((a,b)=>b.z-a.z)
+      const laser=weapon==='laser',transparent=this.perks.has('pierce')
+      const fixed=lane===-outer||!this.respawn
+      const overlap=moving.length+Number(fixed)>1
+      const mult=laser&&transparent&&overlap?1.5:weapon?1.25:1
+      const pierce=laser||transparent
+      for(const gate of moving){
         t=gate;kind='gate';gate.flash=.08
-        const prev=gate.n
-        gate.hits+=damage
-        while(gate.hits>=gate.step&&gate.n<gate.limit){gate.hits-=gate.step;gate.n++}
-        if(gate.n===0)gate.n=1
-        if(prev<0&&gate.n>0)this.emit('flip',gate)
-        if(gate.n===gate.limit)this.emit('max',gate)
-      }else if(lane===-outer){
-        t={x:lane,z:.535};kind='farm';this.charge++
-        if(this.charge>=this.bars){this.charge=0;this.change(1,lane,t.z)}
-      }else if(!this.respawn){
+        if(gate===lock){
+          lock.hp=Math.max(0,lock.hp-damage*mult)
+          if(!lock.hp)this.emit('max',lock)
+        }else{
+          const prev=gate.n
+          gate.hits+=damage*mult
+          while(gate.hits>=gate.step&&gate.n<gate.limit){gate.hits-=gate.step;gate.n++}
+          if(gate.n===0)gate.n=1
+          if(prev<0&&gate.n>0)this.emit('flip',gate)
+          if(gate.n===gate.limit)this.emit('max',gate)
+        }
+        if(!pierce)break
+      }
+      const reachesBase=!moving.length||pierce
+      if(reachesBase&&lane===-outer){
+        t={x:lane,z:.535};kind='farm';this.charge+=mult
+        if(this.charge>=this.bars){this.charge-=this.bars;this.change(this.recruits,lane,t.z)}
+      }else if(reachesBase&&!this.respawn){
         t={x:lane,z:.535};kind='lock'
-        this.lock=Math.max(0,this.lock-damage)
+        this.lock=Math.max(0,this.lock-damage*mult)
         if(!this.lock){
-          this.change(99,lane,t.z);this.score+=500;this.respawn=20
+          this.change(99,lane,t.z);this.score+=500;this.respawn=this.perks.has('recharge')?10:20
           // A saved choice or an active power occupies the same slot.
           if(this.picks||this.rush||this.backup)this.emit('full')
           else{
@@ -461,10 +483,13 @@ class Run {
   }
   get berserkSquad(){return Math.ceil(this.count*(this.five ? .9 : .75))}
   get berserkRate(){return this.five ? 1 : .9}
+  startingCount(berserk,extra=0){
+    return (berserk?this.berserkSquad:this.count)*(this.perks.has('squad')?2:1)+extra
+  }
   startSquad(berserk,extra=0){
     this.berserk=berserk
     this.extraTroops=extra
-    this.count=this.peak=(berserk?this.berserkSquad:this.count)+extra
+    this.count=this.peak=this.startingCount(berserk,extra)
   }
   get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
   tick(dt){
@@ -563,7 +588,7 @@ class Run {
         f.z=Math.min(front,f.z+dt*f.speed)
         front=Math.max(.225,f.z-.14)
         if(f.z>=.905&&(f.cool-=dt)<=0){
-          f.cool=this.perk==='weaker'?2.8:1.4;f.slam=.24
+          f.cool=1.4*this.warningScale;f.slam=.24
           this.change(-16,0,1)
           if(this.over)return
         }
@@ -834,7 +859,7 @@ function flameBadge(x,y,k){
 }
 function challengeRow(n,bonus){
  const on=selection.berserk,accent=on?'#ffda63':'#fc9666'
- const count=(on?run.berserkSquad:run.count)+(selection.troops?bonus:0)
+ const count=run.startingCount(on,selection.troops?bonus:0)
  const speed=(on?run.berserkRate*100:100)+(selection.rush?25:0)
  rect(-161,-223,322,75,grad(-223,75,on?'#af342a':'#3c345e',on?'#651839':'#212349'),16,accent,2)
  flameBadge(-136,-202,1.06)
@@ -907,11 +932,11 @@ function instructions(){
   text('HOW TO PLAY',0,-258,32,yellow,ink,6,1)
   const rows=[
    ['MOVE','Drag or tap a lane to fire.','Shots stay in your lane.'],
-   ['GATES','Farm +1 on the left. Break','+99 to earn a power-up.'],
+   ['GATES','Farm +'+(activePerks.has('gate')?2:1)+' on the left. Break','+99 to earn a power-up.'],
    ['CATCH','Turn red gates green. At max,','shots pass through. Be in the','lane when the bar fills.'],
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
-   ['BACKUP','For 5s, extra shots hit the','nearest foe except the Titan.'],
-   ['RUSH','Fire 25% faster for 4 seconds.','Works against the Titan.'],
+   ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
+   ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
    ['5 LANES','Archer Isles: +3 per archer.','Claw: 3 kills give a DMG gate.']
   ]
   let y=-199
@@ -946,8 +971,8 @@ function siegeChoice(){
     }
    })
    text(name,-74,y-30,22,accent,ink,3,.65,'left')
-   text(gates?'+1 needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
-   text(gates?'+99 needs 500 damage.':'Take 50% less damage.',-74,y+23,15,snow,ink,2,0,'left')
+   text(gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
+   text(gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
    action(name,0,y,316,120,()=>{
     if(mode==='perk'&&run.choosePerk(gates?'gates':'weaker'))changeMode('play')
    })
@@ -972,8 +997,8 @@ function panel(){
    flameBadge(-108,-36,.96)
    text(won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,'#ffcf68',ink,2,.25)
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+'   •   '+coins.toLocaleString()+' total'):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
-  text(note,0,1,15,won?'#a3ff91':'#ffe882')
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
    else if(won)start(run.sector+1,run.score)
@@ -1010,7 +1035,7 @@ function powerHud(){
    const timer=(Math.ceil(active*10)/10).toFixed(1)
    text((rush&&run.backup?'RUSH + BACKUP':rush?'RUSH':'BACKUP')+'   •   '+timer+'s'+(gateOnly&&!(rush&&run.backup)?'   •   +99 ONLY':''),0,-15,gateOnly?16:19,col,ink,2,.65)
    rect(-121,4,242,12,'#05162b',6)
-   rect(-119,6,238*active/(rush?4:5),8,col,4)
+   rect(-119,6,238*active/run.powerDuration(rush?'rush':'backup'),8,col,4)
    return
   }
   rect(-175,-46,350,86,'#0b244df6',18,ink,3)
@@ -1033,7 +1058,7 @@ function powerHud(){
     }
    })
    text(backup?'BACKUP':'RUSH',x+13,3,17,ink,null,0,.6)
-   text(backup?'Auto cover • 5s':run.permaRush&&!run.berserk?'+50% total • 4s':'+25% fire • 4s',x+13,21,13,ink)
+   text((backup?'Auto cover':run.permaRush&&!run.berserk?'+50% total':'+25% fire')+' • '+run.powerDuration(backup?'backup':'rush')+'s',x+13,21,13,ink)
    if(mode==='play')action(backup?'Backup':'Rush',x*k,y+10*k,161*k,48*k,()=>run.activate(backup?'backup':'rush'))
   }
  })
@@ -1055,11 +1080,15 @@ function wallet(x,y){
 let selection={rush:false,troops:false,berserk:false}
 const boostCosts={rush:50,troops:10}
 function troopBonus(n){return 5*((losses[n]||0)+1)}
-function rushPrice(){return run?.freeRush?0:boostCosts.rush}
-function totalCost(){return (selection.rush?rushPrice():0)+(selection.troops?boostCosts.troops:0)}
+function boostPrice(key){
+ if(key==='rush'&&run?.freeRush)return 0
+ return boostCosts[key]*(run?.perks.has('sale')?.5:1)
+}
+function rushPrice(){return boostPrice('rush')}
+function totalCost(){return (selection.rush?rushPrice():0)+(selection.troops?boostPrice("troops"):0)}
 function toggleBoost(key){
  if(mode!=='boosts')return
- if(selection[key]||coins>=totalCost()+(key==="rush"?rushPrice():boostCosts[key]))selection[key]=!selection[key]
+ if(selection[key]||coins>=totalCost()+boostPrice(key))selection[key]=!selection[key]
  handle=''
 }
 function deploy(){
@@ -1082,7 +1111,7 @@ function boostPanel(){
   wallet(96,-254)
   challengeRow(n,bonus)
   for(const key of ['rush','troops']){
-   const rush=key==='rush',price=rush?rushPrice():boostCosts[key],active=selection[key]
+   const rush=key==='rush',price=boostPrice(key),active=selection[key]
    const y=rush?-91:11,available=active||coins-cost>=price
    const accent=rush?'#ffdf47':'#6afaff'
    const title=rush?'Perma-Rush':'Reinforcements'
@@ -1105,8 +1134,9 @@ function boostPanel(){
   text(tip,0,98,13,yellow,ink,2,.15)
   const replay=n<unlocked
   const prizes=winCases(n,selection.berserk)
-  const reward=(replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(prizes===2?'  +2 Cases':prizes?'  +1 Case':'')
-  text(reward,0,124,15,'#9cffbb',ink,2,.3)
+  const token=n===unlocked&&n%15===0
+  const reward=(token?'':replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(prizes===2?'  +2 Cases':prizes?'  +1 Case':'')
+  text(token?reward+'  +1 Perk Token':reward,0,124,15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
   action('Home',0,259,152,44,goHome)
@@ -1124,7 +1154,7 @@ const lessons={
  farm:['Grow your squad','Drag or tap to move. Fire four shots','at +1 to gain a soldier. Move back','to the middle to fight enemies.'],
  lock:['The Big Boy Gate','Deal 1,000 damage to +99 to gain','99 soldiers and a power-up choice.','Use it before earning another.'],
  number:['Flip the gate','Shoot the red number past zero.','Keep firing up to +14, then be in','its lane when it reaches you.'],
- weapon:['Weapon gates','Shoot until the gate says READY.','Catch it in its lane to equip a','special weapon for 4 seconds.'],
+ weapon:['Weapon gates','Shoot until the gate says READY.','Catch it in its lane to equip a','special weapon for 6 seconds.'],
  runner:['Runner','The cyan visor means double speed.','Return to the middle lane early','to stop it reaching your squad.'],
  summoner:['Summoner','Watch the glowing staff. Take out','the purple Summoner before it','calls in more soldiers.'],
  heavy:['Heavy','Orange armor soaks up shots.','Focus fire before this Heavy gets','close enough to crush your squad.'],
@@ -1259,9 +1289,92 @@ let owned=[0],equipped=0,preview=0,lockerFrom='home',revealAt=0,award=false,lock
 const refunds=[0,10,20,40,100,500],prices=[0,30,60,120,300,1500]
 let berserkWins=new Set(),newBadge=false
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
+const perkCatalog=[
+ ['gate','Double Gate','The +1 gate gives +2 troops.','#5ce7ff'],
+ ['sale','Half Price','Both boosts cost 50% less.','#ffe566'],
+ ['squad','Double Trouble','Double your starting squad','', 'before Reinforcements.'],
+ ['recharge','Quick Reload','The +99 gate returns in 10s.','#dfabff'],
+ ['power','Overtime','Rush 6s  •  Backup 7.5s','#91fdbb'],
+ ['weapons','Arsenal','Weapon gates lose 25% HP.','#ffb769','Weapons last 9 seconds.'],
+ ['pierce','Transparent Gates','Shots hit every gate in a lane.','#79f4ff','Laser +50% on stacked gates.'],
+ ['titan','Titan Who?','+10% damage to Titans.','#ff949c','Excludes Admiral Claw.']
+]
+let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()
+function perkAction(id){
+ if(mode!=='perks'||!perkCatalog.some(p=>p[0]===id))return
+ refreshWallet()
+ if(ownedPerks.has(id)){
+  if(activePerks.has(id))activePerks.delete(id)
+  else activePerks.add(id)
+ }else{
+  if(perkTokens<1)return
+  if(confirmPerk!==id){confirmPerk=id;handle='';return}
+  perkTokens--;ownedPerks.add(id);activePerks.add(id)
+ }
+ confirmPerk='';writeSuits();handle=''
+}
+function perkCoin(x,y,k=1){
+ at(x,y,k,()=>{
+  poly(ink,0,-18,16,-9,16,10,0,20,-16,10,-16,-9)
+  poly('#147b92',0,-16,14,-8,14,9,0,17,-14,9,-14,-8)
+  poly(grad(-16,30,'#d5ffff','#36f6df','#16abbf'),0,-16,14,-8,14,6,0,14,-14,6,-14,-8)
+  poly('#075578',0,-12,10,-6,10,4,0,10,-10,4,-10,-6)
+  sparkle(0,-1,9,'#bffff9')
+ })
+}
+function perkArt(id,x,y,col){
+ at(x,y,1,()=>{
+  oval(0,1,22,22,ink);oval(0,0,20,20,col);oval(0,0,18,18,'#11366a')
+  if(id==='squad')sprite(0,2,0,17,38)
+  if(id==='titan')sprite(2,0,0,16,39)
+  if(id==='weapons')weaponIcon('shotgun',0,0,.54)
+  if(id==='gate'||id==='sale')text(id==='gate'?'+2':'%',0,0,18,col,ink,2,.5)
+  if(id==='pierce'){
+   for(const d of [-1,1])rect(d*7-2,-12,4,24,'#1dc3fc',2,snow,1)
+   line('#ffeb57',3,-16,4,14,-4);poly(yellow,16,-5,7,-7,10,1)
+  }
+  if(id==='recharge'||id==='power'){
+   c.beginPath();c.arc(0,0,12,-1.3,4.4);c.strokeStyle=col;c.lineWidth=3;c.stroke()
+   if(id==='power')line(snow,3,0,-9,0,0,6,3)
+   else{poly(col,3,-12,-6,-17,-6,-7);text('10',0,1,12,snow)}
+  }
+ })
+}
+function perkShop(){
+ rect(-166,116,332,57,'#062750',14,ink,3)
+ perkCoin(-142,144,1.06)
+ text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
+ text('Earn 1 per Admiral Claw first clear.',-116,156,12.5,snow,ink,2,0,'left')
+ text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
+ perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
+  const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
+  const y=215+i*69,confirm=!have&&confirmPerk===id&&perkTokens>0
+  rect(-166,y-30,332,64,'#041e42',12,ink,2)
+  rect(-166,y-32,332,62,grad(y-32,62,on?'#09666e':'#154e92',on?'#083e57':'#0c3067'),12,on?'#53ffd7':confirm?yellow:'#438bce',1.7)
+  perkArt(id,-139,y,col)
+  text(title,-110,y-(line2?17:10),16,col,ink,2,.25,'left')
+  text(desc,-110,y+(line2?2:11),12,snow,ink,1,0,'left')
+  if(line2)text(line2,-110,y+17,12,snow,ink,1,0,'left')
+  const can=have||perkTokens>0
+  rect(85,y-17,73,34,have?(on?'#63ffd4':'#597794'):can?yellow:'#092345',11,ink,3)
+  if(have){
+   oval(on?142:101,y,11,11,on?'#0a6957':'#d2e4f2')
+   text(on?'ON':'OFF',on?108:133,y,13,on?ink:snow)
+  }else if(confirm)text('Confirm',121,y,13,ink)
+  else{
+   perkCoin(103,y,.69)
+   text('1',132,y,17,can?ink:'#9bcadf')
+  }
+  if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
+ })
+}
 function readSuits(){
  try{
   const state=JSON.parse(localStorage.getItem(suitKey)||'{}')
+  const valid=perkCatalog.map(p=>p[0])
+  ownedPerks=new Set(valid.filter(id=>Array.isArray(state.ownedPerks)&&state.ownedPerks.includes(id)))
+  activePerks=new Set([...ownedPerks].filter(id=>state.activePerks?.includes(id)))
+  perkTokens=Number.isSafeInteger(state.perkTokens)&&state.perkTokens>=0?state.perkTokens:state.perkTokens===undefined?Math.floor((unlocked-1)/15):0
   if(Array.isArray(state.owned)){
    owned=gallery.filter(id=>!id||state.owned.includes(id))
    equipped=owned.includes(state.equipped)?state.equipped:0
@@ -1273,12 +1386,13 @@ function readSuits(){
   }else{
    berserkWins=new Set(Array.isArray(state.berserkWins)?state.berserkWins.filter(n=>Number.isSafeInteger(n)&&n>0):[])
    coins=state.coins;cases=state.cases;losses=state.losses
+   if(state.perkTokens===undefined)writeSuits()
   }
  }catch{lockerSaved=false}
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,berserkWins:[...berserkWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -1299,6 +1413,8 @@ function clearSector(n,berserk=false){
  lastWinCoins=winCoins(n,berserk)
  newBadge=berserk&&!berserkWins.has(n)
  if(berserk)berserkWins.add(n)
+ lastTokens=Number(n===unlocked&&n%15===0)
+ perkTokens+=lastTokens
  lastCases=winCases(n,berserk)
  award=lastCases>0
  if(n===unlocked)unlock(n+1)
@@ -1381,15 +1497,15 @@ function equipSuit(){
  tones([523,784,1047],.086,.24,.08)
 }
 function visitSkins(openBox=false){
- lockerFrom=mode;preview=equipped;confirmSkin=-1
+ confirmPerk='';lockerFrom=mode;preview=equipped;confirmSkin=-1
  changeMode(openBox?'cases':'skins')
 }
 function leaveWardrobe(){
  if(mode==='rolling')return finishSpin()
  if(mode==='reveal'&&clock-revealAt<1)return
- changeMode(mode==='skins'?lockerFrom:'skins')
+ changeMode(['skins','perks','soon'].includes(mode)?lockerFrom:'skins')
 }
-function inWardrobe(){return ['skins','soon','cases','rolling','reveal'].includes(mode)}
+function inWardrobe(){return ['skins','perks','soon','cases','rolling','reveal'].includes(mode)}
 function portrait(id,x,y,d){
  const r=heroes.naturalWidth/4
  c.drawImage(heroes,id%4*r,floor(id/4)*r,r,r,x-d/2,y-d/2,d,d)
@@ -1444,7 +1560,7 @@ function wardrobe(){
  // Full-height layout in phone coordinates, respecting the phone's safe area.
  controls=[]
  const y0=topGap+(H-topGap-botGap)*.5,k=min((W-12)/360,(H-topGap-botGap-8)/764,1.16)
- const skin=mode==='skins'||mode==='soon',t=clock-revealAt
+ const skin=['skins','perks','soon'].includes(mode),t=clock-revealAt
  const hi=tiers[outfits[preview][1]][2]
  rect(-W/2,0,W,H,skin?grad(0,H,'#086ac7','#1886da','#08347f','#041b50'):grad(0,H,'#332797','#6e2abc','#1b1266'))
  for(let i=-12;i<13;i++)poly('#ffffff06',i*95,0,i*95+43,0,i*95-332,H,i*95-375,H)
@@ -1454,15 +1570,19 @@ function wardrobe(){
    closeBadge(34)
    text('SHOP',-26,33,30,yellow,ink,6,1.2)
    wallet(110,34)
-   for(const j of [0,1]){
-    const x=j?82:-82,selected=mode===(j?'soon':'skins'),label=j?'Coming soon':'Skins  '+owned.length+'/'+gallery.length
-    rect(x-81,65,162,39,selected?'#ffdf45':'#0a459a',12,ink,3)
-    text(label,x,84,16,selected?ink:snow,null,0,.36)
-    action(label,x,84,160,43,()=>{confirmSkin=-1;changeMode(j?'soon':'skins')})
+   for(const [i,tab] of ['skins','perks','soon'].entries()){
+    const label=['Skins '+owned.length+'/'+gallery.length,'Perks','Coming soon'][i]
+    const x=(i-1)*111,selected=mode===tab
+    rect(x-54,65,108,39,selected?'#ffdf45':'#0a459a',12,ink,3)
+    text(label,x,84,14,selected?ink:snow,null,0,.3)
+    action(label,x,84,108,42,()=>{confirmPerk='';confirmSkin=-1;changeMode(tab)})
    }
-   if(mode==='soon')comingSoon()
-   else collection()
-   caseBanner()
+   if(mode==='perks')perkShop()
+   else{
+    if(mode==='soon')comingSoon()
+    else collection()
+    caseBanner()
+   }
   }else if(mode==='cases')casePage()
   else if(mode==='rolling')rolling(k)
   else reveal(t)
@@ -1479,13 +1599,13 @@ function collection(){
  else if(equipped===preview){
   text('EQUIPPED',0,369,18,'#85ffb4',ink,3,.5)
  }else{
-  const price=prices[outfits[preview][1]]
+  const price=prices[outfits[preview][1]],cost='  •  '+price+' COINS'
   if(coins>=price){
    const id=preview
-   suitButton((confirmSkin===id?'CONFIRM':'BUY')+'  •  '+price+' COINS',369,()=>buySkin(id),264)
+   suitButton((confirmSkin===id?'CONFIRM':'BUY')+cost,369,()=>buySkin(id),264)
   }else{
-   rect(-125,349,250,40,'#072960',16,'#74beed',2)
-   text(price+' COINS  •  NEED '+(price-coins)+' MORE',0,369,15,yellow,ink,2,.25)
+   rect(-161,349,322,40,'#072960',16,'#74beed',2)
+   text('BUY'+cost+'  •  NEED '+(price-coins)+' MORE',0,369,15,yellow,ink,2,.25)
   }
  }
  gallery.forEach((id,index)=>{
@@ -1947,11 +2067,15 @@ function gate(x,z,type,n,bar,glow=0,bars=4,lockMax=1000){
   c.beginPath()
   for(let i=0;i<=60;i++){let a=i/60*TAU;c.lineTo(16*sin(a),-h+17+8*sin(a*2))}
   c.strokeStyle=ink;c.lineWidth=9;c.stroke();c.strokeStyle=snow;c.lineWidth=5;c.stroke()
-  for(let i=0;i<bars;i++)rect(-44+88*i/bars,-20,88/bars-2,7,i<bar?'#fff881':'#084696',2)
+  for(let i=0;i<bars;i++){
+   const w=88/bars-2,x=-44+88*i/bars
+   rect(x,-20,w,7,'#084696',2)
+   if(bar>i)rect(x,-20,w*min(1,bar-i),7,'#fff881',2)
+  }
  }
  if(type==='lock'){
   rect(-46,-h+7,92,23,'#321058',6);rect(-44,-h+9,88*bar/lockMax,19,'#9243c9',4)
-  lockIcon(-30,-h+18,1,snow);text(bar,9,-h+18,fiveRoad?23:20,snow,ink,2,.5)
+  lockIcon(-30,-h+18,1,snow);text(Math.ceil(bar),9,-h+18,fiveRoad?23:20,snow,ink,2,.5)
  }
  if(glow)rect(-51,-h+3,102,h-9,'#ffffff39')
  const str=n>0?'+'+n:n
@@ -1978,7 +2102,7 @@ function attract(){
    enemy({z:z-abs(j)*.037,x:j*.409,seed:i*3+j+2,heavy:i===2},true)
   }
  }
- gate(-1,.543,'farm',1,floor(clock*3)%5)
+ gate(-1,.543,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.543,'lock',99,1000)
  let k=min(1,roadSize/430)
  for(let i=-1;i<=1;i++)for(let j=0;j<3;j++){
@@ -2190,7 +2314,7 @@ function weaponPickup(g){
   if(locked){
    rect(-37,-80,74,4,'#512744',2)
    rect(-37,-80,74*g.hp/g.max,4,col,2)
-   text(g.hp+' HP',0,-90,16,snow)
+   text(Math.ceil(g.hp)+' HP',0,-90,16,snow)
   }else{
    text('READY',0,-86,17,col)
    sparkle(34,-69,6+sin(clock*9)*3,snow)
@@ -2201,8 +2325,8 @@ function weaponHud(){
  const g=run.weaponGate,id=run.weapon||g?.weapon
  if(!id)return
  const a=arsenal[id],active=!!run.weapon
- const label=active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?g.hp+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
- const pct=active?run.weaponTime/4:g.hp/g.max
+ const label=active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
+ const pct=active?run.weaponTime/run.weaponDuration:g.hp/g.max
  at(0,base+82,min(1,W/330),()=>{
   rect(-121,-19,242,38,'#081d3bf5',13,a.color,2)
   weaponIcon(id,-94,-3,.61)
@@ -2487,7 +2611,7 @@ function playfield(){
    if(run.weaponGate?.x===x&&abs(run.weaponGate.z-.535)<.18)busy=true
    if(busy)c.globalAlpha*=.17
    const depth=gateDepth(x)
-   if(x<0)gate(x,depth,'farm',1,run.charge,0,run.bars)
+   if(x<0)gate(x,depth,'farm',run.recruits,run.charge,0,run.bars)
    else if(!run.respawn)gate(x,depth,'lock',99,run.lock,0,run.bars,run.lockMax)
    else{
     const y=floorY(depth)
@@ -2665,7 +2789,7 @@ function toggleSound(){
 function changeMode(newMode){mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
  if(sector>unlocked)return
- portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:false}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush

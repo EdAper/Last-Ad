@@ -382,9 +382,9 @@ for(const index of [0,2]){
  r.strike([r.boss],6751)
  assert(r.choosePerk('weaker'))
  assert.equal(r.attack.p,progress)
- assert.equal(r.attack.duration,slow)
+ assert.equal(r.attack.duration,slow/2*(4/3))
  r.attackIndex=index;r.planAttack()
- assert.equal(r.attack.duration,slow)
+ assert.equal(r.attack.duration,slow/2*(4/3))
  assert.equal(r.bars,4);assert.equal(r.lockMax,1000)
 }
 {
@@ -415,11 +415,11 @@ for(const perk of ['weaker','gates']){
  assert.equal(r.foes.filter(f=>f.titan).length,1)
  r.choosePerk(perk)
  const weak=perk==='weaker'
- assert.equal(r.escort.speed,1.12*(weak?.022:.044))
- assert.equal(r.arrowTime,weak?1.56:.78)
+ assert.equal(r.escort.speed,1.12*.044*(weak?5/6:1))
+ assert(Math.abs(r.arrowTime-(weak?1.04:.78))<1e-9)
  r.count=100
  for(const loss of [30,48,16,3,3,16])r.change(-loss,0,1)
- assert.equal(r.count,weak?42:0)
+ assert.equal(r.count,weak?13:0)
  if(weak){
   r.strike([r.escort],r.escort.hp)
   assert(!r.over&&!r.targets(0).includes(r.escort))
@@ -443,7 +443,7 @@ for(const sector of [15,30,45])for(const perk of ['weaker','gates']){
   assert(!r.attack||!r.arrows.length||perk==='weaker')
  }
  assert.deepEqual(times,[2.5,7.5,12.5])
- assert(titans().every(f=>f.x===0&&f.hp===r.boss.max/10&&f.speed===1.12*(perk==='weaker'?.022:.044)))
+ assert(titans().every(f=>f.x===0&&f.hp===r.boss.max/10&&f.speed===1.12*.044*(perk==='weaker'?5/6:1)))
 }
 {
  for(const index of [0,2])for(const x of [-2,-1,0,1,2])for(const phase of [1,2]){
@@ -468,7 +468,7 @@ for(const perk of ['weaker','gates']){
  assert(shots.length>=15)
  for(let i=1;i<times.length;i++){
   const ram=i%3===0
-  const active=(ram?2.25*1.32:1.95*1.1)/(perk==='weaker'?1:2)
+  const active=(ram?2.25*1.32:1.95*1.1)/2*(perk==='weaker'?4/3:1)
   assert(Math.abs(times[i]-times[i-1]-(3.8+active)/2.25)<.04)
  }
 }
@@ -581,9 +581,9 @@ for(const n of [1,5,15])for(const side of [-1,1])for(const shots of [0,21,22])fo
   continue
  }
  assert.equal(events[0][0],'weapon')
- assert.equal(r.weapon,g.weapon);assert.equal(r.weaponTime,4)
- r.choosing=true;step(r,2);assert.equal(r.weaponTime,4)
- r.choosing=false;r.count=500;step(r,3.95);assert.equal(r.weapon,g.weapon)
+ assert.equal(r.weapon,g.weapon);assert.equal(r.weaponTime,6)
+ r.choosing=true;step(r,2);assert.equal(r.weaponTime,6)
+ r.choosing=false;r.count=500;step(r,5.95);assert.equal(r.weapon,g.weapon)
  step(r,.05);assert.equal(r.weapon,null)
 }
 for(const w of ['laser','minigun','shotgun']){
@@ -601,8 +601,9 @@ for(const w of ['laser','minigun','shotgun']){
  if(w==='minigun')assert(hits[0]&&!hits[1]&&r.cadence===2.4)
  for(const x of [-1,1]){
   const a=sample(x),b=sample(x);b.weapon=null
-  step(a,2);step(b,2)
-  assert.equal(a.count,b.count);assert.equal(a.lock,b.lock);assert.equal(a.charge,b.charge)
+  for(let i=0;i<16;i++){a.fire();b.fire()}
+  if(x<0){assert.equal(a.count,27);assert.equal(b.count,26)}
+  else assert.equal(1000-a.lock,(1000-b.lock)*1.25)
  }
  const boosted=sample(0);boosted.rush=4;boosted.permaRush=true
  assert.equal(boosted.fireRate,1.5)
@@ -731,3 +732,81 @@ for(const n of [5,10,15,20,25,30,45,100]){
  }
 }
 console.log('Passed Archer Isles first-clear doubles, boss exclusions and no replay cases.')
+
+// Perk wallet upgrades an existing save once, including unspent cases and boosts.
+data.clear()
+data.set('surgeHighestUnlocked','31')
+data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,2],equipped:2,coins:600,cases:7,losses:{31:1},berserkWins:[5]}))
+test=load()
+assert(test('perkTokens===2&&cases===7&&coins===600&&equipped===2&&berserkWins.has(5)'))
+test("visitSkins();changeMode('perks');perkAction('sale')")
+assert(test("perkTokens===2&&!ownedPerks.size"))
+test("perkAction('sale');perkAction('squad');perkAction('squad');perkAction('gate');perkAction('gate')")
+assert(test("perkTokens===0&&ownedPerks.size===2&&activePerks.size===2&&coins===600"))
+test=load()
+test("start(31);toggleBoost('troops');toggleBoost('rush')")
+assert(test('totalCost()===30&&run.startingCount(false,10)===34'))
+test("deploy()")
+assert(test('coins===570&&run.permaRush&&run.count===34'))
+test("changeMode('perks');perkAction('sale');perkAction('squad')")
+test=load()
+assert(test("!activePerks.size&&ownedPerks.size===2&&perkTokens===0"))
+test("start(31)")
+assert(test("boostPrice('rush')===50&&boostPrice('troops')===10"))
+test("changeMode('perks');perkAction('sale');perkAction('squad');clearSector(30,true)")
+assert(test('perkTokens===0&&lastTokens===0&&activePerks.size===2'))
+for(const b of [true,false]){
+ data.clear();data.set('surgeHighestUnlocked','15')
+ test=load();assert.equal(test('perkTokens'),0)
+ test('clearSector(15,'+b+')')
+ assert(test('lastTokens===1&&perkTokens===1&&lastCases===1'))
+ test=load();test('clearSector(15,true);clearSector(16)')
+ assert(test('perkTokens===1&&lastTokens===0'))
+}
+for(const n of [1,5,15,30]){
+ const r=new Run(n,0,()=>{},['gate','power','recharge','weapons','squad'])
+ const base=r.berserkSquad
+ r.startSquad(true,5);assert.equal(r.count,2*base+5)
+ r.x=r.siege?-2:-1
+ for(let i=0;i<4;i++)r.fire()
+ assert.equal(r.count,2*base+7)
+ r.x*=-1;r.lock=1;r.fire()
+ assert.equal(r.respawn,10)
+ r.activate('rush');assert.equal(r.rush,6)
+ r.rush=0;r.picks=1;r.activate('backup');assert.equal(r.backup,7.5)
+ r.dropWeapon(r.x);assert.equal(r.weaponGate.max,Math.ceil(16.5*r.baseDamage))
+ r.weaponGate.z=1;r.weaponGate.hp=0;r.updateWeapons(0);assert.equal(r.weaponTime,9)
+}
+for(const w of [null,'minigun','shotgun','laser'])for(const pierce of [true,false])for(const lane of [-1,1]){
+ let shot
+ const r=new Run(8,0,(event,value)=>{if(event==='shot')shot=value},pierce?['pierce']:[])
+ r.weapon=w;r.x=lane
+ const both=pierce||w==='laser',mult=pierce&&w==='laser'?1.5:w?1.25:1
+ r.dropWeapon(lane);const g=r.weaponGate;g.z=.6
+ r.fire()
+ assert.equal(shot.weapon,w)
+ assert.equal(g.max-g.hp,r.shotDamage*mult)
+ assert.equal(r.charge,lane<0&&both?mult:0)
+ assert.equal(1000-r.lock,lane>0&&both?mult*r.shotDamage:0)
+ r.weaponGate=null;r.charge=0;r.lock=1000
+ r.gates=[{x:lane,z:.6,n:-3,step:1000,limit:12,hits:0}]
+ r.fire();assert.equal(r.gates[0].hits,r.shotDamage*mult)
+ assert.equal(r.charge,lane<0&&both?mult:0)
+ assert.equal(1000-r.lock,lane>0&&both?mult*r.shotDamage:0)
+ r.gates=[];r.charge=0;r.lock=1000;r.fire()
+ assert.equal(r.charge,lane<0?(w?1.25:1):0)
+ assert.equal(1000-r.lock,lane>0?(w?1.25:1)*r.shotDamage:0)
+}
+for(const n of [1,5,15,30]){
+ const r=new Run(n,0,()=>{},['titan'])
+ if(!r.siege){r.time=56;r.normalTick(0)}
+ const b=r.boss
+ r.strike([b],100);assert.equal(b.max-b.hp,r.siege?100:110)
+ if(r.siege){
+  const titan=r.spawnTitan(),foe={hp:100}
+  for(let i=0;i<10;i++)r.strike([titan],1)
+  assert.equal(titan.max-titan.hp,11)
+  titan.hp=11;r.strike([titan,foe],20);assert.equal(foe.hp,90)
+ }
+}
+console.log('Passed perk migration, payouts, purchases, toggles, all eight effects, weapon stacking and Titan targeting.')

@@ -299,11 +299,15 @@ function gate(x,z,type,n,bar,glow=0,bars=4,lockMax=1000){
   c.beginPath()
   for(let i=0;i<=60;i++){let a=i/60*TAU;c.lineTo(16*sin(a),-h+17+8*sin(a*2))}
   c.strokeStyle=ink;c.lineWidth=9;c.stroke();c.strokeStyle=snow;c.lineWidth=5;c.stroke()
-  for(let i=0;i<bars;i++)rect(-44+88*i/bars,-20,88/bars-2,7,i<bar?'#fff881':'#084696',2)
+  for(let i=0;i<bars;i++){
+   const w=88/bars-2,x=-44+88*i/bars
+   rect(x,-20,w,7,'#084696',2)
+   if(bar>i)rect(x,-20,w*min(1,bar-i),7,'#fff881',2)
+  }
  }
  if(type==='lock'){
   rect(-46,-h+7,92,23,'#321058',6);rect(-44,-h+9,88*bar/lockMax,19,'#9243c9',4)
-  lockIcon(-30,-h+18,1,snow);text(bar,9,-h+18,fiveRoad?23:20,snow,ink,2,.5)
+  lockIcon(-30,-h+18,1,snow);text(Math.ceil(bar),9,-h+18,fiveRoad?23:20,snow,ink,2,.5)
  }
  if(glow)rect(-51,-h+3,102,h-9,'#ffffff39')
  const str=n>0?'+'+n:n
@@ -330,7 +334,7 @@ function attract(){
    enemy({z:z-abs(j)*.037,x:j*.409,seed:i*3+j+2,heavy:i===2},true)
   }
  }
- gate(-1,.543,'farm',1,floor(clock*3)%5)
+ gate(-1,.543,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.543,'lock',99,1000)
  let k=min(1,roadSize/430)
  for(let i=-1;i<=1;i++)for(let j=0;j<3;j++){
@@ -542,7 +546,7 @@ function weaponPickup(g){
   if(locked){
    rect(-37,-80,74,4,'#512744',2)
    rect(-37,-80,74*g.hp/g.max,4,col,2)
-   text(g.hp+' HP',0,-90,16,snow)
+   text(Math.ceil(g.hp)+' HP',0,-90,16,snow)
   }else{
    text('READY',0,-86,17,col)
    sparkle(34,-69,6+sin(clock*9)*3,snow)
@@ -553,8 +557,8 @@ function weaponHud(){
  const g=run.weaponGate,id=run.weapon||g?.weapon
  if(!id)return
  const a=arsenal[id],active=!!run.weapon
- const label=active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?g.hp+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
- const pct=active?run.weaponTime/4:g.hp/g.max
+ const label=active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
+ const pct=active?run.weaponTime/run.weaponDuration:g.hp/g.max
  at(0,base+82,min(1,W/330),()=>{
   rect(-121,-19,242,38,'#081d3bf5',13,a.color,2)
   weaponIcon(id,-94,-3,.61)
@@ -839,7 +843,7 @@ function playfield(){
    if(run.weaponGate?.x===x&&abs(run.weaponGate.z-.535)<.18)busy=true
    if(busy)c.globalAlpha*=.17
    const depth=gateDepth(x)
-   if(x<0)gate(x,depth,'farm',1,run.charge,0,run.bars)
+   if(x<0)gate(x,depth,'farm',run.recruits,run.charge,0,run.bars)
    else if(!run.respawn)gate(x,depth,'lock',99,run.lock,0,run.bars,run.lockMax)
    else{
     const y=floorY(depth)
@@ -1017,7 +1021,7 @@ function toggleSound(){
 function changeMode(newMode){mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
  if(sector>unlocked)return
- portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:false}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush
