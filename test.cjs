@@ -334,8 +334,9 @@ for(const sector of [15,30,45,150,1500]){
  assert.equal(r.over,'won')
 }
 for(const sector of [1,5,10,14,16,20,25,31])assert(!new Run(sector).siege)
-for(const lane of [0,1]){
- const r=new Run(15)
+for(const sector of [15,30])for(const lane of [-2,-1,0,1,2]){
+ const events=[]
+ const r=new Run(sector,0,(kind,v)=>{if(kind==='arrival')events.push(v)})
  r.siegeArcher();r.siegeArcher()
  for(const a of [...r.archers])r.strike([a],a.hp)
  assert.equal(r.count,24);assert.equal(r.damageGates.length,1);assert.equal(r.marks,0)
@@ -343,11 +344,12 @@ for(const lane of [0,1]){
  r.tick(.016)
  assert.equal(r.damageGates.length,0);assert.equal(r.picks,1)
  assert.equal(r.fireRate,1.25)
+ assert.deepEqual(events,[{damage:true,x:0,caught:lane===0}])
  assert.equal(r.damageTime,lane===0?4:0)
  const dmg=r.shotDamage
  assert(r.activate('rush'));assert.equal(r.fireRate,1.5)
  assert.equal(r.shotDamage,dmg)
- step(r,4.1);assert.equal(r.fireRate,1.25);assert.equal(r.damageTime,0)
+ step(r,4.1);assert.equal(r.fireRate,1.25);assert.equal(r.damageTime,0);assert.equal(events.length,1)
 }
 for(const index of [0,1,2,5])for(const dodge of [false,true]){
  const r=new Run(15);r.count=100;r.shot=999
@@ -865,7 +867,14 @@ for(const lastStage of [15,30]){
   assert(test('mode==="celebrate"&&unlocked==='+ (lastStage+1)+'&&coins===200&&cases===2&&perkTokens===1'))
   test('loop(last+50)')
  }
- test('endShow(true)')
+ test('advanceShow(1);continueToken()')
+ assert(test('readingToken()&&showTime<2.5'))
+ test('advanceShow(120)')
+ assert(test('readingToken()&&showTime===2.5'))
+ test('continueToken()')
+ test=load()
+ assert(test('!readingToken()&&receipt.read&&perkTokens===1&&cases===2&&coins===200'))
+ test('advanceShow(8);endShow(true)')
  assert(test('mode==="perks"&&!pendingSector'))
  test=load()
  assert(test('mode==="home"&&coins===200&&cases===2&&perkTokens===1'))
@@ -877,12 +886,12 @@ for(const final of [8,15]){
  for(let i=1;i<=15;i++)test('clearSector('+i+','+(final===15||i!==final)+')')
  assert(test('pendingSector.clears===1&&pendingSector.fires==='+Number(final===15)))
  if(final===8){
-  test('endShow(false);clearSector(8,true)')
+  test('advanceShow(4);continueToken();advanceShow(8);endShow(false);clearSector(8,true)')
   assert(test('pendingSector.clears===0&&pendingSector.fires===1'))
  }
  assert(test('cases==8&&perkTokens===1'))
  const paid=test('coins')
- test=load();test('endShow(false);clearSector('+final+',true)')
+ test=load();test('advanceShow(4);continueToken();advanceShow(8);endShow(false);clearSector('+final+',true)')
  assert.equal(test('coins'),paid+(final===8?6:100))
  assert(test('!pendingSector&&cases===8&&perkTokens===1'))
 }

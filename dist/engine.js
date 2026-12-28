@@ -209,9 +209,10 @@ class Run {
     }
     this.arrows=this.arrows.filter(u=>u.p<1)
     for(const g of this.damageGates){
-      if((g.z+=dt*.15)>=1&&!lane){
-        this.damageTime=4
-        this.emit('damageGate')
+      if((g.z+=dt*.15)>=1){
+        const caught=lane===0
+        if(caught)this.damageTime=4
+        this.emit('arrival',{damage:true,x:0,caught})
       }
     }
     this.damageGates=this.damageGates.filter(g=>g.z<1)
