@@ -200,21 +200,21 @@ test=load()
 assert.equal(test("visitSkins(true);openCase();preview=10;equipSuit();equipped"),0)
 for(let i=1;i<=15;i++){
  test('clearSector('+i+')')
- assert.equal(test('coins'),i*5+Math.floor(i/5)*25+Math.floor(i/15)*70)
+ assert.equal(test('coins'),i*5+Math.floor(i/5)*25+Math.floor(i/15)*170)
  assert.equal(test('lastWinCoins'),i%15===0?100:i%5===0?30:5)
- assert.equal(test('caseCount()'),Math.floor(i/5))
+ assert.equal(test('caseCount()'),Math.floor(i/5)+Math.floor(i/15))
  assert.equal(test('award'),i%5===0)
 }
 test('clearSector(5)')
-assert.equal(test('coins'),235)
+assert.equal(test('coins'),335)
 assert.equal(test('lastWinCoins'),15)
 test('clearSector(1)')
 assert.equal(test('lastWinCoins'),3)
-assert.equal(load()('coins'),238)
+assert.equal(load()('coins'),338)
 test('clearSector(15)')
 assert.equal(test('lastWinCoins'),50)
-assert.equal(load()('coins'),288)
-assert.equal(test('caseCount()'),3)
+assert.equal(load()('coins'),388)
+assert.equal(test('caseCount()'),4)
 assert.equal(test('award'),false)
 assert.equal(test('chances().map(g=>g.weight).join(",")'),'0,625,125,25,5,2')
 assert.equal(test('chances().slice(1).map(g=>(100*g.prob).toFixed(5)).join(",")'),'79.92327,15.98465,3.19693,0.63939,0.25575')
@@ -612,11 +612,11 @@ for(const w of ['laser','minigun','shotgun']){
 console.log('Passed weapon rotation, pickup, expiry, pause, damage patterns, boosts and gate economy.')
 
 // Legacy saves gain badges without altering coins, inventory or unlocked sectors.
-for(const [n,first,replay] of [[7,10,6],[5,60,30],[15,200,100],[30,200,100]]){
+for(const [n,first,replay] of [[7,10,6],[5,60,30],[15,300,100],[30,300,100]]){
  data.clear()
  data.set('surgeHighestUnlocked',String(n))
  data.set('lastAdLessons1',JSON.stringify(['boosts','rushUsed','archer']))
- data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,1],equipped:1,coins:70,cases:2,losses:{}}))
+ data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,1],equipped:1,coins:70,cases:2,losses:{},rewarded:[]}))
  test=load()
  assert(test('!berserkWins.size&&equipped===1&&coins===70&&unlocked==='+n))
  test('start('+n+');selection.berserk=true;deploy()')
@@ -627,7 +627,7 @@ for(const [n,first,replay] of [[7,10,6],[5,60,30],[15,200,100],[30,200,100]]){
  test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
  assert(test('newBadge&&berserkWins.has('+n+')'))
  assert.equal(test('coins'),70+first)
- assert.equal(test('cases'),n%5?2:n%15?4:3)
+ assert.equal(test('cases'),n%5?2:4)
  test=load()
  assert(test('berserkWins.has('+n+')&&equipped===1'))
  test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
@@ -635,7 +635,7 @@ for(const [n,first,replay] of [[7,10,6],[5,60,30],[15,200,100],[30,200,100]]){
  assert(test('!newBadge&&berserkWins.size===1'))
  test('start('+n+');deploy();run.over="won";loop(last+16)')
  assert.equal(test('coins'),70+first+replay+replay/2)
- assert.equal(test('cases'),n%5?2:n%15?4:3)
+ assert.equal(test('cases'),n%5?2:4)
  assert(load()('berserkWins.has('+n+')'))
 }
 test('start(1);selection.berserk=true;toggleBoost("troops");toggleBoost("rush");deploy()')
@@ -718,17 +718,17 @@ for(const n of [5,10,15,20,25,30,45,100]){
  for(const berserk of [true,false]){
   data.clear()
   data.set('surgeHighestUnlocked',String(n))
-  data.set('surgeSuits1',JSON.stringify({version:11,owned:[0],equipped:0,coins:0,cases:0,losses:{}}))
+  data.set('surgeSuits1',JSON.stringify({version:11,owned:[0],equipped:0,coins:0,cases:0,losses:{},rewarded:[]}))
   test=load()
   const count=berserk&&n%15!==0?2:1
   assert.equal(test('winCases('+n+','+berserk+')'),count)
   test('clearSector('+n+','+berserk+')')
   assert.equal(test('lastCases'),count)
   test=load()
-  assert.equal(test('cases'),count)
+  assert.equal(test('cases'),count+Number(n%15===0))
   test('clearSector('+n+',true)')
   assert.equal(test('lastCases'),0)
-  assert.equal(test('cases'),count)
+  assert.equal(test('cases'),count+Number(n%15===0))
  }
 }
 console.log('Passed Archer Isles first-clear doubles, boss exclusions and no replay cases.')
@@ -736,22 +736,22 @@ console.log('Passed Archer Isles first-clear doubles, boss exclusions and no rep
 // Perk wallet upgrades an existing save once, including unspent cases and boosts.
 data.clear()
 data.set('surgeHighestUnlocked','31')
-data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,2],equipped:2,coins:600,cases:7,losses:{31:1},berserkWins:[5]}))
+data.set('surgeSuits1',JSON.stringify({version:11,owned:[0,2],equipped:2,coins:600,cases:7,losses:{29:1},berserkWins:[5]}))
 test=load()
-assert(test('perkTokens===2&&cases===7&&coins===600&&equipped===2&&berserkWins.has(5)'))
+assert(test('perkTokens===2&&cases===9&&coins===800&&equipped===2&&berserkWins.has(5)'))
 test("visitSkins();changeMode('perks');perkAction('sale')")
 assert(test("perkTokens===2&&!ownedPerks.size"))
 test("perkAction('sale');perkAction('squad');perkAction('squad');perkAction('gate');perkAction('gate')")
-assert(test("perkTokens===0&&ownedPerks.size===2&&activePerks.size===2&&coins===600"))
+assert(test("perkTokens===0&&ownedPerks.size===2&&activePerks.size===2&&coins===800"))
 test=load()
-test("start(31);toggleBoost('troops');toggleBoost('rush')")
+test("start(29);toggleBoost('troops');toggleBoost('rush')")
 assert(test('totalCost()===30&&run.startingCount(false,10)===34'))
 test("deploy()")
-assert(test('coins===570&&run.permaRush&&run.count===34'))
+assert(test('coins===770&&run.permaRush&&run.count===34'))
 test("changeMode('perks');perkAction('sale');perkAction('squad')")
 test=load()
 assert(test("!activePerks.size&&ownedPerks.size===2&&perkTokens===0"))
-test("start(31)")
+test("start(29)")
 assert(test("boostPrice('rush')===50&&boostPrice('troops')===10"))
 test("changeMode('perks');perkAction('sale');perkAction('squad');clearSector(30,true)")
 assert(test('perkTokens===0&&lastTokens===0&&activePerks.size===2'))
@@ -825,3 +825,72 @@ console.log('Passed perk migration, payouts, purchases, toggles, all eight effec
  r.x=0;r.fire();r.x=-1;r.fire()
  assert.equal(r.charge,1.75)
 }
+
+// Campaign navigation and pre-cap saves.
+for(const limit of [1,15,16,30,31,53]){
+ data.clear()
+ data.set('surgeHighestUnlocked',String(limit))
+ test=load()
+ test('if(mode==="celebrate"){endShow(false);changeMode("home")}openSectors()')
+ assert.equal(test('mode'),limit<=15?'map':'sectors')
+ assert.equal(test('previewSector'),Math.min(limit,30))
+ assert.equal(test('cardOpen(1)'),limit>15)
+ assert(!test('cardOpen(2)||mapOpen(31)||mapOpen(0)'))
+ assert.equal(test('sectorStats(1).cleared'),Math.min(15,Math.max(0,limit-16)))
+ test('start(31)')
+ assert(test('!run'))
+ assert.equal(data.get('surgeHighestUnlocked'),String(limit))
+ if(limit>15){
+  test('showGrid(0);leaveGrid();showGrid(1)')
+  assert.equal(test('sectorPage'),1)
+  test('leaveGrid();changeMode(returnMode)')
+  assert.equal(test('mode'),'home')
+ }
+}
+data.clear();test=load()
+test('unlock(15);clearSector(15,true);clearSector(15,true)')
+assert(test("perkTokens===1&&lastTokens===0&&sectorStats(0).badges===1&&sectorStats(1).badges===0"))
+test=load();assert(test("browseLabel()==='SECTORS'&&currentStage()===16"))
+console.log('Passed stage selection, sector unlock, campaign cap, replay and legacy progress checks.')
+
+// Reload immediately after the kill, during the reveal and after acknowledging it.
+for(const lastStage of [15,30]){
+ data.clear()
+ test=load()
+ test('unlock('+lastStage+');start('+lastStage+');deploy();run.over="won";loop(last+16)')
+ assert(test('mode==="victory"&&coins===200&&cases===2&&perkTokens===1'))
+ data.set('surgeHighestUnlocked',String(lastStage)) // simulate a missed secondary save
+ for(let i=0;i<3;i++){
+  test=load()
+  assert(test('mode==="celebrate"&&unlocked==='+ (lastStage+1)+'&&coins===200&&cases===2&&perkTokens===1'))
+  test('loop(last+50)')
+ }
+ test('endShow(true)')
+ assert(test('mode==="perks"&&!pendingSector'))
+ test=load()
+ assert(test('mode==="home"&&coins===200&&cases===2&&perkTokens===1'))
+ test('clearSector('+lastStage+',true)')
+ assert(test('coins===300&&cases===2&&perkTokens===1&&!pendingSector'))
+}
+for(const final of [8,15]){
+ data.clear();test=load()
+ for(let i=1;i<=15;i++)test('clearSector('+i+','+(final===15||i!==final)+')')
+ assert(test('pendingSector.clears===1&&pendingSector.fires==='+Number(final===15)))
+ if(final===8){
+  test('endShow(false);clearSector(8,true)')
+  assert(test('pendingSector.clears===0&&pendingSector.fires===1'))
+ }
+ assert(test('cases==8&&perkTokens===1'))
+ const paid=test('coins')
+ test=load();test('endShow(false);clearSector('+final+',true)')
+ assert.equal(test('coins'),paid+(final===8?6:100))
+ assert(test('!pendingSector&&cases===8&&perkTokens===1'))
+}
+data.clear()
+data.set('surgeHighestUnlocked','31')
+data.set('surgeSuits1',JSON.stringify({version:11,owned:[0],equipped:0,coins:20,cases:4,losses:{},perkTokens:0,ownedPerks:['gate','sale'],berserkWins:Array.from({length:15},(_,i)=>i+1)}))
+test=load()
+assert(test('pendingSector.legacy&&pendingSector.fires===1&&coins===470&&cases===8&&perkTokens===0'))
+test('endShow(false)')
+assert(load()('mode==="home"&&coins===470&&cases===8&&perkTokens===0'))
+console.log('Passed interrupted boss saves, acknowledgement, retroactive credit and both Berserk completion orders.')

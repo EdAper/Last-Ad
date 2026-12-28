@@ -74,7 +74,7 @@ function perkShop(){
  rect(-166,116,332,57,'#062750',14,ink,3)
  perkCoin(-142,144,1.06)
  text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
- text('Earn 1 per Admiral Claw first clear.',-116,156,12.5,snow,ink,2,0,'left')
+ text('Earn 1 for each sector completed.',-116,156,12.5,snow,ink,2,0,'left')
  text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
@@ -98,9 +98,21 @@ function perkShop(){
   if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
  })
 }
+// The wallet, highest stage and unacknowledged reveal share a single save.
+let rewarded=new Set(),pendingSector=null
+function sectorBonus(i,berserk){
+ const key=(berserk?'fire':'clear')+i
+ if(rewarded.has(key))return
+ rewarded.add(key)
+ coins+=berserk?250:100
+ cases+=berserk?2:1
+}
 function readSuits(){
  try{
   const state=JSON.parse(localStorage.getItem(suitKey)||'{}')
+  if(Number.isSafeInteger(state.highest)&&state.highest>unlocked)unlock(state.highest)
+  rewarded=new Set(state.rewarded||[])
+  pendingSector=state.pendingSector||null
   const valid=perkCatalog.map(p=>p[0])
   ownedPerks=new Set(valid.filter(id=>Array.isArray(state.ownedPerks)&&state.ownedPerks.includes(id)))
   activePerks=new Set([...ownedPerks].filter(id=>state.activePerks?.includes(id)))
@@ -112,17 +124,26 @@ function readSuits(){
   // Freeze the old unspent case balance before purchases and repeats become possible.
   if(state.version!==11){
    cases=max(0,unlocked-owned.length)
-   writeSuits()
   }else{
    berserkWins=new Set(Array.isArray(state.berserkWins)?state.berserkWins.filter(n=>Number.isSafeInteger(n)&&n>0):[])
    coins=state.coins;cases=state.cases;losses=state.losses
-   if(state.perkTokens===undefined)writeSuits()
   }
+  if(!state.rewarded){
+   // Old saves already have the boss tokens. Credit only the new bonuses.
+   let clears=0,fires=0
+   for(let i=0;i<sectorNames.length;i++){
+    const stats=sectorStats(i)
+    if(stats.cleared===pageSize){sectorBonus(i,false);clears++}
+    if(stats.badges===pageSize){sectorBonus(i,true);fires++}
+   }
+   if(clears)pendingSector={legacy:true,i:clears-1,clears,fires,stageCoins:0,stageCases:0}
+  }
+  if(state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
  }catch{lockerSaved=false}
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -138,20 +159,31 @@ function winCoins(n,berserk=false){
  const firstWin=n%15===0?100:n%5===0?30:5
  return (n<unlocked?Math.ceil(firstWin/2):firstWin)*(berserk?2:1)
 }
-function clearSector(n,berserk=false){
+function completesBerserk(n,on){
+ const i=floor((n-1)/pageSize)
+ return on&&!berserkWins.has(n)&&sectorStats(i).badges===pageSize-1&&!rewarded.has('fire'+i)
+}
+function clearSector(n,berserk=false,score=0){
  readProgress();refreshWallet()
  lastWinCoins=winCoins(n,berserk)
+ const i=floor((n-1)/pageSize),mastered=completesBerserk(n,berserk)
  newBadge=berserk&&!berserkWins.has(n)
  if(berserk)berserkWins.add(n)
  lastTokens=Number(n===unlocked&&n%15===0)
  perkTokens+=lastTokens
  lastCases=winCases(n,berserk)
  award=lastCases>0
- if(n===unlocked)unlock(n+1)
+ if(n===unlocked)unlocked++
  cases+=lastCases
  coins+=lastWinCoins
  delete losses[n]
+ if(lastTokens||mastered){
+  if(lastTokens)sectorBonus(i,false)
+  if(mastered)sectorBonus(i,true)
+  pendingSector={i,n,score,clears:lastTokens,fires:Number(mastered),stageCoins:lastWinCoins,stageCases:lastCases}
+ }
  writeSuits()
+ unlock(unlocked)
 }
 function loseSector(r){
  if(!r.extraTroops)return
@@ -395,7 +427,7 @@ function casePage(){
  text(n+(n===1?' CASE':' CASES')+' SAVED',0,87,16,snow,ink,4,.4)
  oval(0,303,98,17,'#15074777')
  crate(0,204+sin(clock*2)*4,243)
- text('First clear of sectors 5, 10, 15, …',0,348,16,snow,ink,3)
+ text('First clear of stages 5, 10, 15, …',0,348,16,snow,ink,3)
  rect(-164,379,328,248,'#130e52df',19,'#ab82ff',2)
  text('RARITY',-147,405,14,'#f1ceff',ink,3,.45,'left')
  text('ODDS',87,405,14,'#f1ceff',ink,3,.45,'right')
@@ -486,8 +518,8 @@ function reveal(t){
  if(lockerFrom==='won'&&run?.sector===5&&award){
   if(caseCount()){
    pill('Open next',-81,660,148,openCase)
-   pill('Sector 6',81,660,148,()=>start(6,run.score))
-  }else suitButton('SECTOR 6',660,()=>start(6,run.score),229,false)
+   pill('Stage 6',81,660,148,()=>start(6,run.score))
+  }else suitButton('STAGE 6',660,()=>start(6,run.score),229,false)
  } else if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
  text('Back to skins',0,714,16,snow,ink,3)
  action('Back to skins',0,714,174,42,leaveWardrobe)

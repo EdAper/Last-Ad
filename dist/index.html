@@ -827,14 +827,171 @@ function pill(label,x,y,width,actionFn,grid=false){
  text(label,x+(grid?13:0),y-1,18,snow,ink,2,.5)
  action(label,x,y,width,49,actionFn)
 }
+// Keep continuous stage numbers and the original save keys, even past the beta cap.
+const sectorNames=['Tropical Shores','Frozen Front']
+const stageLimit=sectorNames.length*pageSize
+const hasSectors=()=>unlocked>pageSize
+const browseLabel=()=>hasSectors()?'SECTORS':'STAGES'
+const currentStage=()=>min(stageLimit,unlocked)
+function sectorStats(page){
+ const start=page*pageSize
+ let badges=0
+ for(let i=1;i<=pageSize;i++)if(berserkWins.has(start+i))badges++
+ return {cleared:clip(unlocked-1-start,0,pageSize),badges}
+}
+let carryStage=null
+let cardPage=0,cardPosition=0,cardGesture=null
 function openSectors(){
- readProgress();returnMode=mode
- const n=mode==='home'?unlocked:mode==='won'?run.sector+1:run.sector
+ readProgress();refreshWallet();returnMode=mode
+ const n=mode==='home'?currentStage():min(stageLimit,run.sector+Number(mode==='won'))
  previewSector=n
  sectorPage=floor((n-1)/pageSize)
+ cardPage=cardPosition=sectorPage
+ changeMode(hasSectors()?'sectors':'map')
+}
+function cardOpen(i){return i>=0&&i<sectorNames.length&&i*pageSize<unlocked}
+function showGrid(i){
+ if(!cardOpen(i))return
+ sectorPage=cardPage=cardPosition=i
+ if(previewSector<=i*pageSize||previewSector>(i+1)*pageSize)
+  previewSector=min(currentStage(),(i+1)*pageSize)
  changeMode('map')
 }
+function leaveGrid(){
+ if(hasSectors()){cardPosition=cardPage=sectorPage;changeMode('sectors')}
+ else changeMode(returnMode)
+}
+function stepCard(dir){
+ cardPage=clip(cardPage+dir,0,sectorNames.length)
+ handle=''
+}
+function startCardGesture(e){
+ if(mode==='sectors'&&e.isPrimary!==false)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId}
+}
+function finishCardGesture(e){
+ const g=cardGesture
+ cardGesture=null
+ if(!g||mode!=='sectors'||e.pointerId!==g.id)return
+ const dx=e.clientX-g.x
+ if(abs(dx)>32&&abs(dx)>abs(e.clientY-g.y)){
+  const before=cardPage
+  stepCard(dx<0?1:-1)
+  if(before===cardPage)handle=''
+  // Remove the original touch target so a swipe cannot also open a stage grid.
+  paint()
+ }
+}
+document.addEventListener('pointerdown',startCardGesture,true)
+document.addEventListener('pointerup',finishCardGesture,true)
+document.addEventListener('pointercancel',()=>{cardGesture=null},true)
+function sectorVista(i){
+ const ice=i===1,hidden=i>=sectorNames.length
+ rect(-150,-220,300,226,grad(-220,226,...(hidden?['#18173d','#755aa0','#ed94a7']:ice?['#3159dc','#61d6fe','#fde1fa']:['#0091fc','#3de5ff','#fffba9'])))
+ oval(64,-138,43,43,'#ffffff26')
+ oval(64,-138,31,31,hidden?'#ebbcdc':'#fff9c6')
+ for(let j=-1;j<=1;j++){
+  const x=84*j-22,y=-154+sin(j*3+1)*14
+  oval(x,y,31,5,'#ffffffaa');oval(x+5,y-3,13,7,'#ffffff99')
+ }
+ for(let j=-3;j<=3;j++){
+  const x=j*53+7,y=-119-abs(sin(j*5+1))*(ice?51:22)
+  poly(hidden?'#433360':ice?'#6791e5':'#26a8c5',x-59,-84,x,y,x+67,-84)
+  poly(hidden?'#2a2348':ice?'#3567c6':'#198cb8',x,y,x+67,-84,x+10,-84)
+  if(ice)poly('#fff',x-21,y+(-84-y)*.36,x,y,x+25,y+(-84-y)*.37,x+10,y+15,x+6,y+21,x-3,y+12)
+ }
+ rect(-150,-88,300,94,grad(-88,94,...(hidden?['#765e96','#251d44']:ice?['#70edff','#1672ce']:['#30f5e3','#009fc9'])))
+ for(let j=0;j<34;j++)rect(-150+(j*77)%293,-84+(j*13)%65,7+j%11,1.6,'#ffffff75',1)
+ if(hidden){
+  for(let j=-3;j<=3;j++){
+   const x=j*46,h=42+36*cos(j*4)
+   poly('#15182f',x-49,-24,x-17,-76-h,x,-69-h,x+24,-110-h,x+43,-24)
+  }
+  lockIcon(0,-86,3.1,'#dee4ff')
+ }else if(ice){
+  for(const [x,y,s] of [[-94,-57,.8],[91,-53,1.04],[19,-69,.54],[-16,-30,.65],[-137,-16,.96]]){
+   at(x,y,s,()=>{
+    oval(0,2,54,8,'#a5ffff')
+    poly('#3b96e6',-48,-4,-32,-40,-21,-31,-5,-68,16,-19,28,-29,47,-2,4,6)
+    poly('#c5fdff',-48,-4,-32,-40,-32,-16,-5,-68,-12,0)
+    poly('#6cdfff',-5,-68,16,-19,5,-24,-12,0)
+    poly('#fff',-18,-38,-5,-68,6,-43,-3,-48,-8,-45)
+    poly('#91f7ff',14,-6,28,-29,23,-9,47,-2)
+   })
+  }
+  for(let j=0;j<44;j++)oval((j*107)%296-148,-208+(j*61)%171,1+j%2,1+j%2,'#fff9')
+ }else{
+  island(-58,-49,.7,1,true);island(109,-33,.55,1)
+  for(const [x,y] of [[34,-52],[-115,-22]]){
+   poly('#173f76',x-16,y-1,x+17,y-1,x+10,y+5,x-10,y+5)
+   poly(snow,x-2,y-36,x-14,y-4,x-2,y-4)
+   poly('#ff6c25',x+1,y-29,x+12,y-4,x+1,y-4)
+  }
+ }
+ rect(-150,-48,300,56,grad(-48,56,'#102e6200','#102e62'))
+}
+function sectorCard(i){
+ const hidden=i===sectorNames.length,ice=i===1
+ const {cleared,badges}=sectorStats(i)
+ const accent=hidden?'#a59cc7':badges===pageSize?yellow:ice?'#8cebff':'#61ffcf'
+ rect(-148,-211,296,435,ink,26,ink,6)
+ rect(-148,-217,296,432,grad(-217,432,'#2155a6','#102e62','#071e47'),26,accent,4)
+ c.save();c.beginPath();c.roundRect(-146,-215,292,425,24);c.clip();sectorVista(i);c.restore()
+ rect(-56,-201,112,29,'#071934dc',15,accent,2)
+ text('SECTOR '+(i+1),0,-187,15,accent,ink,2,.5)
+ text(hidden?'Coming Soon':sectorNames[i],0,-9,hidden?29:i?32:28,snow,ink,5,1)
+ if(hidden){
+  text('More stages are on the way!',0,45,16,'#d9d6ff')
+  text('?',0,122,76,'#867fb8',ink,7,2)
+  return
+ }
+ text('STAGES '+(1+i*pageSize)+' – '+(i+1)*pageSize,0,22,15,accent,ink,3,.4)
+ for(let j=0;j<2;j++){
+  const y=58+j*48,count=j?badges:cleared,color=j?'#ffb447':'#60f6ba'
+  if(j)flameBadge(-112,y,.87)
+  else{oval(-112,y,10,10,'#08b681',ink,2);line(snow,3,-117,y,-113,y+4,-106,y-4)}
+  text(j?'Berserk':'Cleared',-94,y,16,snow,ink,2,.2,'left')
+  text(count+' / '+pageSize,121,y,16,color,ink,2,.2,'right')
+  for(let t=0;t<pageSize;t++)rect(-121+t*16.3,y+15,14,8,t<count?color:'#345580',3,ink,1)
+ }
+ at(0,171,.94,()=>{
+  rect(-116,-22,232,50,'#be5c0b',15,ink,5)
+  rect(-116,-24,232,46,grad(-24,46,'#fff97e','#ffbc0b'),15,'#ffec82',3)
+  text(cleared===pageSize?'REVISIT':'VIEW STAGES',0,0,21,ink,null,0,.8)
+ })
+}
+function sectorBrowser(){
+ controls=[]
+ const k=min(W/407,(H-topGap-botGap-16)/664,1.18)
+ const cy=(H+topGap-botGap)/2
+ rect(-W/2,0,W,H,grad(0,H,'#0d63be','#0b408d','#05173e'))
+ for(let j=-18;j<=18;j++)poly('#ffffff06',j*96,0,j*96+46,0,j*96-334,H,j*96-380,H)
+ at(0,cy,k,()=>{
+  text('SECTORS',0,-280,38,yellow,ink,7,1.5)
+  for(let i=0;i<=sectorNames.length;i++){
+   const d=i-cardPosition,q=min(1,abs(d))
+   if(abs(d)*311>W/(2*k)+154)continue
+   at(d*311,0,1-.13*q,()=>{
+    sectorCard(i)
+    if(q){c.globalAlpha=.4*q;rect(-150,-219,300,444,'#061843',26)}
+   })
+  }
+  if(cardOpen(cardPage)&&cardPosition===cardPage)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>showGrid(cardPage))
+  for(const sign of [-1,1]){
+   const i=cardPage+sign,x=sign*116
+   if(i<0||i>sectorNames.length)continue
+   oval(x,269,23,23,'#1659ac','#86eaff',3)
+   line(snow,5,x-4*sign,260,x+5*sign,269,x-4*sign,278)
+   action(sign>0?'Next sector':'Previous sector',x,269,54,54,()=>stepCard(sign))
+   action('Preview sector '+(i+1),sign*311,0,304,390,()=>stepCard(sign))
+  }
+  for(let i=0;i<=sectorNames.length;i++)oval((i-1)*22,254,6,6,i===cardPage?yellow:'#5889c7',ink,2)
+  pill('Back',0,303,133,()=>changeMode(returnMode))
+ })
+ for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
+ sync()
+}
 function goHome(){
+ carryStage=null
  setRoad(false);changeMode('home')
 }
 function panelBase(height){
@@ -876,9 +1033,14 @@ let previewSector=1
 function sectorInfo(n){
  return campaign[n]||(n%15===0?campaign[15]:n%5===0?campaign[5]:['Mixed Patrol','Watch for mixed squads and weapon gates.'])
 }
-function mapOpen(n){return n<=unlocked}
+function mapOpen(n){return Number.isInteger(n)&&n>=1&&n<=currentStage()}
 function launchPreview(){
- if(mapOpen(previewSector))start(previewSector)
+ if(mapOpen(previewSector)){
+  const score=returnMode==='won'&&previewSector===run.sector+1?run.score:
+   carryStage?.n===previewSector?carryStage.score:0
+  carryStage=null
+  start(previewSector,score)
+ }
 }
 function sectorSelect(){
  refreshWallet()
@@ -887,11 +1049,12 @@ function sectorSelect(){
   const first=1+pageSize*sectorPage
   if(previewSector<first||previewSector>=first+pageSize)previewSector=first
   const [name,hint]=sectorInfo(previewSector)
-  text('S'+previewSector+'   •   '+name,0,-224,previewSector<1000?24:20,yellow,ink,5,.65)
+  const stats=sectorStats(sectorPage)
+  text('Stage '+previewSector+'   •   '+name,0,-224,20,yellow,ink,5,.65)
   text(hint,0,-195,13,snow,ink,2)
   flameBadge(-133,-166,.78)
-  text('Berserk  '+berserkWins.size,-69,-166,14,'#ffe09b')
-  text(saveOK?'Cleared  '+(unlocked-1):'Session only',80,-166,14,'#a2ebff')
+  text('Berserk  '+stats.badges+'/15',-69,-166,14,'#ffe09b')
+  text(saveOK?'Cleared  '+stats.cleared+'/15':'Session only',80,-166,14,'#a2ebff')
   for(let j=0;j<pageSize;j++){
    const n=first+j,open=mapOpen(n),boss=n%15===0,red=n%5===0&&!boss
    const x=(j%5-2)*64,y=-105+floor(j/5)*74
@@ -912,17 +1075,15 @@ function sectorSelect(){
     oval(x+17,y+19,10,10,ink);oval(x+17,y+19,8,8,'#00b76b')
     line(snow,2.5,x+13,y+19,x+16,y+22,x+22,y+15)
    }else if(!open)lockIcon(x,y+17,.73,snow)
-   action('Sector '+n,x,y,60,65,()=>{previewSector=n;handle=''})
+   action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
   text('Red = Archer Isles   •   Gold = Admiral Claw',0,101,14,'#ffe881')
-  if(sectorPage>0)pill('Prev',-115,147,70,()=>{sectorPage--;previewSector=first-1})
-  if(first+pageSize<=unlocked)pill('Next',115,147,70,()=>{sectorPage++;previewSector=first+pageSize})
-  text('Page '+(sectorPage+1),0,147,15,'#b2ecff')
-  pill('Back',-102,209,104,()=>changeMode(returnMode))
-  if(mapOpen(previewSector))pill('Play S'+previewSector,58,209,190,launchPreview)
+  text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
+  pill('Back',-102,209,104,leaveGrid)
+  if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
   else{
    rect(-37,188,190,43,'#092657',12,'#5986be',2)
-   text('Beat S'+(previewSector-1)+' to unlock',58,209,14,'#bcd6ef')
+   text('Beat Stage '+(previewSector-1)+' to unlock',58,209,14,'#bcd6ef')
   }
  })
 }
@@ -990,8 +1151,9 @@ function panel(){
  modal(()=>{
   panelBase(422)
   const title=paused?'PAUSED':won?(run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
-  text(title,0,-167,33,yellow,ink,7,1.6)
-  text((campaign[run.sector]?.[0]||'Sector '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
+  if(won&&lastTokens)text('SECTOR '+(run.sector/pageSize)+' COMPLETE!',0,-167,25,yellow,ink,6,.8)
+  else text(title,0,-167,33,yellow,ink,7,1.6)
+  text((campaign[run.sector]?.[0]||'Stage '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   if(run.berserk){
    flameBadge(-108,-36,.96)
@@ -999,12 +1161,16 @@ function panel(){
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
   const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
-  primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
+  const finish=won&&run.sector===stageLimit
+
+  primary(paused?'RESUME':finish?'SECTORS':won?'NEXT STAGE':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
+   else if(finish)openSectors()
    else if(won)start(run.sector+1,run.score)
    else start(run.sector,initialScore)
   },true)
-  pill('SECTORS',0,128,180,openSectors,true)
+  if(finish)pill('Replay',0,128,180,()=>start(run.sector))
+  else pill(browseLabel(),0,128,180,openSectors,true)
   const option=paused?'Restart':won?'Shop':'How to play'
   if(won&&award){
    crate(-131,179,37);text(lastCases===2?'2 Cases':'Soldier Case',-64,181,16,yellow,ink,2,.35)
@@ -1107,7 +1273,7 @@ function boostPanel(){
  modal(()=>{
   panelBase(588)
   const n=run.sector,bonus=troopBonus(n),cost=totalCost()
-  text('S'+n+'  '+sectorInfo(n)[0],-153,-253,n<1000?16:13,snow,ink,4,.6,'left')
+  text('Stage '+n+'  '+sectorInfo(n)[0],-153,-253,sectorInfo(n)[0].length>11?12.5:14,snow,ink,4,.6,'left')
   wallet(96,-254)
   challengeRow(n,bonus)
   for(const key of ['rush','troops']){
@@ -1135,7 +1301,10 @@ function boostPanel(){
   const replay=n<unlocked
   const prizes=winCases(n,selection.berserk)
   const token=n===unlocked&&n%15===0
-  const reward=(token?'':replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(prizes===2?'  +2 Cases':prizes?'  +1 Case':'')
+  const fire=completesBerserk(n,selection.berserk)
+  const boxes=prizes+Number(token)+2*Number(fire)
+  const total=winCoins(n,selection.berserk)+100*Number(token)+250*Number(fire)
+  const reward=(token?'':fire?'Total':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
   text(token?reward+'  +1 Perk Token':reward,0,124,15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
@@ -1161,7 +1330,7 @@ const lessons={
  archer:['Archer Isles','Clear the outer guards to hit archers.','Leave the marked lane before impact','or lose a quarter of your squad.'],
  doubleCase:['Two cases earned!','Your Berserk clear earned 2 cases.','Open them for skins or get coins','for duplicates. Skins are cosmetic.'],
  crate:['Your first case','Open it to unlock a random skin.','Duplicates give coins. Skins change','your look and keep your stats.'],
- horizon:['Beyond the islands','Every 5th sector has five lanes.','Every 15th brings a boss instead.','Keep going for more skins and coins!']
+ horizon:['Beyond the islands','Every 5th stage has five lanes.','Every 15th brings a boss instead.','Keep going for more skins and coins!']
 }
 function teach(id,target=null){
  if(seenLessons.has(id))return false
@@ -1206,7 +1375,7 @@ function boostLesson(id){
  const x=wide?(first?-1:1)*(180*s+29+169*k):0
  const y=wide?(first?357:280):top+h+21+128*k
  const lines=first?[
-  'Boosts last one sector attempt.',
+  'Boosts last one stage attempt.',
   'Perma-Rush fires 25% faster.',
   'Reinforcements add 5 soldiers.',
   'Perma-Rush is free this time!'
@@ -1218,7 +1387,7 @@ function boostLesson(id){
  at(x,y,k,()=>{
   rect(-169,-128,338,first?260:222,'#051733',20,ink,5)
   rect(-169,-131,338,first?258:220,grad(-131,first?258:220,'#1756aa','#082753'),20,'#89e7ff',3)
-  text(first?'1 / 2   •   SECTOR 5':'2 / 2   •   BERSERK',0,-107,14,'#8bf2ff',ink,2,.4)
+  text(first?'1 / 2   •   STAGE 5':'2 / 2   •   BERSERK',0,-107,14,'#8bf2ff',ink,2,.4)
   text(first?'Pre-game boosts':'Up for a challenge?',0,-77,24,yellow,ink,4,.6)
   lines.forEach((l,i)=>text(l,0,(first?-37:-43)+i*(first?26:23),15.5,i===lines.length-1?'#8affac':snow,ink,2))
   pill(first?'Next':'Got it',0,first?88:50,178,()=>leaveLesson())
@@ -1250,7 +1419,7 @@ function lessonPanel(){
  at(0,cy,k,()=>{
   rect(-172,-113,344,231,'#031b40',21,ink,5)
   rect(-171,-115,342,226,grad(-115,226,'#1756aa','#082753'),20,'#83e7ff',3)
-  text('S'+run.sector+'   •   '+card[0].toUpperCase(),0,-91,14,'#91eeff',ink,2,.5)
+  text('Stage '+run.sector+'   •   '+card[0].toUpperCase(),0,-91,14,'#91eeff',ink,2,.5)
   text(title,0,-59,25,yellow,ink,4,.7)
   lines.forEach((l,i)=>text(l,0,-23+i*22,16,snow,ink,2))
   const main=id==='crate'?'Open case':id==='farm'?'Next':'Got it'
@@ -1344,7 +1513,7 @@ function perkShop(){
  rect(-166,116,332,57,'#062750',14,ink,3)
  perkCoin(-142,144,1.06)
  text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
- text('Earn 1 per Admiral Claw first clear.',-116,156,12.5,snow,ink,2,0,'left')
+ text('Earn 1 for each sector completed.',-116,156,12.5,snow,ink,2,0,'left')
  text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
@@ -1368,9 +1537,21 @@ function perkShop(){
   if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
  })
 }
+// The wallet, highest stage and unacknowledged reveal share a single save.
+let rewarded=new Set(),pendingSector=null
+function sectorBonus(i,berserk){
+ const key=(berserk?'fire':'clear')+i
+ if(rewarded.has(key))return
+ rewarded.add(key)
+ coins+=berserk?250:100
+ cases+=berserk?2:1
+}
 function readSuits(){
  try{
   const state=JSON.parse(localStorage.getItem(suitKey)||'{}')
+  if(Number.isSafeInteger(state.highest)&&state.highest>unlocked)unlock(state.highest)
+  rewarded=new Set(state.rewarded||[])
+  pendingSector=state.pendingSector||null
   const valid=perkCatalog.map(p=>p[0])
   ownedPerks=new Set(valid.filter(id=>Array.isArray(state.ownedPerks)&&state.ownedPerks.includes(id)))
   activePerks=new Set([...ownedPerks].filter(id=>state.activePerks?.includes(id)))
@@ -1382,17 +1563,26 @@ function readSuits(){
   // Freeze the old unspent case balance before purchases and repeats become possible.
   if(state.version!==11){
    cases=max(0,unlocked-owned.length)
-   writeSuits()
   }else{
    berserkWins=new Set(Array.isArray(state.berserkWins)?state.berserkWins.filter(n=>Number.isSafeInteger(n)&&n>0):[])
    coins=state.coins;cases=state.cases;losses=state.losses
-   if(state.perkTokens===undefined)writeSuits()
   }
+  if(!state.rewarded){
+   // Old saves already have the boss tokens. Credit only the new bonuses.
+   let clears=0,fires=0
+   for(let i=0;i<sectorNames.length;i++){
+    const stats=sectorStats(i)
+    if(stats.cleared===pageSize){sectorBonus(i,false);clears++}
+    if(stats.badges===pageSize){sectorBonus(i,true);fires++}
+   }
+   if(clears)pendingSector={legacy:true,i:clears-1,clears,fires,stageCoins:0,stageCases:0}
+  }
+  if(state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
  }catch{lockerSaved=false}
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -1408,20 +1598,31 @@ function winCoins(n,berserk=false){
  const firstWin=n%15===0?100:n%5===0?30:5
  return (n<unlocked?Math.ceil(firstWin/2):firstWin)*(berserk?2:1)
 }
-function clearSector(n,berserk=false){
+function completesBerserk(n,on){
+ const i=floor((n-1)/pageSize)
+ return on&&!berserkWins.has(n)&&sectorStats(i).badges===pageSize-1&&!rewarded.has('fire'+i)
+}
+function clearSector(n,berserk=false,score=0){
  readProgress();refreshWallet()
  lastWinCoins=winCoins(n,berserk)
+ const i=floor((n-1)/pageSize),mastered=completesBerserk(n,berserk)
  newBadge=berserk&&!berserkWins.has(n)
  if(berserk)berserkWins.add(n)
  lastTokens=Number(n===unlocked&&n%15===0)
  perkTokens+=lastTokens
  lastCases=winCases(n,berserk)
  award=lastCases>0
- if(n===unlocked)unlock(n+1)
+ if(n===unlocked)unlocked++
  cases+=lastCases
  coins+=lastWinCoins
  delete losses[n]
+ if(lastTokens||mastered){
+  if(lastTokens)sectorBonus(i,false)
+  if(mastered)sectorBonus(i,true)
+  pendingSector={i,n,score,clears:lastTokens,fires:Number(mastered),stageCoins:lastWinCoins,stageCases:lastCases}
+ }
  writeSuits()
+ unlock(unlocked)
 }
 function loseSector(r){
  if(!r.extraTroops)return
@@ -1665,7 +1866,7 @@ function casePage(){
  text(n+(n===1?' CASE':' CASES')+' SAVED',0,87,16,snow,ink,4,.4)
  oval(0,303,98,17,'#15074777')
  crate(0,204+sin(clock*2)*4,243)
- text('First clear of sectors 5, 10, 15, …',0,348,16,snow,ink,3)
+ text('First clear of stages 5, 10, 15, …',0,348,16,snow,ink,3)
  rect(-164,379,328,248,'#130e52df',19,'#ab82ff',2)
  text('RARITY',-147,405,14,'#f1ceff',ink,3,.45,'left')
  text('ODDS',87,405,14,'#f1ceff',ink,3,.45,'right')
@@ -1756,8 +1957,8 @@ function reveal(t){
  if(lockerFrom==='won'&&run?.sector===5&&award){
   if(caseCount()){
    pill('Open next',-81,660,148,openCase)
-   pill('Sector 6',81,660,148,()=>start(6,run.score))
-  }else suitButton('SECTOR 6',660,()=>start(6,run.score),229,false)
+   pill('Stage 6',81,660,148,()=>start(6,run.score))
+  }else suitButton('STAGE 6',660,()=>start(6,run.score),229,false)
  } else if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
  text('Back to skins',0,714,16,snow,ink,3)
  action('Back to skins',0,714,174,42,leaveWardrobe)
@@ -2580,7 +2781,7 @@ function damagePickup(g){
 }
 function siegeHud(y){
  const b=run.boss
- text('S'+run.sector+'   ADMIRAL CLAW',0,y-14,min(19,W*.046),snow,ink,4,.6)
+ text('Stage '+run.sector+'   ADMIRAL CLAW',0,y-14,min(19,W*.042),snow,ink,4,.6)
  const w=min(W-146,264)
  rect(-w/2-3,y+1,w+6,20,ink,8)
  for(let j=0;j<2;j++){
@@ -2720,9 +2921,9 @@ function homeHud(){
  wallet(0,topGap+34)
  logo(127+topGap*.68,min(.99-topGap*.0018,W/489))
  const y=722-botGap*.9
- primary('PLAY  •  '+unlocked,y,()=>start(unlocked))
+ primary((unlocked>stageLimit?'REPLAY  •  ':'PLAY  •  ')+currentStage(),y,()=>start(currentStage()))
  const dx=min(86,(W-14)/4),w=dx*2-10
- pill('SECTORS',-dx,y+79,w,openSectors,W>=329)
+ pill(browseLabel(),-dx,y+79,w,openSectors,W>=329)
  const n=caseCount()
  rect(dx-w/2,y+60,w,44,'#461385',13,ink,5)
  rect(dx-w/2,y+57,w,42,grad(y+57,42,'#be67ff','#7525d2'),13,'#f2b5ff',2)
@@ -2743,9 +2944,9 @@ function hud(){
  if(run.siege)return siegeHud(y)
  const chapter=campaign[run.sector]
  if(chapter){
-  text('S'+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.049),snow,ink,4,.55)
+  text('Stage '+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.043),snow,ink,4,.55)
   text('WAVE '+run.wave+'/5',0,y+2,14,yellow,ink,3,.45)
- }else text('S'+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
+ }else text('Stage '+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
  rect(-90,y+13,180,12,ink,6,ink,2)
  rect(-88,y+15,176*min(1,run.time/56),8,yellow,4)
  for(let i=1;i<=3;i++)rect(-90+45*i,y+13,3,12,ink)
@@ -2766,7 +2967,153 @@ function hud(){
  }
  powerHud()
 }
+// Sector celebration. The receipt stays in the wallet until acknowledged.
+let showTime=0,receipt=null
+const easeReveal=p=>{p=clip(p,0,1);return p*p*(3-2*p)}
+function beginShow(resume=false){
+ receipt=pendingSector
+ if(!receipt)return
+ showTime=receipt.legacy||!receipt.clears?3.6:resume?0:.01
+ changeMode('celebrate')
+}
+function endShow(shop){
+ if(mode!=='celebrate'||!receipt)return
+ const r=receipt
+ refreshWallet()
+ if(pendingSector?.i===r.i&&pendingSector?.n===r.n){pendingSector=null;writeSuits()}
+ receipt=null
+ goHome()
+ if(shop){visitSkins();changeMode('perks');return}
+ openSectors()
+ if(!r.legacy&&r.clears&&r.n<stageLimit)carryStage={n:r.n+1,score:r.score}
+ cardPage=cardPosition=sectorPage=min(sectorNames.length-1,r.i+Number(!!r.clears))
+ previewSector=min(currentStage(),(sectorPage+1)*pageSize)
+}
+function advanceShow(dt){
+ const before=showTime
+ showTime+=dt
+ if(before<.15&&showTime>=.15)beep(490,1570,.32,.057)
+ if(before<3.35&&showTime>=3.35)beep(230,75,.25,.06,'triangle')
+ if(before<4.15&&showTime>=4.15){
+  beep(85,41,.38,.12,'triangle')
+  beep(1130,2000,.31,.046)
+  jingle(true)
+ }
+}
+function tokenDrop(){
+ const r=pendingSector
+ if(!r?.clears||r.legacy||!run.siege)return
+ const p=clip((victoryTime-.14)/(fadeDuration-.14),0,1)
+ if(!p)return
+ const b=run.boss,y=floorY(b.z)-55,x=laneX(b.x,floorY(b.z))
+ const target=(H+topGap-botGap)/2-100*showScale()
+ const scale=showScale()
+ at(x*(1-easeReveal(p)),y+(target-y)*p-105*sin(Math.PI*p),scale*(.1+.9*easeReveal(p)),()=>{
+  rays(0,147,'#3bfde2')
+  at(0,0,.12+.88*abs(cos(p*TAU)),()=>perkCoin(0,0,3.6),1)
+ })
+}
+function showScale(){return min((W-14)/360,(H-topGap-botGap-12)/684,1.19)}
+function celebration(){
+ controls=[]
+ const r=receipt,t=showTime,k=showScale(),cy=(H+topGap-botGap)/2
+ const first=!!r.clears&&!r.legacy,opens=first&&r.i+1<sectorNames.length
+ const flash=easeReveal((t-4)/.36),pull=easeReveal((t-2.76)/.83)
+ const rise=easeReveal((t-4.18)/.61),intro=1-easeReveal((t-2.55)/.42)
+ const pos=opens?r.i+1:r.i
+ rect(-W/2,0,W,H,grad(0,H,'#103487','#0865ac','#06143f'))
+ for(let j=-14;j<15;j++)poly('#ffffff06',j*100,0,j*100+41,0,j*100-375,H,j*100-416,H)
+ at(0,cy,k,()=>{
+  if(first&&intro){
+   c.save();c.globalAlpha=intro
+   rays(-100,212,'#27ecd7')
+   text('SECTOR '+(r.i+1)+' COMPLETE',0,-269,23,yellow,ink,5,1)
+   text(sectorNames[r.i],0,-234,19,snow,ink,3)
+   text('+1 PERK TOKEN',0,37,32,'#9ffff0',ink,6,1.2)
+   text('Spend it in the Perks tab to unlock',0,89,16,snow,ink,3)
+   text('a permanent upgrade for every stage.',0,113,16,snow,ink,3)
+   text('Earn one per completed sector.',0,164,15,yellow,ink,3)
+   c.restore()
+  }
+  if(t>2.76){
+   const enter=easeReveal((t-2.76)/.55)
+   c.save();c.globalAlpha=enter
+   at(0,-70-87*rise,1.06-.06*rise,()=>{
+    rect(-153,-107,306,214,ink,22,'#8aeaff',4)
+    c.save();c.beginPath();c.roundRect(-150,-104,300,208,20);c.clip()
+    c.translate(0,113);sectorVista(pos)
+    rect(-150,-224,300,225,'rgba(0,14,50,'+(.67*(1-flash))+')')
+    c.restore()
+    if(!r.legacy&&r.clears&&!flash){
+     c.beginPath();c.arc(0,-12,37,Math.PI,TAU);c.strokeStyle='#93dbff';c.lineWidth=11;c.stroke()
+     rect(-47,-21,94,70,'#052150',16,'#93dbff',5)
+    }
+    if(flash){
+     rect(-150,42,300,62,grad(42,62,'#06193800','#061938'),18)
+     text(sectorNames[pos],0,76,27,snow,ink,5,1)
+    }
+   })
+   const headline=r.legacy?'SECTOR REWARDS':!first?'BERSERK MASTER':opens?'SECTOR '+(pos+1)+' UNLOCKED!':'CAMPAIGN CLEAR!'
+   text(flash?headline:first?'SECTOR '+(r.i+1)+' COMPLETE':'15 / 15 BERSERK',0,-296,26,yellow,ink,5,1)
+   if(rise){
+    c.save();c.globalAlpha=rise
+    const caption=r.legacy?'Bonuses for past clears':!first?'All 15 Berserk badges earned!':opens?'Stages '+(pos*pageSize+1)+' – '+((pos+1)*pageSize)+' are ready!':'All '+stageLimit+' stages complete!'
+    text(caption,0,-32,18,'#adfff8',ink,3,.3)
+    rect(-160,-7,320,194,'#071f4c',20,'#6dcdff',2)
+    const rows=[]
+    if(!r.legacy)rows.push(['Stage '+r.n,r.stageCoins,r.stageCases])
+    if(r.clears)rows.push([r.legacy?r.clears+' sector'+(r.clears===1?'':'s'):'Sector bonus',100*r.clears,r.clears])
+    if(r.fires)rows.push([r.legacy?'Berserk × '+r.fires:'15/15 Berserk',250*r.fires,2*r.fires])
+    rows.forEach(([name,gold,boxes],i)=>{
+     const y=19+31*i+15*(3-rows.length)
+     text(name,-143,y,15,snow,ink,2,0,'left')
+     text('+'+gold+' Coins',59,y,14,yellow,ink,2,0,'right')
+     if(boxes){crate(93,y,29);text('+'+boxes,128,y,16,snow,ink,2)}
+    })
+    rect(-138,101,276,2,'#4170a2')
+    if(first){
+     perkCoin(-124,132,1.1)
+     text('+1 Perk Token',-95,127,18,'#79ffe8',ink,2,.3,'left')
+     text('Unlock a permanent perk in the Shop.',0,161,14,snow,ink,2)
+    }else{
+     flameBadge(0,130,1.3)
+     text(r.legacy?'Previous Perk Tokens kept':'Sector mastery bonus collected!',0,163,15,'#ffe38b',ink,2)
+    }
+    if(rise===1){
+     primary('CONTINUE',234,()=>endShow(false),true)
+     if(first) pill('View Perks',0,309,166,()=>endShow(true))
+    }
+    c.restore()
+   }
+   c.restore()
+  }
+  if(first&&t<4.36){
+   const y=-100+40*pull+4*sin(4*t)*(1-pull)
+   at(0,y,1,()=>{
+    if(pull)rays(0,95,'#44ffe6')
+    at(0,1,.15+.85*abs(cos(pull*TAU)),()=>perkCoin(0,0,3.6-1.65*pull),1)
+   })
+  }
+  if(t>=4&&t<6.5){
+   const p=(t-4)/2.5
+   c.save();c.globalAlpha=1-p
+   for(let j=0;j<70;j++){
+    const a=2.4*j,v=300+(j%9)*80
+    const x=cos(a)*v*p,y=-68+sin(a)*v*p+930*p*p
+    at(x,y,1,()=>{c.rotate(j+p*12);rect(-3,-6,6,12,[yellow,snow,'#5effe8','#ee78ff'][j%4],2)})
+   }
+   c.restore()
+  }
+ })
+ if(t>4&&t<4.55){
+  c.save();c.globalAlpha=.8*sin(Math.PI*(t-4)/.55);rect(-W/2,0,W,H,'#eaffff');c.restore()
+ }
+ for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
+ sync()
+}
 function paint(){
+ if(mode==='celebrate')return celebration()
+ if(mode==='sectors')return sectorBrowser()
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
@@ -2780,7 +3127,8 @@ function paint(){
   const x=min(W/2-37,414),y=topGap+43
   roundButton('sound',x,y,toggleSound)
   roundButton(home?'help':'pause',-x,y,home?showHelp:pause)
- }else if(mode!=='victory')panel()
+ }else if(mode==='victory')tokenDrop()
+ else panel()
  sync()
 }
 let initialScore=0,handle='',startAim=0,dragOrigin=0,moved=false
@@ -2807,7 +3155,8 @@ function changeMode(newMode){
  }
  mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
- if(sector>unlocked)return
+ if(!mapOpen(sector))return
+ carryStage=null
  portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:false}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
@@ -2842,9 +3191,16 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{if(pointer===e.pointerId){run.aim=round(run.aim);pointer=null}}
 window.addEventListener('keydown',e=>{
  if(e.repeat)return
+ if(mode==='sectors'&&['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){
+  if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
+  e.preventDefault()
+  if(e.key.startsWith('Arrow'))stepCard(e.key==='ArrowRight'?1:-1)
+  else showGrid(cardPage)
+  return
+ }
  if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
  if(e.key==='Escape'||e.key.toLowerCase()==='p'){
-  if(mode==='boosts')goHome();else if(inWardrobe())leaveWardrobe();else if(mode==='map')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
+  if(mode==='boosts')goHome();else if(inWardrobe())leaveWardrobe();else if(mode==='map')leaveGrid();else if(mode==='sectors')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
  }
  if(mode==='play'){
   if(e.key==='1')run.activate('backup')
@@ -2855,7 +3211,7 @@ window.addEventListener('keydown',e=>{
  }
  if((e.key===' '||e.key==='Enter')&&e.target.tagName!=='BUTTON'){
   e.preventDefault();audio()
-  if(mode==='home')start(unlocked)
+  if(mode==='home')start(currentStage())
   else if(mode==='play')pause()
   else if(mode==='boosts')deploy()
   else if(mode!=='map'&&mode!=='perk')controls[0]?.cb()
@@ -2867,11 +3223,21 @@ window.addEventListener('resize',()=>{handle='';resize()})
 let last=0,lastPaint=''
 function loop(now){
  let dt=min(.072,(now-last)/1000);last=now
- if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
+ if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
+ if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
+ else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
+ else if(mode==='sectors'&&cardPosition!==cardPage){
+  const delta=cardPage-cardPosition
+  cardPosition+=Math.sign(delta)*min(abs(delta),dt*5)
+  if(abs(cardPosition-cardPage)<.001)cardPosition=cardPage
+ }
  else if(handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='victory'){
   victoryTime+=dt
-  if(victoryTime>=fadeDuration){changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
+  if(victoryTime>=fadeDuration){
+   if(pendingSector)beginShow()
+   else{changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
+  }
  }else if(mode==='play'){
   let rest=dt
   while(rest>0){run.tick(min(rest,.016));rest-=.016}
@@ -2883,9 +3249,10 @@ function loop(now){
   gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
-   if(run.over==='won')clearSector(run.sector,run.berserk)
+   if(run.over==='won')clearSector(run.sector,run.berserk,run.score)
    else loseSector(run)
    if(run.over==='won'){
+    if(pendingSector?.clears)beep(175,780,.48,.06,'triangle',.14)
     victoryTime=0;flash=0
     changeMode('victory')
    }else{changeMode('lost');jingle(false)}
@@ -2895,6 +3262,7 @@ function loop(now){
  }
  paint();lastPaint=mode;requestAnimationFrame(loop)
 }
+if(pendingSector)beginShow(true)
 Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
  resize();document.querySelector('#loading').remove();requestAnimationFrame(loop)
 }).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Last Ad';loading.onclick=()=>location.reload()})

@@ -26,14 +26,171 @@ function pill(label,x,y,width,actionFn,grid=false){
  text(label,x+(grid?13:0),y-1,18,snow,ink,2,.5)
  action(label,x,y,width,49,actionFn)
 }
+// Keep continuous stage numbers and the original save keys, even past the beta cap.
+const sectorNames=['Tropical Shores','Frozen Front']
+const stageLimit=sectorNames.length*pageSize
+const hasSectors=()=>unlocked>pageSize
+const browseLabel=()=>hasSectors()?'SECTORS':'STAGES'
+const currentStage=()=>min(stageLimit,unlocked)
+function sectorStats(page){
+ const start=page*pageSize
+ let badges=0
+ for(let i=1;i<=pageSize;i++)if(berserkWins.has(start+i))badges++
+ return {cleared:clip(unlocked-1-start,0,pageSize),badges}
+}
+let carryStage=null
+let cardPage=0,cardPosition=0,cardGesture=null
 function openSectors(){
- readProgress();returnMode=mode
- const n=mode==='home'?unlocked:mode==='won'?run.sector+1:run.sector
+ readProgress();refreshWallet();returnMode=mode
+ const n=mode==='home'?currentStage():min(stageLimit,run.sector+Number(mode==='won'))
  previewSector=n
  sectorPage=floor((n-1)/pageSize)
+ cardPage=cardPosition=sectorPage
+ changeMode(hasSectors()?'sectors':'map')
+}
+function cardOpen(i){return i>=0&&i<sectorNames.length&&i*pageSize<unlocked}
+function showGrid(i){
+ if(!cardOpen(i))return
+ sectorPage=cardPage=cardPosition=i
+ if(previewSector<=i*pageSize||previewSector>(i+1)*pageSize)
+  previewSector=min(currentStage(),(i+1)*pageSize)
  changeMode('map')
 }
+function leaveGrid(){
+ if(hasSectors()){cardPosition=cardPage=sectorPage;changeMode('sectors')}
+ else changeMode(returnMode)
+}
+function stepCard(dir){
+ cardPage=clip(cardPage+dir,0,sectorNames.length)
+ handle=''
+}
+function startCardGesture(e){
+ if(mode==='sectors'&&e.isPrimary!==false)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId}
+}
+function finishCardGesture(e){
+ const g=cardGesture
+ cardGesture=null
+ if(!g||mode!=='sectors'||e.pointerId!==g.id)return
+ const dx=e.clientX-g.x
+ if(abs(dx)>32&&abs(dx)>abs(e.clientY-g.y)){
+  const before=cardPage
+  stepCard(dx<0?1:-1)
+  if(before===cardPage)handle=''
+  // Remove the original touch target so a swipe cannot also open a stage grid.
+  paint()
+ }
+}
+document.addEventListener('pointerdown',startCardGesture,true)
+document.addEventListener('pointerup',finishCardGesture,true)
+document.addEventListener('pointercancel',()=>{cardGesture=null},true)
+function sectorVista(i){
+ const ice=i===1,hidden=i>=sectorNames.length
+ rect(-150,-220,300,226,grad(-220,226,...(hidden?['#18173d','#755aa0','#ed94a7']:ice?['#3159dc','#61d6fe','#fde1fa']:['#0091fc','#3de5ff','#fffba9'])))
+ oval(64,-138,43,43,'#ffffff26')
+ oval(64,-138,31,31,hidden?'#ebbcdc':'#fff9c6')
+ for(let j=-1;j<=1;j++){
+  const x=84*j-22,y=-154+sin(j*3+1)*14
+  oval(x,y,31,5,'#ffffffaa');oval(x+5,y-3,13,7,'#ffffff99')
+ }
+ for(let j=-3;j<=3;j++){
+  const x=j*53+7,y=-119-abs(sin(j*5+1))*(ice?51:22)
+  poly(hidden?'#433360':ice?'#6791e5':'#26a8c5',x-59,-84,x,y,x+67,-84)
+  poly(hidden?'#2a2348':ice?'#3567c6':'#198cb8',x,y,x+67,-84,x+10,-84)
+  if(ice)poly('#fff',x-21,y+(-84-y)*.36,x,y,x+25,y+(-84-y)*.37,x+10,y+15,x+6,y+21,x-3,y+12)
+ }
+ rect(-150,-88,300,94,grad(-88,94,...(hidden?['#765e96','#251d44']:ice?['#70edff','#1672ce']:['#30f5e3','#009fc9'])))
+ for(let j=0;j<34;j++)rect(-150+(j*77)%293,-84+(j*13)%65,7+j%11,1.6,'#ffffff75',1)
+ if(hidden){
+  for(let j=-3;j<=3;j++){
+   const x=j*46,h=42+36*cos(j*4)
+   poly('#15182f',x-49,-24,x-17,-76-h,x,-69-h,x+24,-110-h,x+43,-24)
+  }
+  lockIcon(0,-86,3.1,'#dee4ff')
+ }else if(ice){
+  for(const [x,y,s] of [[-94,-57,.8],[91,-53,1.04],[19,-69,.54],[-16,-30,.65],[-137,-16,.96]]){
+   at(x,y,s,()=>{
+    oval(0,2,54,8,'#a5ffff')
+    poly('#3b96e6',-48,-4,-32,-40,-21,-31,-5,-68,16,-19,28,-29,47,-2,4,6)
+    poly('#c5fdff',-48,-4,-32,-40,-32,-16,-5,-68,-12,0)
+    poly('#6cdfff',-5,-68,16,-19,5,-24,-12,0)
+    poly('#fff',-18,-38,-5,-68,6,-43,-3,-48,-8,-45)
+    poly('#91f7ff',14,-6,28,-29,23,-9,47,-2)
+   })
+  }
+  for(let j=0;j<44;j++)oval((j*107)%296-148,-208+(j*61)%171,1+j%2,1+j%2,'#fff9')
+ }else{
+  island(-58,-49,.7,1,true);island(109,-33,.55,1)
+  for(const [x,y] of [[34,-52],[-115,-22]]){
+   poly('#173f76',x-16,y-1,x+17,y-1,x+10,y+5,x-10,y+5)
+   poly(snow,x-2,y-36,x-14,y-4,x-2,y-4)
+   poly('#ff6c25',x+1,y-29,x+12,y-4,x+1,y-4)
+  }
+ }
+ rect(-150,-48,300,56,grad(-48,56,'#102e6200','#102e62'))
+}
+function sectorCard(i){
+ const hidden=i===sectorNames.length,ice=i===1
+ const {cleared,badges}=sectorStats(i)
+ const accent=hidden?'#a59cc7':badges===pageSize?yellow:ice?'#8cebff':'#61ffcf'
+ rect(-148,-211,296,435,ink,26,ink,6)
+ rect(-148,-217,296,432,grad(-217,432,'#2155a6','#102e62','#071e47'),26,accent,4)
+ c.save();c.beginPath();c.roundRect(-146,-215,292,425,24);c.clip();sectorVista(i);c.restore()
+ rect(-56,-201,112,29,'#071934dc',15,accent,2)
+ text('SECTOR '+(i+1),0,-187,15,accent,ink,2,.5)
+ text(hidden?'Coming Soon':sectorNames[i],0,-9,hidden?29:i?32:28,snow,ink,5,1)
+ if(hidden){
+  text('More stages are on the way!',0,45,16,'#d9d6ff')
+  text('?',0,122,76,'#867fb8',ink,7,2)
+  return
+ }
+ text('STAGES '+(1+i*pageSize)+' – '+(i+1)*pageSize,0,22,15,accent,ink,3,.4)
+ for(let j=0;j<2;j++){
+  const y=58+j*48,count=j?badges:cleared,color=j?'#ffb447':'#60f6ba'
+  if(j)flameBadge(-112,y,.87)
+  else{oval(-112,y,10,10,'#08b681',ink,2);line(snow,3,-117,y,-113,y+4,-106,y-4)}
+  text(j?'Berserk':'Cleared',-94,y,16,snow,ink,2,.2,'left')
+  text(count+' / '+pageSize,121,y,16,color,ink,2,.2,'right')
+  for(let t=0;t<pageSize;t++)rect(-121+t*16.3,y+15,14,8,t<count?color:'#345580',3,ink,1)
+ }
+ at(0,171,.94,()=>{
+  rect(-116,-22,232,50,'#be5c0b',15,ink,5)
+  rect(-116,-24,232,46,grad(-24,46,'#fff97e','#ffbc0b'),15,'#ffec82',3)
+  text(cleared===pageSize?'REVISIT':'VIEW STAGES',0,0,21,ink,null,0,.8)
+ })
+}
+function sectorBrowser(){
+ controls=[]
+ const k=min(W/407,(H-topGap-botGap-16)/664,1.18)
+ const cy=(H+topGap-botGap)/2
+ rect(-W/2,0,W,H,grad(0,H,'#0d63be','#0b408d','#05173e'))
+ for(let j=-18;j<=18;j++)poly('#ffffff06',j*96,0,j*96+46,0,j*96-334,H,j*96-380,H)
+ at(0,cy,k,()=>{
+  text('SECTORS',0,-280,38,yellow,ink,7,1.5)
+  for(let i=0;i<=sectorNames.length;i++){
+   const d=i-cardPosition,q=min(1,abs(d))
+   if(abs(d)*311>W/(2*k)+154)continue
+   at(d*311,0,1-.13*q,()=>{
+    sectorCard(i)
+    if(q){c.globalAlpha=.4*q;rect(-150,-219,300,444,'#061843',26)}
+   })
+  }
+  if(cardOpen(cardPage)&&cardPosition===cardPage)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>showGrid(cardPage))
+  for(const sign of [-1,1]){
+   const i=cardPage+sign,x=sign*116
+   if(i<0||i>sectorNames.length)continue
+   oval(x,269,23,23,'#1659ac','#86eaff',3)
+   line(snow,5,x-4*sign,260,x+5*sign,269,x-4*sign,278)
+   action(sign>0?'Next sector':'Previous sector',x,269,54,54,()=>stepCard(sign))
+   action('Preview sector '+(i+1),sign*311,0,304,390,()=>stepCard(sign))
+  }
+  for(let i=0;i<=sectorNames.length;i++)oval((i-1)*22,254,6,6,i===cardPage?yellow:'#5889c7',ink,2)
+  pill('Back',0,303,133,()=>changeMode(returnMode))
+ })
+ for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
+ sync()
+}
 function goHome(){
+ carryStage=null
  setRoad(false);changeMode('home')
 }
 function panelBase(height){
@@ -75,9 +232,14 @@ let previewSector=1
 function sectorInfo(n){
  return campaign[n]||(n%15===0?campaign[15]:n%5===0?campaign[5]:['Mixed Patrol','Watch for mixed squads and weapon gates.'])
 }
-function mapOpen(n){return n<=unlocked}
+function mapOpen(n){return Number.isInteger(n)&&n>=1&&n<=currentStage()}
 function launchPreview(){
- if(mapOpen(previewSector))start(previewSector)
+ if(mapOpen(previewSector)){
+  const score=returnMode==='won'&&previewSector===run.sector+1?run.score:
+   carryStage?.n===previewSector?carryStage.score:0
+  carryStage=null
+  start(previewSector,score)
+ }
 }
 function sectorSelect(){
  refreshWallet()
@@ -86,11 +248,12 @@ function sectorSelect(){
   const first=1+pageSize*sectorPage
   if(previewSector<first||previewSector>=first+pageSize)previewSector=first
   const [name,hint]=sectorInfo(previewSector)
-  text('S'+previewSector+'   •   '+name,0,-224,previewSector<1000?24:20,yellow,ink,5,.65)
+  const stats=sectorStats(sectorPage)
+  text('Stage '+previewSector+'   •   '+name,0,-224,20,yellow,ink,5,.65)
   text(hint,0,-195,13,snow,ink,2)
   flameBadge(-133,-166,.78)
-  text('Berserk  '+berserkWins.size,-69,-166,14,'#ffe09b')
-  text(saveOK?'Cleared  '+(unlocked-1):'Session only',80,-166,14,'#a2ebff')
+  text('Berserk  '+stats.badges+'/15',-69,-166,14,'#ffe09b')
+  text(saveOK?'Cleared  '+stats.cleared+'/15':'Session only',80,-166,14,'#a2ebff')
   for(let j=0;j<pageSize;j++){
    const n=first+j,open=mapOpen(n),boss=n%15===0,red=n%5===0&&!boss
    const x=(j%5-2)*64,y=-105+floor(j/5)*74
@@ -111,17 +274,15 @@ function sectorSelect(){
     oval(x+17,y+19,10,10,ink);oval(x+17,y+19,8,8,'#00b76b')
     line(snow,2.5,x+13,y+19,x+16,y+22,x+22,y+15)
    }else if(!open)lockIcon(x,y+17,.73,snow)
-   action('Sector '+n,x,y,60,65,()=>{previewSector=n;handle=''})
+   action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
   text('Red = Archer Isles   •   Gold = Admiral Claw',0,101,14,'#ffe881')
-  if(sectorPage>0)pill('Prev',-115,147,70,()=>{sectorPage--;previewSector=first-1})
-  if(first+pageSize<=unlocked)pill('Next',115,147,70,()=>{sectorPage++;previewSector=first+pageSize})
-  text('Page '+(sectorPage+1),0,147,15,'#b2ecff')
-  pill('Back',-102,209,104,()=>changeMode(returnMode))
-  if(mapOpen(previewSector))pill('Play S'+previewSector,58,209,190,launchPreview)
+  text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
+  pill('Back',-102,209,104,leaveGrid)
+  if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
   else{
    rect(-37,188,190,43,'#092657',12,'#5986be',2)
-   text('Beat S'+(previewSector-1)+' to unlock',58,209,14,'#bcd6ef')
+   text('Beat Stage '+(previewSector-1)+' to unlock',58,209,14,'#bcd6ef')
   }
  })
 }
@@ -189,8 +350,9 @@ function panel(){
  modal(()=>{
   panelBase(422)
   const title=paused?'PAUSED':won?(run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
-  text(title,0,-167,33,yellow,ink,7,1.6)
-  text((campaign[run.sector]?.[0]||'Sector '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
+  if(won&&lastTokens)text('SECTOR '+(run.sector/pageSize)+' COMPLETE!',0,-167,25,yellow,ink,6,.8)
+  else text(title,0,-167,33,yellow,ink,7,1.6)
+  text((campaign[run.sector]?.[0]||'Stage '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   if(run.berserk){
    flameBadge(-108,-36,.96)
@@ -198,12 +360,16 @@ function panel(){
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
   const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
-  primary(paused?'RESUME':won?'NEXT SECTOR':'TRY AGAIN',56,()=>{
+  const finish=won&&run.sector===stageLimit
+
+  primary(paused?'RESUME':finish?'SECTORS':won?'NEXT STAGE':'TRY AGAIN',56,()=>{
    if(paused)changeMode('play')
+   else if(finish)openSectors()
    else if(won)start(run.sector+1,run.score)
    else start(run.sector,initialScore)
   },true)
-  pill('SECTORS',0,128,180,openSectors,true)
+  if(finish)pill('Replay',0,128,180,()=>start(run.sector))
+  else pill(browseLabel(),0,128,180,openSectors,true)
   const option=paused?'Restart':won?'Shop':'How to play'
   if(won&&award){
    crate(-131,179,37);text(lastCases===2?'2 Cases':'Soldier Case',-64,181,16,yellow,ink,2,.35)
@@ -306,7 +472,7 @@ function boostPanel(){
  modal(()=>{
   panelBase(588)
   const n=run.sector,bonus=troopBonus(n),cost=totalCost()
-  text('S'+n+'  '+sectorInfo(n)[0],-153,-253,n<1000?16:13,snow,ink,4,.6,'left')
+  text('Stage '+n+'  '+sectorInfo(n)[0],-153,-253,sectorInfo(n)[0].length>11?12.5:14,snow,ink,4,.6,'left')
   wallet(96,-254)
   challengeRow(n,bonus)
   for(const key of ['rush','troops']){
@@ -334,7 +500,10 @@ function boostPanel(){
   const replay=n<unlocked
   const prizes=winCases(n,selection.berserk)
   const token=n===unlocked&&n%15===0
-  const reward=(token?'':replay?'Replay win':'First win')+'  +'+winCoins(n,selection.berserk)+' Coins'+(prizes===2?'  +2 Cases':prizes?'  +1 Case':'')
+  const fire=completesBerserk(n,selection.berserk)
+  const boxes=prizes+Number(token)+2*Number(fire)
+  const total=winCoins(n,selection.berserk)+100*Number(token)+250*Number(fire)
+  const reward=(token?'':fire?'Total':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
   text(token?reward+'  +1 Perk Token':reward,0,124,15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
@@ -360,7 +529,7 @@ const lessons={
  archer:['Archer Isles','Clear the outer guards to hit archers.','Leave the marked lane before impact','or lose a quarter of your squad.'],
  doubleCase:['Two cases earned!','Your Berserk clear earned 2 cases.','Open them for skins or get coins','for duplicates. Skins are cosmetic.'],
  crate:['Your first case','Open it to unlock a random skin.','Duplicates give coins. Skins change','your look and keep your stats.'],
- horizon:['Beyond the islands','Every 5th sector has five lanes.','Every 15th brings a boss instead.','Keep going for more skins and coins!']
+ horizon:['Beyond the islands','Every 5th stage has five lanes.','Every 15th brings a boss instead.','Keep going for more skins and coins!']
 }
 function teach(id,target=null){
  if(seenLessons.has(id))return false
@@ -405,7 +574,7 @@ function boostLesson(id){
  const x=wide?(first?-1:1)*(180*s+29+169*k):0
  const y=wide?(first?357:280):top+h+21+128*k
  const lines=first?[
-  'Boosts last one sector attempt.',
+  'Boosts last one stage attempt.',
   'Perma-Rush fires 25% faster.',
   'Reinforcements add 5 soldiers.',
   'Perma-Rush is free this time!'
@@ -417,7 +586,7 @@ function boostLesson(id){
  at(x,y,k,()=>{
   rect(-169,-128,338,first?260:222,'#051733',20,ink,5)
   rect(-169,-131,338,first?258:220,grad(-131,first?258:220,'#1756aa','#082753'),20,'#89e7ff',3)
-  text(first?'1 / 2   •   SECTOR 5':'2 / 2   •   BERSERK',0,-107,14,'#8bf2ff',ink,2,.4)
+  text(first?'1 / 2   •   STAGE 5':'2 / 2   •   BERSERK',0,-107,14,'#8bf2ff',ink,2,.4)
   text(first?'Pre-game boosts':'Up for a challenge?',0,-77,24,yellow,ink,4,.6)
   lines.forEach((l,i)=>text(l,0,(first?-37:-43)+i*(first?26:23),15.5,i===lines.length-1?'#8affac':snow,ink,2))
   pill(first?'Next':'Got it',0,first?88:50,178,()=>leaveLesson())
@@ -449,7 +618,7 @@ function lessonPanel(){
  at(0,cy,k,()=>{
   rect(-172,-113,344,231,'#031b40',21,ink,5)
   rect(-171,-115,342,226,grad(-115,226,'#1756aa','#082753'),20,'#83e7ff',3)
-  text('S'+run.sector+'   •   '+card[0].toUpperCase(),0,-91,14,'#91eeff',ink,2,.5)
+  text('Stage '+run.sector+'   •   '+card[0].toUpperCase(),0,-91,14,'#91eeff',ink,2,.5)
   text(title,0,-59,25,yellow,ink,4,.7)
   lines.forEach((l,i)=>text(l,0,-23+i*22,16,snow,ink,2))
   const main=id==='crate'?'Open case':id==='farm'?'Next':'Got it'

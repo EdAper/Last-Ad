@@ -812,7 +812,7 @@ function damagePickup(g){
 }
 function siegeHud(y){
  const b=run.boss
- text('S'+run.sector+'   ADMIRAL CLAW',0,y-14,min(19,W*.046),snow,ink,4,.6)
+ text('Stage '+run.sector+'   ADMIRAL CLAW',0,y-14,min(19,W*.042),snow,ink,4,.6)
  const w=min(W-146,264)
  rect(-w/2-3,y+1,w+6,20,ink,8)
  for(let j=0;j<2;j++){
@@ -952,9 +952,9 @@ function homeHud(){
  wallet(0,topGap+34)
  logo(127+topGap*.68,min(.99-topGap*.0018,W/489))
  const y=722-botGap*.9
- primary('PLAY  •  '+unlocked,y,()=>start(unlocked))
+ primary((unlocked>stageLimit?'REPLAY  •  ':'PLAY  •  ')+currentStage(),y,()=>start(currentStage()))
  const dx=min(86,(W-14)/4),w=dx*2-10
- pill('SECTORS',-dx,y+79,w,openSectors,W>=329)
+ pill(browseLabel(),-dx,y+79,w,openSectors,W>=329)
  const n=caseCount()
  rect(dx-w/2,y+60,w,44,'#461385',13,ink,5)
  rect(dx-w/2,y+57,w,42,grad(y+57,42,'#be67ff','#7525d2'),13,'#f2b5ff',2)
@@ -975,9 +975,9 @@ function hud(){
  if(run.siege)return siegeHud(y)
  const chapter=campaign[run.sector]
  if(chapter){
-  text('S'+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.049),snow,ink,4,.55)
+  text('Stage '+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.043),snow,ink,4,.55)
   text('WAVE '+run.wave+'/5',0,y+2,14,yellow,ink,3,.45)
- }else text('S'+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
+ }else text('Stage '+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
  rect(-90,y+13,180,12,ink,6,ink,2)
  rect(-88,y+15,176*min(1,run.time/56),8,yellow,4)
  for(let i=1;i<=3;i++)rect(-90+45*i,y+13,3,12,ink)
@@ -998,7 +998,153 @@ function hud(){
  }
  powerHud()
 }
+// Sector celebration. The receipt stays in the wallet until acknowledged.
+let showTime=0,receipt=null
+const easeReveal=p=>{p=clip(p,0,1);return p*p*(3-2*p)}
+function beginShow(resume=false){
+ receipt=pendingSector
+ if(!receipt)return
+ showTime=receipt.legacy||!receipt.clears?3.6:resume?0:.01
+ changeMode('celebrate')
+}
+function endShow(shop){
+ if(mode!=='celebrate'||!receipt)return
+ const r=receipt
+ refreshWallet()
+ if(pendingSector?.i===r.i&&pendingSector?.n===r.n){pendingSector=null;writeSuits()}
+ receipt=null
+ goHome()
+ if(shop){visitSkins();changeMode('perks');return}
+ openSectors()
+ if(!r.legacy&&r.clears&&r.n<stageLimit)carryStage={n:r.n+1,score:r.score}
+ cardPage=cardPosition=sectorPage=min(sectorNames.length-1,r.i+Number(!!r.clears))
+ previewSector=min(currentStage(),(sectorPage+1)*pageSize)
+}
+function advanceShow(dt){
+ const before=showTime
+ showTime+=dt
+ if(before<.15&&showTime>=.15)beep(490,1570,.32,.057)
+ if(before<3.35&&showTime>=3.35)beep(230,75,.25,.06,'triangle')
+ if(before<4.15&&showTime>=4.15){
+  beep(85,41,.38,.12,'triangle')
+  beep(1130,2000,.31,.046)
+  jingle(true)
+ }
+}
+function tokenDrop(){
+ const r=pendingSector
+ if(!r?.clears||r.legacy||!run.siege)return
+ const p=clip((victoryTime-.14)/(fadeDuration-.14),0,1)
+ if(!p)return
+ const b=run.boss,y=floorY(b.z)-55,x=laneX(b.x,floorY(b.z))
+ const target=(H+topGap-botGap)/2-100*showScale()
+ const scale=showScale()
+ at(x*(1-easeReveal(p)),y+(target-y)*p-105*sin(Math.PI*p),scale*(.1+.9*easeReveal(p)),()=>{
+  rays(0,147,'#3bfde2')
+  at(0,0,.12+.88*abs(cos(p*TAU)),()=>perkCoin(0,0,3.6),1)
+ })
+}
+function showScale(){return min((W-14)/360,(H-topGap-botGap-12)/684,1.19)}
+function celebration(){
+ controls=[]
+ const r=receipt,t=showTime,k=showScale(),cy=(H+topGap-botGap)/2
+ const first=!!r.clears&&!r.legacy,opens=first&&r.i+1<sectorNames.length
+ const flash=easeReveal((t-4)/.36),pull=easeReveal((t-2.76)/.83)
+ const rise=easeReveal((t-4.18)/.61),intro=1-easeReveal((t-2.55)/.42)
+ const pos=opens?r.i+1:r.i
+ rect(-W/2,0,W,H,grad(0,H,'#103487','#0865ac','#06143f'))
+ for(let j=-14;j<15;j++)poly('#ffffff06',j*100,0,j*100+41,0,j*100-375,H,j*100-416,H)
+ at(0,cy,k,()=>{
+  if(first&&intro){
+   c.save();c.globalAlpha=intro
+   rays(-100,212,'#27ecd7')
+   text('SECTOR '+(r.i+1)+' COMPLETE',0,-269,23,yellow,ink,5,1)
+   text(sectorNames[r.i],0,-234,19,snow,ink,3)
+   text('+1 PERK TOKEN',0,37,32,'#9ffff0',ink,6,1.2)
+   text('Spend it in the Perks tab to unlock',0,89,16,snow,ink,3)
+   text('a permanent upgrade for every stage.',0,113,16,snow,ink,3)
+   text('Earn one per completed sector.',0,164,15,yellow,ink,3)
+   c.restore()
+  }
+  if(t>2.76){
+   const enter=easeReveal((t-2.76)/.55)
+   c.save();c.globalAlpha=enter
+   at(0,-70-87*rise,1.06-.06*rise,()=>{
+    rect(-153,-107,306,214,ink,22,'#8aeaff',4)
+    c.save();c.beginPath();c.roundRect(-150,-104,300,208,20);c.clip()
+    c.translate(0,113);sectorVista(pos)
+    rect(-150,-224,300,225,'rgba(0,14,50,'+(.67*(1-flash))+')')
+    c.restore()
+    if(!r.legacy&&r.clears&&!flash){
+     c.beginPath();c.arc(0,-12,37,Math.PI,TAU);c.strokeStyle='#93dbff';c.lineWidth=11;c.stroke()
+     rect(-47,-21,94,70,'#052150',16,'#93dbff',5)
+    }
+    if(flash){
+     rect(-150,42,300,62,grad(42,62,'#06193800','#061938'),18)
+     text(sectorNames[pos],0,76,27,snow,ink,5,1)
+    }
+   })
+   const headline=r.legacy?'SECTOR REWARDS':!first?'BERSERK MASTER':opens?'SECTOR '+(pos+1)+' UNLOCKED!':'CAMPAIGN CLEAR!'
+   text(flash?headline:first?'SECTOR '+(r.i+1)+' COMPLETE':'15 / 15 BERSERK',0,-296,26,yellow,ink,5,1)
+   if(rise){
+    c.save();c.globalAlpha=rise
+    const caption=r.legacy?'Bonuses for past clears':!first?'All 15 Berserk badges earned!':opens?'Stages '+(pos*pageSize+1)+' – '+((pos+1)*pageSize)+' are ready!':'All '+stageLimit+' stages complete!'
+    text(caption,0,-32,18,'#adfff8',ink,3,.3)
+    rect(-160,-7,320,194,'#071f4c',20,'#6dcdff',2)
+    const rows=[]
+    if(!r.legacy)rows.push(['Stage '+r.n,r.stageCoins,r.stageCases])
+    if(r.clears)rows.push([r.legacy?r.clears+' sector'+(r.clears===1?'':'s'):'Sector bonus',100*r.clears,r.clears])
+    if(r.fires)rows.push([r.legacy?'Berserk × '+r.fires:'15/15 Berserk',250*r.fires,2*r.fires])
+    rows.forEach(([name,gold,boxes],i)=>{
+     const y=19+31*i+15*(3-rows.length)
+     text(name,-143,y,15,snow,ink,2,0,'left')
+     text('+'+gold+' Coins',59,y,14,yellow,ink,2,0,'right')
+     if(boxes){crate(93,y,29);text('+'+boxes,128,y,16,snow,ink,2)}
+    })
+    rect(-138,101,276,2,'#4170a2')
+    if(first){
+     perkCoin(-124,132,1.1)
+     text('+1 Perk Token',-95,127,18,'#79ffe8',ink,2,.3,'left')
+     text('Unlock a permanent perk in the Shop.',0,161,14,snow,ink,2)
+    }else{
+     flameBadge(0,130,1.3)
+     text(r.legacy?'Previous Perk Tokens kept':'Sector mastery bonus collected!',0,163,15,'#ffe38b',ink,2)
+    }
+    if(rise===1){
+     primary('CONTINUE',234,()=>endShow(false),true)
+     if(first) pill('View Perks',0,309,166,()=>endShow(true))
+    }
+    c.restore()
+   }
+   c.restore()
+  }
+  if(first&&t<4.36){
+   const y=-100+40*pull+4*sin(4*t)*(1-pull)
+   at(0,y,1,()=>{
+    if(pull)rays(0,95,'#44ffe6')
+    at(0,1,.15+.85*abs(cos(pull*TAU)),()=>perkCoin(0,0,3.6-1.65*pull),1)
+   })
+  }
+  if(t>=4&&t<6.5){
+   const p=(t-4)/2.5
+   c.save();c.globalAlpha=1-p
+   for(let j=0;j<70;j++){
+    const a=2.4*j,v=300+(j%9)*80
+    const x=cos(a)*v*p,y=-68+sin(a)*v*p+930*p*p
+    at(x,y,1,()=>{c.rotate(j+p*12);rect(-3,-6,6,12,[yellow,snow,'#5effe8','#ee78ff'][j%4],2)})
+   }
+   c.restore()
+  }
+ })
+ if(t>4&&t<4.55){
+  c.save();c.globalAlpha=.8*sin(Math.PI*(t-4)/.55);rect(-W/2,0,W,H,'#eaffff');c.restore()
+ }
+ for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
+ sync()
+}
 function paint(){
+ if(mode==='celebrate')return celebration()
+ if(mode==='sectors')return sectorBrowser()
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
@@ -1012,7 +1158,8 @@ function paint(){
   const x=min(W/2-37,414),y=topGap+43
   roundButton('sound',x,y,toggleSound)
   roundButton(home?'help':'pause',-x,y,home?showHelp:pause)
- }else if(mode!=='victory')panel()
+ }else if(mode==='victory')tokenDrop()
+ else panel()
  sync()
 }
 let initialScore=0,handle='',startAim=0,dragOrigin=0,moved=false
@@ -1039,7 +1186,8 @@ function changeMode(newMode){
  }
  mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0){
- if(sector>unlocked)return
+ if(!mapOpen(sector))return
+ carryStage=null
  portals=[];fallenTitan=null;victoryTime=0;arrival=null;slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:false}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
@@ -1074,9 +1222,16 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{if(pointer===e.pointerId){run.aim=round(run.aim);pointer=null}}
 window.addEventListener('keydown',e=>{
  if(e.repeat)return
+ if(mode==='sectors'&&['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){
+  if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
+  e.preventDefault()
+  if(e.key.startsWith('Arrow'))stepCard(e.key==='ArrowRight'?1:-1)
+  else showGrid(cardPage)
+  return
+ }
  if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
  if(e.key==='Escape'||e.key.toLowerCase()==='p'){
-  if(mode==='boosts')goHome();else if(inWardrobe())leaveWardrobe();else if(mode==='map')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
+  if(mode==='boosts')goHome();else if(inWardrobe())leaveWardrobe();else if(mode==='map')leaveGrid();else if(mode==='sectors')changeMode(returnMode);else if(mode==='pause')changeMode('play');else if(mode==='help')changeMode(pausedFrom);else pause()
  }
  if(mode==='play'){
   if(e.key==='1')run.activate('backup')
@@ -1087,7 +1242,7 @@ window.addEventListener('keydown',e=>{
  }
  if((e.key===' '||e.key==='Enter')&&e.target.tagName!=='BUTTON'){
   e.preventDefault();audio()
-  if(mode==='home')start(unlocked)
+  if(mode==='home')start(currentStage())
   else if(mode==='play')pause()
   else if(mode==='boosts')deploy()
   else if(mode!=='map'&&mode!=='perk')controls[0]?.cb()
@@ -1099,11 +1254,21 @@ window.addEventListener('resize',()=>{handle='';resize()})
 let last=0,lastPaint=''
 function loop(now){
  let dt=min(.072,(now-last)/1000);last=now
- if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
+ if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
+ if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
+ else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
+ else if(mode==='sectors'&&cardPosition!==cardPage){
+  const delta=cardPage-cardPosition
+  cardPosition+=Math.sign(delta)*min(abs(delta),dt*5)
+  if(abs(cardPosition-cardPage)<.001)cardPosition=cardPage
+ }
  else if(handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='victory'){
   victoryTime+=dt
-  if(victoryTime>=fadeDuration){changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
+  if(victoryTime>=fadeDuration){
+   if(pendingSector)beginShow()
+   else{changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
+  }
  }else if(mode==='play'){
   let rest=dt
   while(rest>0){run.tick(min(rest,.016));rest-=.016}
@@ -1115,9 +1280,10 @@ function loop(now){
   gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
-   if(run.over==='won')clearSector(run.sector,run.berserk)
+   if(run.over==='won')clearSector(run.sector,run.berserk,run.score)
    else loseSector(run)
    if(run.over==='won'){
+    if(pendingSector?.clears)beep(175,780,.48,.06,'triangle',.14)
     victoryTime=0;flash=0
     changeMode('victory')
    }else{changeMode('lost');jingle(false)}
@@ -1127,6 +1293,7 @@ function loop(now){
  }
  paint();lastPaint=mode;requestAnimationFrame(loop)
 }
+if(pendingSector)beginShow(true)
 Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
  resize();document.querySelector('#loading').remove();requestAnimationFrame(loop)
 }).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Last Ad';loading.onclick=()=>location.reload()})
