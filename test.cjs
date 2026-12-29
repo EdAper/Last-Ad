@@ -103,7 +103,7 @@ for(const s of [5,10,20,40]){
  assert(r.boss)
  const t=isolated(s),initial=t.count;t.x=t.aim=-2
  for(let i=0;i<30&&t.archers.length===2;i++)t.fire()
- assert.equal(t.archers.length,1);assert.equal(t.count,initial+3);assert.equal(t.count,t.peak)
+ assert.equal(t.archers.length,1);assert.equal(t.count,initial+2);assert.equal(t.count,t.peak)
  t.time=13.99;t.tick(.015);assert.equal(t.archers.length,3)
  assert.equal(t.archers.filter(a=>a.x===-2).length,1)
  const v=isolated(s),events=[]
@@ -329,8 +329,14 @@ for(const sector of [15,30,45,150,1500]){
  assert.equal(r.boss.phase,2)
  assert.equal(r.bars,2)
  r.x=r.aim=-2;r.fire();r.fire();assert.equal(r.count,21)
+ if(r.blizzard)while(r.breakTime)r.tick(1/60)
  r.respawn=.01;r.tick(.02);assert.equal(r.lock,500)
  r.strike([r.boss],r.boss.hp)
+ if(r.blizzard){
+  assert(r.choosing&&r.boss.phase===3)
+  assert(r.choosePerk('gates2'))
+  r.strike([r.boss],r.boss.hp)
+ }
  assert.equal(r.over,'won')
 }
 for(const sector of [1,5,10,14,16,20,25,31])assert(!new Run(sector).siege)
@@ -436,6 +442,7 @@ for(const sector of [15,30,45])for(const perk of ['weaker','gates']){
  r.shot=999
  r.strike([r.boss],r.boss.hp/2)
  assert(r.choosePerk(perk))
+ if(r.blizzard)while(r.breakTime)r.tick(1/60)
  const times=[],old=r.siegeArcher.bind(r)
  r.siegeArcher=()=>{times.push(Math.round(r.time*10)/10);old()}
  const titans=()=>r.foes.filter(f=>f.titan)
@@ -512,7 +519,7 @@ for(const n of [1,2,3,4,5,10,15,20,30,105,999]){
   r.count=200;r.tick(1/60)
   for(const f of r.foes)seen.add(f.role)
  }
- for(const [role,first] of [['runner',2],['heavy',4],['summoner',3]])assert.equal(seen.has(role),n>=first,n+' '+role)
+ for(const [role,first] of [['runner',2],['heavy',4],['summoner',3]])assert.equal(seen.has(r.frozen?({runner:'shard',heavy:'walker'}[role]||role):role),n>=first,n+' '+role)
 }
 for(const n of [1,5,15]){
  const r=isolated(n)
@@ -603,9 +610,10 @@ for(const w of ['laser','minigun','shotgun']){
  if(w==='minigun')assert(hits[0]&&!hits[1]&&r.cadence===2.4)
  for(const x of [-1,1]){
   const a=sample(x),b=sample(x);b.weapon=null
-  for(let i=0;i<16;i++){a.fire();b.fire()}
-  if(x<0){assert.equal(a.count,27);assert.equal(b.count,26)}
-  else assert.equal(1000-a.lock,(1000-b.lock)*1.25)
+  for(let i=0;i<20*a.cadence;i++)a.fire()
+  for(let i=0;i<20;i++)b.fire()
+  if(x<0){assert.equal(a.count,28);assert.equal(b.count,27)}
+  else assert(Math.abs(1000-a.lock-(1000-b.lock)*1.25)<1e-8)
  }
  const boosted=sample(0);boosted.rush=4;boosted.permaRush=true
  assert.equal(boosted.fireRate,1.5)
@@ -783,21 +791,21 @@ for(const w of [null,'minigun','shotgun','laser'])for(const pierce of [true,fals
  let shot
  const r=new Run(8,0,(event,value)=>{if(event==='shot')shot=value},pierce?['pierce']:[])
  r.weapon=w;r.x=lane
- const both=pierce||w==='laser',mult=pierce&&w==='laser'?1.5:w?1.25:1
+ const both=pierce||w==='laser',mult=(pierce&&w==='laser'?1.5:w?1.25:1)/r.cadence
  r.dropWeapon(lane);const g=r.weaponGate;g.z=.6
  r.fire()
  assert.equal(shot.weapon,w)
- assert.equal(g.max-g.hp,r.shotDamage*mult)
+ assert(Math.abs(g.max-g.hp-(r.shotDamage*mult))<1e-8)
  assert.equal(r.charge,lane<0&&both?mult:0)
- assert.equal(1000-r.lock,lane>0&&both?mult*r.shotDamage:0)
+ assert(Math.abs(1000-r.lock-(lane>0&&both?mult*r.shotDamage:0))<1e-8)
  r.weaponGate=null;r.charge=0;r.lock=1000
  r.gates=[{x:lane,z:.6,n:-3,step:1000,limit:12,hits:0}]
  r.fire();assert.equal(r.gates[0].hits,r.shotDamage*mult)
  assert.equal(r.charge,lane<0&&both?mult:0)
- assert.equal(1000-r.lock,lane>0&&both?mult*r.shotDamage:0)
+ assert(Math.abs(1000-r.lock-(lane>0&&both?mult*r.shotDamage:0))<1e-8)
  r.gates=[];r.charge=0;r.lock=1000;r.fire()
- assert.equal(r.charge,lane<0?(w?1.25:1):0)
- assert.equal(1000-r.lock,lane>0?(w?1.25:1)*r.shotDamage:0)
+ assert.equal(r.charge,lane<0?(w?1.25:1)/r.cadence:0)
+ assert(Math.abs(1000-r.lock-(lane>0?(w?1.25:1)/r.cadence*r.shotDamage:0))<1e-8)
 }
 for(const n of [1,5,15,30]){
  const r=new Run(n,0,()=>{},['titan'])
@@ -815,7 +823,7 @@ console.log('Passed perk migration, payouts, purchases, toggles, all eight effec
 // A hidden fraction survives weapon expiry, a payout and a lane switch.
 {
  const r=isolated(8)
- r.weapon='minigun';r.weaponTime=.01;r.x=-1
+ r.weapon='laser';r.weaponTime=.01;r.x=-1
  const before=r.count
  for(let i=0;i<3;i++)r.fire()
  assert.equal(r.charge,3.75)
@@ -903,3 +911,43 @@ assert(test('pendingSector.legacy&&pendingSector.fires===1&&coins===470&&cases==
 test('endShow(false)')
 assert(load()('mode==="home"&&coins===470&&cases===8&&perkTokens===0'))
 console.log('Passed interrupted boss saves, acknowledgement, retroactive credit and both Berserk completion orders.')
+// Frozen Front combat and phase transitions.
+for(const n of [5,10,20,25,15,30])for(const berserk of [false,true]){
+ const r=new Run(n);r.startSquad(berserk);const count=r.count,a=r.archers[0]
+ r.strike([a],a.hp)
+ assert.equal(r.count,count+(berserk||r.siege?0:2))
+}
+{
+ const r=isolated(17);r.shot=999
+ const add=(role,z)=>{r.addGuard({x:0,z,hp:100,speed:.1,cost:3,seed:0},role);return r.foes.at(-1)}
+ const s=add('runner',.3)
+ assert.equal(s.hp,70);assert.equal(s.shield,145)
+ r.strike([s],140);assert.equal(s.hp,70);assert.equal(s.shield,5)
+ r.strike([s],10);assert.equal(s.hp,65);assert(Math.abs(s.speed-.2)<1e-9)
+ const w=add('heavy',.1);w.z=.65
+ const g=add('grunt',.12),side=add('grunt',.12);side.x=1
+ r.advance(1);assert(Math.abs(g.z-.248)<1e-8);assert.equal(side.z,.22)
+ r.strike([w],140);step(r,1);assert.equal(r.trails.length,1)
+ step(r,1.1);assert(!r.trails.length)
+}
+{
+ const r=isolated(20);r.archers=[];r.flankTimer=99;r.shot=99
+ const hit=()=>{r.arrows.push({target:0,p:.999});r.normalTick(.01)}
+ hit();step(r,2);hit();assert.equal(r.fireRate,.8)
+ step(r,3);assert.equal(r.fireRate,.9);step(r,2);assert.equal(r.fireRate,1)
+ for(let i=0;i<5;i++)r.chill()
+ assert.equal(r.fireRate,.5)
+}
+for(const pick of ['gates','weaker'])for(const last of ['overload',pick+'2']){
+ const r=new Run(30),b=r.boss
+ r.strike([b],99999);assert.equal(b.hp,7125);assert(r.choosePerk(pick))
+ step(r,.5);assert.equal(r.time,0);step(r,.5)
+ r.strike([b],99999);assert.equal(b.hp,3562);assert(r.choosing)
+ assert(!r.choosePerk(pick==='gates'?'weaker2':'gates2'))
+ assert(r.choosePerk(last));step(r,1)
+ if(last==='gates2'){assert.equal(r.bars,1);assert.equal(r.lockMax,250);r.x=-2;r.weapon='shotgun';r.fire();assert.equal(r.count,26)}
+ if(last==='weaker2')assert.equal(r.pacePhase,2)
+ if(last==='overload'){assert(r.weaponGate);assert(Math.abs(r.nextDrop-r.time-10.5)<.1)}
+ r.strike([b],99999);assert.equal(r.over,'won')
+}
+console.log('Passed frost trails, shield spillover, independent chills, archer rewards and four boss paths.')

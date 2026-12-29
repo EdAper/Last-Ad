@@ -15,11 +15,29 @@ const campaign=[
  ['Quick Draw','Runner bursts follow each Summoner.','sR....h.sR....'],
  ['High Tide','Larger groups attack in short bursts.','r.h.s...rh..'],
  ['Last Stand','All three specialists march together.','T....r..T....'],
- ['Admiral Claw','Dodge mortars and charges on five lanes.']
+ ['Admiral Claw','Dodge mortars and charges on five lanes.'],
+ ['Thin Ice','Shard Runners sprint when shields break.','r...r....r..'],
+ ['First Frost','Frost Walkers leave fast ice behind.','h....h...r..'],
+ ['Cold Snap','Watch for shields on the ice.','hr...r..h...'],
+ ['Snow Patrol','Summoners return behind shields.','rs...h..sr...'],
+ ['Snowbow Isles','Dodge ice arrows or fire slower.','r..h.s...rh..'],
+ ['Glacier Run','Two shields can break at once.','R...h...s.r..'],
+ ['Slipstream','Walkers speed up summoned troops.','hs...h.s...r.'],
+ ['Whiteout','Pairs of Walkers extend the ice.','H....sr...h..'],
+ ['Cold Calling','Stop the twin Summoners early.','S...hr...r...'],
+ ['Polar Crossfire','Ice arrows cover the shield rush.','hr..R...s..h..'],
+ ['Flash Freeze','Break shields before the ice spreads.','rh..hr..r.s..'],
+ ['Deep Freeze','Summoners follow a frozen convoy.','hs..H....s.r.'],
+ ['Shatterpoint','Shield pairs race across the ice.','hR....s..hr..'],
+ ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
+ ['Baron Blizzard','Dodge the barrage. Survive three phases.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
+    this.frozen=sector>=16&&sector<=30
+    this.blizzard=sector===30
+    this.chills=[];this.trails=[];this.breakTime=0
     this.perks=new Set(perks)
     const five=sector%5===0, count=7+Math.min(5,Math.floor(sector/2))+(five?2:0)
     Object.assign(this,{sector,score,emit,time:0,count,peak:count,kills:0,x:0,aim:0,wave:1,foes:[],gates:[],lockMax:1000,bars:4,damageTime:0,lock:1000,charge:0,respawn:0,shot:0,spawner:1.25,nextGate:4,seq:0,boss:null,over:'',
@@ -29,6 +47,7 @@ class Run {
     this.scale=1+1.17*(1-Math.exp(-rank/8))
     // Ease new formations in before returning to the infinite curve.
     if(sector<=14)this.scale=Math.min(this.scale,1+.045*rank)
+    if(this.frozen&&sector<30)this.scale=1.61+.014*(sector-16)
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
     this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null
@@ -51,8 +70,9 @@ class Run {
     this.siegeGuards()
     this.siegeArcher()
   }
-  get enemySpeed(){return this.boss.phase===2?1.12:1}
-  get archerHP(){return this.boss.phase===2?200:150}
+  get pacePhase(){return this.finalPick==='weaker2'?2:this.boss.phase}
+  get enemySpeed(){return this.boss.phase>=2?1.12:1}
+  get archerHP(){return this.boss.phase>=2?200:150}
   siegeGuards(){
     const row=this.guardRow++
     for(const x of [-1,0,1]){
@@ -67,7 +87,7 @@ class Run {
       const x=[0,-1,1][this.archerIndex++%3]
       if(this.archers.some(a=>a.x===x))continue
       const hp=this.archerHP
-      this.archers.push({x,z:.294,archer:true,hp,max:hp,seed:this.seq++,cool:this.boss.phase===2?2:3})
+      this.archers.push({x,z:.294,archer:true,hp,max:hp,seed:this.seq++,cool:this.boss.phase>=2?2:3})
       break
     }
   }
@@ -79,7 +99,9 @@ class Run {
   }
   phaseBreak(){
     const b=this.boss
-    if(b.phase===1&&2*b.hp<=b.max){
+    if(this.blizzard&&b.phase===2&&b.hp<=Math.floor(b.max/4)){
+      b.phase=3;this.choosing=true;this.emit('halfway')
+    }else if(b.phase===1&&2*b.hp<=b.max){
       b.phase=2
       for(const f of this.foes){f.speed*=this.enemySpeed;if(f.calls)f.minionSpeed*=this.enemySpeed}
       for(const a of this.archers){
@@ -97,8 +119,24 @@ class Run {
       this.emit('halfway')
     }
   }
+  shedLayer(){
+    this.breakTime=.94
+    this.attack=null;this.arrows=[];this.nextAttack=.55;this.volley=1
+    this.emit('crack')
+  }
   choosePerk(key){
+    if(this.choosing&&this.blizzard&&this.boss.phase===3){
+      if(key!=='overload'&&key!==this.perk+'2')return false
+      this.finalPick=key;this.choosing=false
+      if(key==='gates2'){
+        this.lockMax=250;this.bars=1;this.charge/=2;this.lock=Math.ceil(this.lock/2)
+      }
+      if(key==='overload')this.nextDrop=this.time
+      this.shedLayer()
+      return true
+    }
     if(!this.choosing||!['gates','weaker'].includes(key))return false
+    if(this.blizzard)this.shedLayer()
     this.perk=key
     this.choosing=false
     if(key==='gates'){
@@ -116,7 +154,8 @@ class Run {
   get warningScale(){return this.perk==='weaker'?4/3:1}
   planAttack(){
     const b=this.boss,i=this.attackIndex++,ram=i%3===2
-    const width=b.phase+1
+    const hail=this.blizzard&&b.phase>=2&&i%3===1
+    const width= Math.min(3,b.phase+1)
     const aim=Math.round(this.x)
     let lanes,center
     if(ram){
@@ -131,33 +170,33 @@ class Run {
       lanes.sort((a,b)=>a-b)
       center=aim
     }
-    this.attack={ram,lanes,center,origin:b.x,p:0,duration:(ram?1.125:.975)*this.warningScale}
-    this.emit(ram?'charge':'mortar',this.attack)
+    this.attack={ram,hail,lanes,center,origin:b.x,p:0,duration:(ram?1.125:.975)*this.warningScale*(this.pacePhase===3?.83:1)}
+    this.emit(this.blizzard?'snowshot':ram?'charge':'mortar',this.attack)
   }
   get arrowTime(){
     const base=.975*this.warningScale
-    return this.siege&&this.boss.phase===2?base*.8:base
+    return this.siege&&this.boss.phase>=2?base*.8:base
   }
   siegeTick(dt){
     const b=this.boss,lane=Math.round(this.x)
     const route=[0,-1,1,0,1,-1]
     const target=route[this.patrol%route.length]
-    if((this.spawner-=dt)<=0){this.siegeGuards();this.spawner=2.65-.23*b.phase}
-    if((this.nextArcher-=dt)<=1e-8){this.siegeArcher();this.nextArcher+=5.8-.4*b.phase}
-    if(b.phase===2&&(this.nextTitan-=dt)<=1e-8){
+    if((this.spawner-=dt)<=0){this.siegeGuards();this.spawner=2.65-.23*Math.min(2,b.phase)}
+    if((this.nextArcher-=dt)<=1e-8){this.siegeArcher();this.nextArcher+=5.8-.4*Math.min(2,b.phase)}
+    if(b.phase>=2&&(this.nextTitan-=dt)<=1e-8){
       this.spawnTitan()
       this.nextTitan+=5
     }
     this.nextAttack-=dt
     this.volley-=dt
     const gateSoon=this.damageGates.some(g=>g.z>.52)
-    if(!this.attack&&this.nextAttack<=0&&(b.phase===2||!this.arrows.length)&&!gateSoon)this.planAttack()
+    if(!this.attack&&this.nextAttack<=0&&(b.phase>=2||!this.arrows.length)&&!gateSoon)this.planAttack()
     const a=this.attack
     const clamp=t=>Math.max(0,Math.min(1,t))
     const smooth=t=>clamp(t)**2*(3-2*clamp(t))
     if(a){
       a.p+=dt/a.duration
-      if(a.ram){
+      if(a.ram&&!this.blizzard){
         const retreat=smooth((a.p-1)/.32)
         b.x=a.origin+(Math.max(-1,Math.min(1,a.center))-a.origin)*smooth(a.p*2)*(1-retreat)
         b.z=.15+.79*smooth((a.p-.72)/.28)*(1-retreat)
@@ -166,7 +205,10 @@ class Run {
         a.hit=true
         const hit=a.lanes.includes(lane)
         this.emit('land',{x:hit?lane:a.center,hit,clear:true})
-        if(hit)this.change(-Math.ceil(this.count*(a.ram ? .48 : .30)),lane,1)
+        if(hit){
+          if(a.hail)this.chill()
+          this.change(-Math.ceil(this.count*(a.hail?.12:a.ram?.48:.30)),lane,1)
+        }
         if(this.over)return
       }
       if(a.p>=(a.ram?1.32:1.1)){
@@ -174,16 +216,16 @@ class Run {
         b.z=.15;this.attack=null
         // Increase start-to-start rate, preserving the original wind-up and retreat.
         const active=a.duration*(a.ram?1.32:1.1)
-        const rate=b.phase===2?2.25:1.5
-        this.nextAttack=(4.9-.55*b.phase+active)/rate-active
+        const rate=this.pacePhase===3?2.72:b.phase>=2?2.25:1.5
+        this.nextAttack=Math.max(.32,(4.9-.55*this.pacePhase+active)/rate-active)
       }
     }
     // Allow strafing during phase-two mortar flight; the shells keep their launch origin.
-    if(!a||(b.phase===2&&!a.ram)){
+    if(!a||(b.phase>=2&&!a.ram)){
       const dx=target-b.x
       b.x+=Math.sign(dx)*Math.min(Math.abs(dx),dt*2.4*this.enemySpeed)
       if(b.x===target&&(this.dwell-=dt)<=0){
-        this.patrol++;this.dwell=2.65-.22*b.phase
+        this.patrol++;this.dwell=2.65-.22*this.pacePhase
       }
     }
     // Slowed arrows may still be flying during the next warning. Leave at least
@@ -196,14 +238,14 @@ class Run {
       if(archer){
         const arrow={from:archer.x,z:archer.z,target:lane,p:0}
         this.arrows.push(arrow);this.emit('arrow',arrow)
-        archer.cool=b.phase===2?4:6;this.volley=b.phase===2?2:3
+        archer.cool=b.phase>=2?4:6;this.volley=b.phase>=2?2:3
       }
     }
     for(const arrow of this.arrows){
       if((arrow.p+=dt/this.arrowTime)>=1){
         const hit=lane===arrow.target
         this.emit('land',{x:arrow.target,hit,clear:true})
-        if(hit)this.change(-Math.ceil(this.count*.20),lane,1)
+        if(hit){this.chill();this.change(-Math.ceil(this.count*.20),lane,1)}
         if(this.over)return
       }
     }
@@ -217,10 +259,25 @@ class Run {
     }
     this.damageGates=this.damageGates.filter(g=>g.z<1)
   }
-  // The first campaign page chooses formations by sector. Later pages
-  // use the repeating mixed patrols. 
+  chill(){
+    if(!this.frozen)return
+    this.chills.push(this.time+5)
+    this.emit('chill')
+  }
+  laneOf(f){return Math.round(f.x)||0}
+  melt(f){
+    if(f.trail){f.trail.end=f.z;f.trail.left=2;delete f.trail}
+  }
+  // Sector 2 reuses formation slots with a different specialist roster.
   addGuard(f,role){
-    if(role==='runner'){
+    if(this.frozen&&role==='runner'){
+      role='shard';f.maxShield=f.shield=Math.ceil(f.hp*1.45)
+      f.hp=Math.ceil(f.hp*.7);f.cost=2;f.speed*=.78
+    }else if(this.frozen&&role==='heavy'){
+      role='walker';f.hp=Math.ceil(f.hp*1.4);f.speed*=.78
+      f.trail={lane:this.laneOf(f),start:Math.max(0,f.z),end:f.z,left:null}
+      this.trails.push(f.trail)
+    }else if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
     }else if(role==='heavy'){
       f.heavy=true
@@ -252,7 +309,7 @@ class Run {
       const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
       let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
-      const hp=Math.ceil((18+wave*4)*this.scale)
+      const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
       this.addGuard({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
     }
     this.seq++
@@ -308,6 +365,15 @@ class Run {
     let reorder=false
     for(const f of list){
       f.flash=.073
+      if(f.shield){
+        const absorbed=Math.min(dmg,f.shield)
+        f.shield-=absorbed;dmg-=absorbed
+        if(!f.shield){f.speed*=2/.78;this.emit('shard',f)}
+        if(!dmg)break
+      }
+      // A high damage volley cannot skip either snowman choice.
+      if(f.boss&&this.blizzard&&f.phase<3)
+        dmg=Math.min(dmg,f.hp-Math.floor(f.max/(f.phase===1?2:4)))
       // Carry hundredths on this Titan only. Overflow spends unmodified damage.
       const bonus=(f.titan||(f.boss&&!this.siege))?this.titanBonus:0
       const carry=f.bonusCarry||0
@@ -317,11 +383,12 @@ class Run {
       f.hp=Math.max(0,f.hp-Math.floor(scaled/100));dmg-=used
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
+        this.melt(f)
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){this.over='won';this.score+=5*this.count;break}
         if(f.archer){
-          if(!this.siege)this.change(3,f.x,f.z)
+          if(!this.siege&&!this.berserk)this.change(2,f.x,f.z)
           reorder=true
           if(this.siege&&++this.marks===3){
             this.marks=0;this.damageGates.push({z:.24})
@@ -342,9 +409,9 @@ class Run {
   updateWeapons(dt){
     this.weaponTime=Math.max(0,this.weaponTime-dt)
     if(this.weaponTime<1e-8){this.weaponTime=0;this.weapon=null}
-    if(this.siege&&this.time>=this.nextDrop){
+    if(this.siege&&!this.weaponGate&&this.time>=this.nextDrop){
       this.dropWeapon(this.drops%2?2:-2)
-      this.nextDrop+=21
+      this.nextDrop=this.finalPick==='overload'?this.time+10.5:this.nextDrop+21
     }
     const g=this.weaponGate
     if(!g)return
@@ -359,13 +426,9 @@ class Run {
     this.weapon=g.weapon;this.weaponTime=this.weaponDuration
     this.emit('weapon',g)
   }
-  // Normalize gate cadence so each weapon gives the same gate bonus.
-  get combatWeapon(){
-    const x=Math.abs(Math.round(this.x))
-    return (this.siege?x<2:x!==1)?this.weapon:null
-  }
+  // Keep the same animation cadence in every lane. Normalize damage per volley.
   get cadence(){
-    const w=this.combatWeapon
+    const w=this.weapon
     return w==='minigun'?2.4:w==='shotgun'?.5:1
   }
   volleyDamage(list,damage,weapon){
@@ -401,17 +464,18 @@ class Run {
       const laser=weapon==='laser',transparent=this.perks.has('pierce')
       const fixed=lane===-outer||!this.respawn
       const overlap=moving.length+Number(fixed)>1
-      const mult=laser&&transparent&&overlap?1.5:weapon?1.25:1
+      const mult=(laser&&transparent&&overlap?1.5:weapon?1.25:1)/this.cadence
       const pierce=laser||transparent
       for(const gate of moving){
         t=gate;kind='gate';gate.flash=.08
         if(gate===lock){
           lock.hp=Math.max(0,lock.hp-damage*mult)
+          if(lock.hp<1e-8)lock.hp=0
           if(!lock.hp)this.emit('max',lock)
         }else{
           const prev=gate.n
           gate.hits+=damage*mult
-          while(gate.hits>=gate.step&&gate.n<gate.limit){gate.hits-=gate.step;gate.n++}
+          while(gate.hits+1e-8>=gate.step&&gate.n<gate.limit){gate.hits=Math.max(0,gate.hits-gate.step);gate.n++}
           if(gate.n===0)gate.n=1
           if(prev<0&&gate.n>0)this.emit('flip',gate)
           if(gate.n===gate.limit)this.emit('max',gate)
@@ -421,10 +485,11 @@ class Run {
       const reachesBase=!moving.length||pierce
       if(reachesBase&&lane===-outer){
         t={x:lane,z:.535};kind='farm';this.charge+=mult
-        if(this.charge>=this.bars){this.charge-=this.bars;this.change(this.recruits,lane,t.z)}
+        while(this.charge+1e-8>=this.bars){this.charge=Math.max(0,this.charge-this.bars);this.change(this.recruits,lane,t.z)}
       }else if(reachesBase&&!this.respawn){
         t={x:lane,z:.535};kind='lock'
         this.lock=Math.max(0,this.lock-damage*mult)
+        if(this.lock<1e-8)this.lock=0
         if(!this.lock){
           this.change(99,lane,t.z);this.score+=500;this.respawn=this.perks.has('recharge')?10:20
           // A saved choice or an active power occupies the same slot.
@@ -464,9 +529,12 @@ class Run {
     this.extraTroops=extra
     this.count=this.peak=this.startingCount(berserk,extra)
   }
-  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)}
+  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)-.1*this.chills.length}
   tick(dt){
     if(this.over||this.choosing)return
+    if(this.breakTime>0){this.breakTime=Math.max(0,this.breakTime-dt);return}
+    while(this.chills.length&&this.time+dt>=this.chills[0]-1e-8)this.chills.shift()
+    if(this.trails.length)this.trails=this.trails.filter(t=>t.left===null||(t.left-=dt)>0)
     this.damageTime=Math.max(0,this.damageTime-dt)
     this.time+=dt
     for(const key of ['rush','backup'])if(this[key]){
@@ -536,7 +604,7 @@ class Run {
         if(a.p>=1){
           const hit=Math.round(this.x)===a.target
           this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
-          if(hit)this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)
+          if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)}
           if(this.over)return
         }
       }
@@ -557,8 +625,10 @@ class Run {
     let front=.905
     const recruits=[]
     for(let f of this.foes){
+      const ice=this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
+      const stride=dt*f.speed*(ice?1.28:1)
       if(f.titan){
-        f.z=Math.min(front,f.z+dt*f.speed)
+        f.z=Math.min(front,f.z+stride)
         front=Math.max(.225,f.z-.14)
         if(f.z>=.905&&(f.cool-=dt)<=0){
           f.cool=1.4*this.warningScale;f.slam=.24
@@ -567,7 +637,8 @@ class Run {
         }
         continue
       }
-      f.z+=dt*f.speed
+      f.z+=stride
+      if(f.trail)f.trail.end=f.z
       if(f.calls&&f.z<.82&&(f.cast-=dt)<=0){
         f.calls--;f.cast=1.8
         const hp=f.minionHP
@@ -576,7 +647,7 @@ class Run {
         recruits.push(recruit)
         this.emit('summon',{caster:f,recruit})
       }
-      if(f.z>=1){this.change(-f.cost,f.x,1);if(this.over)return}
+      if(f.z>=1){this.melt(f);this.change(-f.cost,f.x,1);if(this.over)return}
     }
     this.foes=this.foes.filter(f=>f.z<1)
     if(recruits.length)this.foes.push(...recruits)

@@ -276,7 +276,7 @@ function sectorSelect(){
    }else if(!open)lockIcon(x,y+17,.73,snow)
    action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
-  text('Red = Archer Isles   •   Gold = Admiral Claw',0,101,14,'#ffe881')
+  text('Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
   text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
   pill('Back',-102,209,104,leaveGrid)
   if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
@@ -297,7 +297,7 @@ function instructions(){
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
    ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
    ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
-   ['5 LANES','Archer Isles: +3 per archer.','Claw: 3 kills give a DMG gate.']
+   ['5 LANES','Archers: +2 normal, 0 Berserk.','Boss: 3 kills give a DMG gate.']
   ]
   let y=-199
   rows.forEach(([name,...lines],i)=>{
@@ -311,11 +311,12 @@ function instructions(){
 function siegeChoice(){
  modal(()=>{
   panelBase(476)
-  text('TITAN SURGE',0,-192,29,yellow,ink,6,1)
-  text('3 lanes  •  Faster attacks  •  Titans every 5s',0,-151,16,snow,ink,2,.2)
+  const last=run.boss.phase===3,upgrade=run.perk==='gates'
+  text(last?'FINAL FURY':run.blizzard?'ICE STORM':'TITAN SURGE',0,-192,29,yellow,ink,6,1)
+  text(last?'Keep your first upgrade and choose one more.':run.blizzard?'Dodge ice shards to keep your fire rate.':'3 lanes  •  Faster attacks  •  Titans every 5s',0,-151,last?13:15,snow,ink,2,.2)
   for(const gates of [true,false]){
    const y=gates?-65:79,accent=gates?'#ffe25e':'#82fbff'
-   const name=gates?'Better Gates':'Weaker Boss'
+   const name=last?(gates?'Double Weapon Gates':upgrade?'Even Better Gates':'Even Weaker Boss'):gates?'Better Gates':'Weaker Boss'
    rect(-158,y-58,316,122,'#0b2047',17,ink,4)
    rect(-158,y-61,316,120,grad(y-61,120,...(gates?['#71400c','#422240']:['#224d93','#112662'])),17,accent,2)
    at(-115,y,1,()=>{
@@ -330,11 +331,11 @@ function siegeChoice(){
      line(snow,5,-10,-6,0,3,10,-6)
     }
    })
-   text(name,-74,y-30,22,accent,ink,3,.65,'left')
-   text(gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
-   text(gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
+   text(name,-74,y-30,last?17:22,accent,ink,3,.65,'left')
+   text(last?(gates?'A gate now, then every':upgrade?'+'+run.recruits+' needs only 1 hit.':'Keep the slower attacks.'):gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
+   text(last?(gates?'10.5s instead of 21s.':upgrade?'+99 needs 250 damage.':'No final speed surge.'):gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
    action(name,0,y,316,120,()=>{
-    if(mode==='perk'&&run.choosePerk(gates?'gates':'weaker'))changeMode('play')
+    if(mode==='perk'&&run.choosePerk(last?(gates?'overload':run.perk+'2'):gates?'gates':'weaker'))changeMode('play')
    })
   }
   text('CHOOSE ONE  •  BATTLE PAUSED',0,193,15,'#acdfff',ink,3,.5)
@@ -349,16 +350,16 @@ function panel(){
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
   panelBase(422)
-  const title=paused?'PAUSED':won?(run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
+  const title=paused?'PAUSED':won?(run.blizzard?'BARON DOWN!':run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
   if(won&&lastTokens)text('SECTOR '+(run.sector/pageSize)+' COMPLETE!',0,-167,25,yellow,ink,6,.8)
   else text(title,0,-167,33,yellow,ink,7,1.6)
-  text((campaign[run.sector]?.[0]||'Stage '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
+  text(won?'Stage '+run.sector+' Clear   •   '+run.kills+' KOs':('Stage '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   if(run.berserk){
    flameBadge(-108,-36,.96)
    text(won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,'#ffcf68',ink,2,.25)
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.blizzard?'Baron had ':run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   const finish=won&&run.sector===stageLimit
 

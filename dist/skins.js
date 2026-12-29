@@ -27,7 +27,7 @@ const perkCatalog=[
  ['power','Overtime','Rush 6s  •  Backup 7.5s','#91fdbb'],
  ['weapons','Arsenal','Weapon gates lose 25% HP.','#ffb769','Weapons last 9 seconds.'],
  ['pierce','Transparent Gates','Shots hit every gate in a lane.','#79f4ff','Laser +50% on stacked gates.'],
- ['titan','Titan Who?','+10% damage to Titans.','#ff949c','Excludes Admiral Claw.']
+ ['titan','Titan Who?','+10% damage to Titans.','#ff949c','Excludes sector bosses.']
 ]
 let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()
 function perkAction(id){

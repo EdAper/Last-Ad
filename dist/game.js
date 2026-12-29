@@ -227,23 +227,160 @@ function summonedGuard(f,k,size){
   },.18+.82*p)
  })
 }
+// Frozen Front. The same snowball shading ties the archers to the Baron.
+function snowOrb(x,y,r){
+ oval(x,y,r+2,r+2,'#142d57')
+ oval(x,y,r,r,grad(y-r,r*2,'#fff','#eefeff','#99defd','#4381dc'))
+ oval(x-r*.31,y-r*.55,r*.34,r*.15,'#ffffffed')
+}
+function snowFace(phase,mini=false){
+ const hot=phase>1
+ for(const d of [-1,1]){
+  oval(d*10,-2,6,7,ink)
+  oval(d*10,-2,3,4,hot?'#ff3816':'#05beff')
+  line(ink,4,d*3,-5,d*19,-10-(phase-1)*3)
+  oval(d*17,6,4,2,'#ff9d97')
+ }
+ poly('#a23b11',-5,0,4,-2,19,5,-5,8)
+ poly('#ff9326',-4,1,3,-1,17,5,-4,5)
+ for(let i=-2;i<=2;i++)oval(i*5,12+i*i*.83,1.95,2,ink)
+ if(mini){
+  rect(-24,-27,48,14,'#1f8aeb',6,ink,3)
+  oval(0,-29,7,6,snow)
+ }else{
+  rect(-19,-42,38,27,grad(-43,28,'#405588','#111637'),5,ink,4)
+  rect(-19,-30,38,8,hot?'#f03538':'#1677ea')
+  rect(-28,-23,56,7,'#273469',4,ink,3)
+  poly(ink,-11,-45,-13,-62,-4,-55,0,-65,6,-55,14,-62,11,-45)
+  poly(yellow,-9,-46,-10,-58,-4,-52,0,-61,5,-52,11,-58,9,-46)
+  oval(0,-49,3,3,'#f55')
+ }
+}
+function snowBow(a,x,y,d){
+ at(x,y,d/98,()=>{
+  snowOrb(0,-27,26)
+  oval(0,-24,4,4,ink)
+  rect(-26,-51,52,11,'#ff3947',5,ink,3)
+  snowOrb(0,-65,25)
+  at(0,-65,1,()=>snowFace(1,true))
+  const pull=clip(1-a.cool,0,1)*10
+  line(ink,4,-33,-34,0,-22-pull,33,-34)
+  for(const col of [ink,'#f9a332'])line(col,col===ink?10:5,-34,-36,-22,-13,0,-9,22,-13,34,-36)
+  line(ink,6,0,-23-pull,0,0-pull)
+  poly('#00eaff',-8,-6-pull,8,-6-pull,0,6-pull)
+ })
+}
+function baron(b,x,y,k){
+ const t=1-run.breakTime/.94,old=b.phase-(run.choosing||run.breakTime>0?1:0)
+ const lost=old===1?39:33,fall=run.breakTime?lost*t*t:0
+ const body=old===1?39:0,neck=old<3?33:0
+ const head=-body-neck-26+fall+sin(clock*5)*1.7
+ // Allow room for the HUD, then let the last two forms hover above the guards.
+ const scale=min(k*.89,(y-topGap-105)/166)
+ const lift=(old===1?0:old===2?18:34)+(run.breakTime?(old===1?18:16)*t:0)
+ at(x,y-10-lift*scale,scale,()=>{
+  oval(0,1,55,9,'#08173966')
+  if(b.phase===3&&!run.choosing)for(let i=0;i<14;i++){
+   const a=i*TAU/14+clock*.65
+   poly('#ff693caa',cos(a-.21)*31,head+sin(a-.21)*31,cos(a)*46,head+sin(a)*46,cos(a+.21)*31,head+sin(a+.21)*31)
+  }
+  if(old===1&&!run.breakTime){snowOrb(0,-23,32);oval(0,-16,4,4,ink)}
+  if(old<3&&!(run.breakTime&&old===2)){
+   snowOrb(0,-body-23+fall,27)
+   for(const j of [13,25])oval(0,-body-j+fall,3.8,3.8,ink)
+  }
+  if(run.breakTime){
+   c.save();c.globalAlpha*=1-t
+   for(let j=0;j<26;j++){
+    const a=j*2.4,r=19+t*(53+j%6*9)
+    snowOrb(cos(a)*r,-18+sin(a)*r*.72-73*t+111*t*t,3+j%6)
+   }
+   c.restore()
+  }
+  at(0,head,1,()=>{
+   for(const d of [-1,1])at(0,0,d,()=>{
+    const h=run.attack?-13:11+sin(clock*7)*4
+    line(ink,7,18,30,44,h+10,51,h-4)
+    line('#a75821',3,18,30,44,h+10,51,h-4)
+    line(ink,4,44,h+10,58,h+7)
+    snowOrb(48,h+2,9)
+   },1)
+   const scarf=b.phase===3?'#ff691a':'#db1845'
+   poly(ink,15,19,46,19,53,38,34,33,25,43)
+   poly(scarf,16,21,44,21,50,35,33,30,26,40)
+   rect(-28,16,56,14,scarf,6,ink,4)
+   for(let j=-21;j<26;j+=13)rect(j,18,5,10,'#ffe771',2)
+   snowOrb(0,0,26)
+   snowFace(b.phase)
+   if(b.flash>0)oval(0,0,26,26,'#fff5')
+  })
+ })
+}
+function iceRoad(){
+ for(const f of run.trails){
+  if(f.end<=f.start)continue
+  const a=floorY(f.start),b=floorY(f.end),x=f.lane
+  c.save();c.globalAlpha*=f.left===null?1:f.left/2
+  const span=run.five?.43:.45
+  poly('#00c8eac9',laneX(x-span,a),a,laneX(x+span,a),a,laneX(x+span,b),b,laneX(x-span,b),b)
+  for(const d of [-1,1])line('#caffff',2,laneX(x+d*span,a),a,laneX(x+d*span,b),b)
+  for(let y=a+10+(clock*72)%38;y<b-12;y+=38){
+   line('#abffff',3,laneX(x-.23,y),y,laneX(x,y),y+8,laneX(x+.23,y),y)
+   sparkle(laneX(x+.32,y),y-6,4,snow)
+  }
+  c.restore()
+ }
+}
+function frostUnit(f,k,size){
+ const walker=f.role==='walker',rush=f.role==='shard'&&!f.shield
+ if(!walker){specialist({...f,role:'runner'},k,size);if(rush)return}
+ at(0,0,size/100,()=>{
+  if(walker){
+   const s=sin(clock*10+f.seed)
+   for(const d of [-1,1]){
+    oval(d*19,-9+s*d*5,15,10,ink)
+    oval(d*19,-11+s*d*5,12,7,'#53fcfa')
+   }
+   poly(ink,-42,-16,-32,-78,0,-103,32,-78,42,-16,0,-7)
+   poly(grad(-98,87,'#99ffef','#04acba','#163388'),-37,-20,-28,-76,0,-97,28,-76,37,-20,0,-12)
+   poly(ink,-26,-71,0,-85,26,-71,19,-46,-19,-46)
+   for(const d of [-1,1]){
+    oval(d*10,-63,5,8,yellow)
+    poly(snow,d*9,-80,d*28,-104,d*28,-76)
+    oval(d*32,-31,12,14,'#67eaf7')
+   }
+   sparkle(0,-32,13,snow)
+  }else{
+   poly(ink,-45,-56,0,-76,45,-56,38,-19,0,3,-38,-19)
+   poly(grad(-72,72,'#efffff','#3af8ff','#097ddc'),-40,-54,0,-70,40,-54,34,-22,0,-2,-34,-22)
+   poly('#035eb6',-32,-50,0,-62,32,-50,27,-25,0,-10,-27,-25)
+   for(let i=0;i<3;i++)at(0,-36,1,()=>{c.rotate(i*Math.PI/3);line('#adffff',5,0,-20,0,20)})
+   if(f.shield<f.maxShield*.5)line(snow,3,-38,-44,-17,-39,-25,-28,-11,-22)
+  }
+ })
+}
 function enemy(f,home=false){
  const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
- const size=f.titan?min(104,edge(y)*.31): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*(home?.13:.155))*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:1))
+ const size=f.titan?min(104,edge(y)*.31)*(frozenRoad?clip(.64+(f.z-.225)*1.7,.64,1):1): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*(home?.13:.155))*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:f.role==='walker'||f.shield?1.24:1))
  let k=floor(clock*(b?7:f.role==="runner"?22:12)+(f.seed||0))%8
  const hit=f.flash>0
  oval(x+size*.06,y-size*.02,size*.39,size*.12,'#18264655')
  if(b&&f.slam>0){oval(x,y,size*.54,size*.17,'#ff583c77')}
  at(x,y,hit?1.045:1,()=>{
-  if(f.summoned)summonedGuard(f,k,size)
+  if(f.role==='shard'||f.role==='walker')frostUnit(f,k,size)
+  else if(f.summoned)summonedGuard(f,k,size)
   else if(f.role&&f.role!=="grunt")specialist(f,k,size)
   else sprite(b?2:1,k,0,f.slam>0?-sin(f.slam/.24*Math.PI)*23:0,size)
  })
  if(f.titan&&f.hp>0){
   const w=size*.8
   rect(x-w/2,y-size-1,w,8,ink,4);rect(x-w/2+1,y-size,(w-2)*f.hp/f.max,6,yellow,3)
- }else if(f.hp<f.max&&!b){
-  const w=size*.74
+ }else if((f.shield||f.hp<f.max)&&!b){
+  const w=size*.85
+  if(f.shield){
+   rect(x-w/2,y-size-9,w,6,ink,3)
+   rect(x-w/2+1,y-size-8,(w-2)*f.shield/f.maxShield,4,'#64fbff',2)
+  }
   rect(x-w/2,y-size-2,w,5,ink,3)
   rect(x-w/2+1,y-size-1,(w-2)*f.hp/f.max,3,'#ff4745',2)
  }
@@ -341,7 +478,7 @@ let showcaseNumber=rollMenuGate(0)
 function attract(){
  const pair=(x,z,role='grunt')=>{
   for(const side of [-1,1])enemy({x:x*side,z,role,seed:floor(z*100)+side,
-   heavy:role==='heavy',summoned:role==='summoned'},true)
+   heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
  }
  const inset=min(.052,topGap*.001)
  if(inset<.025)pair(.31,.105)
@@ -352,8 +489,8 @@ function attract(){
  enemy({x:0,z:.296+inset,role:'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
  pair(.252,.389+inset*.72,'summoned')
  enemy({x:0,z:.462+inset*.55,seed:6},true)
- pair(.29,.544+inset*.35,'runner')
- pair(.244,.697+inset*.2,'heavy')
+ pair(.29,.544+inset*.35,frozenRoad?'walker':'runner')
+ pair(.244,.697+inset*.2,frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.585,'lock',99,1000)
  let k=min(1,roadSize/430)
@@ -396,6 +533,14 @@ function shatterSound(volume){
  }
 }
 function emit(kind,v){
+ if(kind==='crack'||kind==='shard'){
+  beep(1850,490,.16,.05,'triangle');beep(2800,1350,.12,.028,'sine',.045)
+  if(kind==='crack')crash(.65)
+  else for(let j=0;j<12;j++)effects.push({x:laneX(v.x,floorY(v.z)),y:floorY(v.z)-16,dx:cos(j*2.4)*133,dy:-55+sin(j*2.4)*122,t:.35,col:j%2?'#5ffcff':snow})
+  return
+ }
+ if(kind==='chill'){beep(1560,360,.34,.046);return}
+ if(kind==='snowshot'){beep(v.ram?124:520,54,.54,.087,'triangle');beep(790,134,.38,.04);return}
  if(kind==='weapon'){
   pickupChime();arrivals.push({...v,at:run.time,caught:true})
   return
@@ -489,7 +634,8 @@ function archer(a){
  const y=floorY(a.z),x=laneX(a.x,y)
  const d=min(64,edge(y)*.212)
  oval(x,y,d*.43,d*.13,'#25194373')
- sprite(3,floor(clock*6+a.seed)%8,x,y,d*(a.flash>0?1.05:1))
+ if(run.frozen)snowBow(a,x,y,d)
+ else sprite(3,floor(clock*6+a.seed)%8,x,y,d*(a.flash>0?1.05:1))
  rect(x-d*.41,y-d-5,d*.82,7,ink,4)
  rect(x-d*.41+1,y-d-4,(d*.82-2)*a.hp/a.max,5,'#ff6362',3)
 }
@@ -511,9 +657,9 @@ function incoming(a,mark){
  }
  at(x0+p*dx,y0+p*dy,1,()=>{
   c.rotate(-Math.atan2(dx,dy))
-  line(ink,7,0,-24,0,8);line('#ffdd80',3,0,-24,0,8)
+  line(ink,7,0,-24,0,8);line(run.frozen?'#2fffff':'#ffdd80',3,0,-24,0,8)
   poly(ink,0,17,-10,-2,10,-2)
-  poly(hue,0,13,-6,0,6,0)
+  poly(run.frozen?'#87ffff':hue,0,13,-6,0,6,0)
   poly('#ff6041',0,-14,-7,-18,-7,-27,0,-23,7,-27,7,-18)
  })
  c.restore()
@@ -742,6 +888,7 @@ function siegeRig(){
  const lane=edge(y)*.193
  const drive=a?.ram?clip((b.z-.15)/.79,0,1):0
  const k=min(.94,lane/51)*(1+.54*drive)
+ if(run.blizzard){baron(b,x,y,k);return}
  const plating=['','#5f60ce','#e54050'][b.phase]
  const heat=b.flash>0?'#fff':'#ffb31a'
  const span=drive*(a?.lanes.length||0)*lane*.46
@@ -796,7 +943,20 @@ function siegeAttack(a){
  const origin=floorY(.15),p=a.p
  for(const x of a.lanes){
   const tx=laneX(x,base),start=laneX(a.origin,origin),y=base-114
-  if(!a.ram){
+  if(run.blizzard){
+   const t=a.ram?clip((p-.27)/.73,0,1):p
+   const yy=a.ram?origin+(base-origin)*t:origin-40+(base-origin+40)*t*t-65*sin(t*Math.PI)
+   const xx=a.ram?laneX(x,yy):start+(tx-start)*t
+   if(a.hail)at(xx,yy,1,()=>{
+    c.rotate(t*8);poly(ink,0,21,-10,-3,0,-21,10,-3)
+    poly('#4ff7ff',0,16,-7,-3,0,-17,7,-3);sparkle(0,-3,6,snow)
+   })
+   else{
+    const r=a.ram?min(43,edge(yy)*.082):13
+    snowOrb(xx,yy-r,r)
+    if(a.ram)oval(xx+cos(t*15)*r*.55,yy-r+sin(t*15)*r*.5,r*.16,r*.16,'#8bccfa')
+   }
+  }else if(!a.ram){
    const sx=start+(tx-start)*p,sy=origin-46+(base-origin+46)*p*p-70*sin(p*Math.PI)
    oval(sx,sy,13,13,ink);oval(sx,sy,10,10,'#ff4d12');oval(sx-2,sy-2,6,6,yellow)
    oval(tx,base,27,11,'#ff341060');oval(tx,base,24*p,9*p,'#ff5228')
@@ -820,20 +980,24 @@ function damagePickup(g){
 }
 function siegeHud(y){
  const b=run.boss
- text('Stage '+run.sector+'   ADMIRAL CLAW',0,y-14,min(19,W*.042),snow,ink,4,.6)
+ if(run.blizzard)y-=10
+ text('Stage '+run.sector+(run.blizzard?'   BARON BLIZZARD':'   ADMIRAL CLAW'),0,y-14,min(19,W*.042),snow,ink,4,.6)
  const w=min(W-146,264)
  rect(-w/2-3,y+1,w+6,20,ink,8)
- for(let j=0;j<2;j++){
-  const x=-w/2+j*w/2+1,n=w/2-2
+ const marks=run.blizzard?[0,.25,.5,1]:[0,.5,1]
+ for(let j=0;j<marks.length-1;j++){
+  const fraction=marks[j+1]-marks[j],x=-w/2+marks[j]*w+1,n=w*fraction-2
   rect(x,y+4,n,14,'#39204f',4)
-  const pct=clip(2*b.hp/b.max-j,0,1)
-  if(pct>0)rect(x,y+4,n*pct,14,j?'#ffad27':'#ff334b',4)
+  const pct=clip((b.hp/b.max-marks[j])/fraction,0,1)
+  if(pct>0)rect(x,y+4,n*pct,14,j===2?'#62eeff':j?'#ffad27':'#ff334b',4)
  }
  text('PHASE '+b.phase+'   •   '+b.hp.toLocaleString()+' HP',0,y+35,16,snow,ink,4,.3)
- const msg=run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3'
- text(msg+(run.permaRush?'   '+Math.round(run.fireRate*100)+'% FIRE':''),0,y+56,14,yellow,ink,4,.4)
+ const msg=({gates2:'EVEN BETTER GATES',weaker2:'EVEN WEAKER BOSS',overload:'2× WEAPON GATES'})[run.finalPick]||(run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3')
+ if(run.blizzard)text(msg,0,y+53,12,yellow,ink,3)
+ else text(msg+(run.permaRush?'   '+Math.round(run.fireRate*100)+'% FIRE':''),0,y+56,14,yellow,ink,4,.4)
  if(run.damageTime>0){
-  const yy=run.weapon||run.weaponGate?y+88:base+83
+  const yy=run.weapon||run.weaponGate?(run.blizzard?base+37:y+88):base+83
+  if(run.blizzard&&run.chills.length&&yy===base+37){powerHud();return}
   rect(-90,yy-16,180,32,'#582a09',13,yellow,2)
   text('+25% DMG   '+(Math.ceil(run.damageTime*10)/10).toFixed(1)+'s',0,yy,16,yellow,ink,2,.4)
  }
@@ -944,6 +1108,7 @@ function playfield(){
   c.globalAlpha=1-t*t*(3-2*t)
   c.translate(0,20*t*t)
  }
+ if(run.trails.length)iceRoad()
  if(run.siege){
   if(run.attack&&!fading)dangerRoad(run.attack)
   if(!fading&&run.boss.z<=.15)siegeRig()
@@ -1071,6 +1236,15 @@ function homeHud(){
  if(!saveOK||!lockerSaved)text('Saves unavailable in this browser',0,536,15,snow,ink,4)
 }
 function hud(){
+ if(run.chills.length){
+  const remaining=Math.ceil((run.chills[0]-run.time)*10)/10
+  at(0,base+37,min(1,W/360),()=>{
+   const both=run.blizzard&&run.damageTime>0&&(run.weapon||run.weaponGate)
+   rect(both?-144:-90,-13,both?288:180,26,'#042e62',10,'#56fafa',2)
+   text('CHILL  −'+10*run.chills.length+'% FIRE  '+remaining.toFixed(1)+'s',both?-58:0,0,both?12:14,'#96ffff',ink,2)
+   if(both)text('+25% DMG '+run.damageTime.toFixed(1)+'s',79,0,12,yellow,ink,2)
+  })
+ }
  weaponHud()
  let y=topGap+43
  if(run.berserk)flameBadge(-min(W/2-37,414),y+42,.92)
@@ -1148,7 +1322,12 @@ function advanceShow(dt){
    const at=2.5+delay*speed
    if(before<at&&showTime>=at){
     beep(freq,freq*.48,.09,.06,'triangle')
-    if(delay===1.54)shatterSound(.44)
+    if(delay===1.54){
+     beep(245,72,.075,.12,'square')
+     beep(1830,1090,.055,.062,'triangle',.052)
+     beep(325,88,.095,.09,'triangle',.108)
+     beep(2440,2380,.39,.039,'sine',.135)
+    }
    }
   }
  }
