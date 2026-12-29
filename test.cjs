@@ -921,13 +921,13 @@ for(const n of [5,10,20,25,15,30])for(const berserk of [false,true]){
  const r=isolated(17);r.shot=999
  const add=(role,z)=>{r.addGuard({x:0,z,hp:100,speed:.1,cost:3,seed:0},role);return r.foes.at(-1)}
  const s=add('runner',.3)
- assert.equal(s.hp,70);assert.equal(s.shield,145)
- r.strike([s],140);assert.equal(s.hp,70);assert.equal(s.shield,5)
- r.strike([s],10);assert.equal(s.hp,65);assert(Math.abs(s.speed-.2)<1e-9)
+ assert.equal(s.hp,85);assert.equal(s.shield,145)
+ r.strike([s],140);assert.equal(s.hp,85);assert.equal(s.shield,5)
+ r.strike([s],10);assert.equal(s.hp,80);assert(Math.abs(s.speed-.2)<1e-9)
  const w=add('heavy',.1);w.z=.65
  const g=add('grunt',.12),side=add('grunt',.12);side.x=1
  r.advance(1);assert(Math.abs(g.z-.248)<1e-8);assert.equal(side.z,.22)
- r.strike([w],140);step(r,1);assert.equal(r.trails.length,1)
+ assert.equal(w.hp,Math.ceil(2*Math.ceil(48*r.scale)*.7));r.strike([w],w.hp);step(r,1);assert.equal(r.trails.length,1)
  step(r,1.1);assert(!r.trails.length)
 }
 {
@@ -947,7 +947,147 @@ for(const pick of ['gates','weaker'])for(const last of ['overload',pick+'2']){
  assert(r.choosePerk(last));step(r,1)
  if(last==='gates2'){assert.equal(r.bars,1);assert.equal(r.lockMax,250);r.x=-2;r.weapon='shotgun';r.fire();assert.equal(r.count,26)}
  if(last==='weaker2')assert.equal(r.pacePhase,2)
- if(last==='overload'){assert(r.weaponGate);assert(Math.abs(r.nextDrop-r.time-10.5)<.1)}
+ if(last==='overload'){assert.equal(r.weaponGate.hp,0);assert(Math.abs(r.nextDrop-r.time-16)<.1)}
  r.strike([b],99999);assert.equal(r.over,'won')
 }
 console.log('Passed frost trails, shield spillover, independent chills, archer rewards and four boss paths.')
+
+for(const n of [17,20,30])for(const wave of [1,3]){
+ const r=new Run(n);r.wave=wave
+ r.addGuard({x:0,z:.3,hp:60,speed:.1},'heavy')
+ const walker=r.foes.at(-1)
+ const heavyHP=2*(r.siege?105:Math.ceil((wave===1?48:r.five?67:82)*r.scale))
+ assert.equal(walker.max,Math.ceil(.7*heavyHP))
+ assert.equal(walker.role,'walker')
+}
+// Selecting a sector changes the saved home screen independently of progress.
+data.clear()
+test=load()
+test('unlock(20);visitSector(0)')
+test=load()
+assert(test("homePage()===0&&homeStage()===15&&currentStage()===20"))
+test("openStages();leaveGrid();visitSector(1)")
+assert(test("mode==='home'&&homeStage()===20"))
+test=load()
+assert(test("homePage()===1&&currentStage()===20"))
+test("visitSector(2)")
+assert(test("homePage()===1"))
+console.log('Passed home sector persistence and progress isolation.')
+
+// Grab & Go unlocks existing gates without replacing their position or weapon.
+for(const existing of [true,false])for(const catchIt of [true,false]){
+ const events=[],r=new Run(30,0,(k,v)=>events.push([k,v]))
+ r.strike([r.boss],8000);r.choosePerk('weaker');step(r,1)
+ if(existing){r.dropWeapon(-2);r.weaponGate.z=.58;assert(r.weaponGate.hp>0)}
+ const prior=r.weaponGate
+ r.strike([r.boss],5000);assert(r.choosePerk('overload'))
+ while(r.breakTime)r.tick(1/60)
+ r.updateWeapons(0)
+ const g=r.weaponGate
+ if(existing){assert.equal(g,prior);assert.equal(g.z,.58)}
+ assert.equal(g.hp,0);assert(g.max>0)
+ const next=r.time+16
+ assert.equal(r.nextDrop,next)
+ r.x=catchIt?g.x:0
+ r.updateWeapons(5)
+ assert.equal(r.weapon,catchIt?g.weapon:null)
+ assert.equal(events.at(-1)[0],catchIt?'weapon':'arrival')
+ r.time=next-.001;r.updateWeapons(0);assert.equal(r.weaponGate,null)
+ r.time=next;r.updateWeapons(0);assert.equal(r.weaponGate.hp,0)
+ assert.equal(r.weaponGate.x,-g.x);assert.equal(r.nextDrop,next+16)
+}
+console.log('Passed instant unlock, new and existing gates, catches, misses and 16-second timing.')
+
+// Only consecutive Grab & Go misses count, and the reward fires at arrival.
+for(const prior of [false,true]){
+ const events=[],r=new Run(30,0,(k,g)=>events.push([k,g]))
+ r.strike([r.boss],8000);r.choosePerk('gates');step(r,1)
+ r.dropWeapon(-2);r.updateWeapons(5);assert.equal(r.weaponMisses,0)
+ if(prior)r.dropWeapon(2)
+ r.strike([r.boss],5000);r.choosePerk('overload')
+ while(r.breakTime)r.tick(1/60)
+ for(const [index,miss] of [true,false,true,true,true,true,true,false].entries()){
+  if(index)r.time=r.nextDrop
+  r.updateWeapons(0)
+  const g=r.weaponGate,auto=index===4||index===7
+  assert.equal(!!g.autoCatch,auto)
+  r.x=miss?0:g.x
+  const n=events.length
+  r.updateWeapons(4.7);assert.equal(events.length,n)
+  r.updateWeapons(.1);assert.equal(events.length,n+1)
+  assert.equal(events.at(-1)[0],auto||!miss?'weapon':'arrival')
+  assert.equal(r.weaponMisses,[1,0,1,2,0,1,2,0][index])
+  if(auto)assert.equal(r.weapon,g.weapon)
+  r.updateWeapons(10)
+ }
+}
+console.log('Passed consecutive misses, manual reset, auto-catch timing and repeat cycles.')
+
+for(const fast of [false,true])for(const left of [0,3,5,8])for(const pick of ['gates2','overload']){
+ const r=new Run(30,0,()=>{},fast?['recharge']:[])
+ r.strike([r.boss],8000);r.choosePerk('gates');r.breakTime=0
+ r.respawn=left;r.lock=left?0:300
+ r.strike([r.boss],5000);assert(r.choosePerk(pick))
+ const improved=pick==='gates2'
+ assert.equal(r.respawn,Math.max(0,left-(improved?5:0)))
+ assert.equal(r.lock,r.respawn?0:left?250:improved?150:300)
+ r.breakTime=0;r.x=r.aim=2;r.shot=999;r.siegeTick=()=>{};r.foes=[]
+ if(r.respawn){step(r,r.respawn+.05);assert.equal(r.lock,r.lockMax)}
+ r.lock=1;r.fire()
+ assert.equal(r.respawn,(fast?10:20)-(improved?5:0))
+}
+console.log('Passed +99 cooldown, remaining time and Quick Reload stacking.')
+
+// Check live effects, later spawns, and both ways out of Weaker Boss.
+for(const final of ['weaker2','overload']){
+ const r=new Run(30),buff=final==='weaker2'
+ r.strike([r.boss],8000);assert(r.choosePerk('weaker'))
+ const base=1.12*.044,other=r.spawnTitan()
+ const beforeUpgrade=other.speed
+ assert.equal(other.speed,base*(5/6))
+ assert.equal(other.hp,1425);other.hp=950
+ r.chill();r.time=2;r.chill()
+ assert.equal(r.fireRate,.8)
+ r.count=100;r.change(-20,0,1);assert.equal(r.count,85)
+ r.strike([r.boss],5000);assert(r.choosePerk(final))
+ assert.equal(r.pacePhase,buff?2:3)
+ assert.equal(r.boss.hp,3562);assert.equal(r.boss.max,14250)
+ assert.equal(r.escort.hp,buff?1283:1425)
+ assert.equal(other.max,buff?1283:1425)
+ assert.equal(other.hp,buff?855:950)
+ assert.equal(r.spawnTitan().hp,buff?1283:1425)
+ assert.equal(r.chillPercent,buff?10:20)
+ assert.equal(r.fireRate,buff?.9:.8)
+ assert.deepEqual(r.chills,[5,7])
+ if(buff)assert(other.speed<beforeUpgrade && r.titanSpeed<beforeUpgrade, "Even Weaker Boss must slow existing and incoming Titans")
+ for(const titan of [r.escort,other,r.spawnTitan()])assert.equal(titan.speed,base*(buff?0.75:5/6))
+ for(let i=0;i<20;i++)r.change(-1,0,1)
+ assert.equal(r.count,buff?73:70)
+ r.breakTime=0;r.time=4.99;r.tick(.01)
+ assert.equal(r.chillPercent,buff?5:10)
+ r.chill();assert.equal(r.chillPercent,buff?10:20)
+ assert.deepEqual(r.chills,[7,10])
+}
+console.log('Passed Even Weaker Boss resistance, Titan speeds, attack pacing and Chill stacks.')
+
+for(const final of ['weaker2','overload']){
+ const r=new Run(30)
+ r.strike([r.boss],8000);r.choosePerk('weaker')
+ r.nextTitan=2.5
+ r.strike([r.boss],5000);assert(r.choosePerk(final))
+ r.nextAttack=r.nextArcher=r.spawner=r.volley=1000
+ const arrivals=[]
+ for(let i=1;i<=6000;i++){
+   const n=r.foes.length
+   r.siegeTick(.01)
+   if(r.foes.length>n){
+     const t=r.foes.at(-1)
+     assert(t.titan)
+     assert.equal(t.hp,final==='weaker2'?1283:1425)
+     assert.equal(t.speed,1.12*.044*(final==='weaker2'?0.75:5/6))
+     arrivals.push(i)
+   }
+ }
+ assert.deepEqual(arrivals,Array.from({length:12},(_,i)=>250+i*500))
+ console.log(final,arrivals)
+}

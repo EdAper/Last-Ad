@@ -30,9 +30,10 @@ const campaign=[
  ['Deep Freeze','Summoners follow a frozen convoy.','hs..H....s.r.'],
  ['Shatterpoint','Shield pairs race across the ice.','hR....s..hr..'],
  ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
- ['Baron Blizzard','Dodge the barrage. Survive three phases.']
+ ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
+const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
     this.frozen=sector>=16&&sector<=30
@@ -50,7 +51,7 @@ class Run {
     if(this.frozen&&sector<30)this.scale=1.61+.014*(sector-16)
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
     this.berserk=false
-    this.weapon=null;this.weaponTime=0;this.weaponGate=null
+    this.weapon=null;this.weaponTime=0;this.weaponGate=null;this.weaponMisses=0
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
     this.siege=sector%15===0
     if(this.siege){this.initSiege();return}
@@ -91,9 +92,17 @@ class Run {
       break
     }
   }
-  spawnTitan(){
+  get titanSpeed(){
+    const factor=this.finalPick==='weaker2'?0.75:this.perk==='weaker'?5/6:1
+    return this.enemySpeed*.044*factor
+  }
+  get reinforcementHP(){
     const hp=Math.round(this.boss.max*.10)
-    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.enemySpeed*.044*(this.perk==='weaker'?5/6:1),cool:.8,seed:0}
+    return this.finalPick==='weaker2'?Math.round(hp*.9):hp
+  }
+  spawnTitan(){
+    const hp=this.reinforcementHP
+    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.titanSpeed,cool:.8,seed:0}
     this.foes.push(titan)
     return titan
   }
@@ -128,10 +137,27 @@ class Run {
     if(this.choosing&&this.blizzard&&this.boss.phase===3){
       if(key!=='overload'&&key!==this.perk+'2')return false
       this.finalPick=key;this.choosing=false
+      if(key==='weaker2'){
+        for(const f of this.foes)if(f.titan){
+          f.speed=this.titanSpeed
+          f.hp=Math.max(1,Math.round(f.hp*this.reinforcementHP/f.max))
+          f.max=this.reinforcementHP
+        }
+      }
       if(key==='gates2'){
         this.lockMax=250;this.bars=1;this.charge/=2;this.lock=Math.ceil(this.lock/2)
+        if(this.respawn>0){
+          this.respawn=Math.max(0,this.respawn-5)
+          if(!this.respawn)this.lock=this.lockMax
+        }
       }
-      if(key==='overload')this.nextDrop=this.time
+      if(key==='overload'){
+        // A gate already on the road counts as the first free delivery.
+        if(this.weaponGate){
+          this.weaponGate.hp=0
+          this.nextDrop=this.time+16
+        }else this.nextDrop=this.time
+      }
       this.shedLayer()
       return true
     }
@@ -145,7 +171,7 @@ class Run {
       this.charge/=2
       this.lock=Math.ceil(this.lock/2)
     }else{
-      this.escort.speed*=5/6
+      this.escort.speed=this.titanSpeed
       this.rounding=0
       if(this.attack)this.attack.duration*=this.warningScale
     }
@@ -269,20 +295,22 @@ class Run {
     if(f.trail){f.trail.end=f.z;f.trail.left=2;delete f.trail}
   }
   // Sector 2 reuses formation slots with a different specialist roster.
+  heavyHP(base){
+    return 2*(this.siege?Math.ceil(base*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale))
+  }
   addGuard(f,role){
     if(this.frozen&&role==='runner'){
       role='shard';f.maxShield=f.shield=Math.ceil(f.hp*1.45)
-      f.hp=Math.ceil(f.hp*.7);f.cost=2;f.speed*=.78
+      f.hp=Math.ceil(f.hp*shardRatio);f.cost=2;f.speed*=.78
     }else if(this.frozen&&role==='heavy'){
-      role='walker';f.hp=Math.ceil(f.hp*1.4);f.speed*=.78
+      role='walker';f.hp=Math.ceil(this.heavyHP(f.hp)*walkerRatio);f.speed*=.78
       f.trail={lane:this.laneOf(f),start:Math.max(0,f.z),end:f.z,left:null}
       this.trails.push(f.trail)
     }else if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
     }else if(role==='heavy'){
       f.heavy=true
-      f.hp=this.siege?Math.ceil(f.hp*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale)
-      f.hp*=2
+      f.hp=this.heavyHP(f.hp)
       f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
     }else if(role==='summoner'){
       f.minionHP=Math.round(f.hp*.75);f.minionCost=f.cost;f.minionSpeed=f.speed
@@ -340,11 +368,11 @@ class Run {
     return true
   }
   change(amount,x,z,fromGate=false){
-    // Carry fractional losses between hits.
+    // Carry hundredths of a soldier between hits and across the phase change.
     if(amount<0&&this.perk==='weaker'){
-      const loss=-amount*.75+this.rounding
-      amount=-Math.ceil(loss)
-      this.rounding=loss+amount
+      const loss=-amount*(this.finalPick==='weaker2'?60:75)+this.rounding
+      amount=-Math.ceil(loss/100)
+      this.rounding=loss+amount*100
     }
     if(!amount)return
     const n=Math.max(0,this.count+amount)
@@ -404,14 +432,15 @@ class Run {
     const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
     // Freeze the cost on spawn. Rush and the damage buff still help.
     const hp=Math.ceil(22*this.baseDamage*(this.perks.has('weapons')?.75:1))
-    this.weaponGate={x,z:0,weapon,hp,max:hp,flash:0}
+    const autoCatch=this.finalPick==='overload'&&this.weaponMisses>=2
+    this.weaponGate={x,z:0,weapon,autoCatch,hp:this.finalPick==='overload'?0:hp,max:hp,flash:0}
   }
   updateWeapons(dt){
     this.weaponTime=Math.max(0,this.weaponTime-dt)
     if(this.weaponTime<1e-8){this.weaponTime=0;this.weapon=null}
     if(this.siege&&!this.weaponGate&&this.time>=this.nextDrop){
       this.dropWeapon(this.drops%2?2:-2)
-      this.nextDrop=this.finalPick==='overload'?this.time+10.5:this.nextDrop+21
+      this.nextDrop=this.finalPick==='overload'?this.time+16:this.nextDrop+21
     }
     const g=this.weaponGate
     if(!g)return
@@ -419,10 +448,12 @@ class Run {
     g.z+=.21*dt
     if(g.z<1)return
     this.weaponGate=null
-    if(g.hp>0||Math.round(this.x)!==g.x){
+    if(g.hp>0||(!g.autoCatch&&Math.round(this.x)!==g.x)){
+      if(this.finalPick==='overload')this.weaponMisses++
       this.emit('arrival',{...g,caught:false})
       return
     }
+    this.weaponMisses=0
     this.weapon=g.weapon;this.weaponTime=this.weaponDuration
     this.emit('weapon',g)
   }
@@ -491,7 +522,7 @@ class Run {
         this.lock=Math.max(0,this.lock-damage*mult)
         if(this.lock<1e-8)this.lock=0
         if(!this.lock){
-          this.change(99,lane,t.z);this.score+=500;this.respawn=this.perks.has('recharge')?10:20
+          this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?10:20)-(this.finalPick==='gates2'?5:0)
           // A saved choice or an active power occupies the same slot.
           if(this.picks||this.rush||this.backup)this.emit('full')
           else{
@@ -529,7 +560,8 @@ class Run {
     this.extraTroops=extra
     this.count=this.peak=this.startingCount(berserk,extra)
   }
-  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)-.1*this.chills.length}
+  get chillPercent(){return this.chills.length*(this.finalPick==='weaker2'?5:10)}
+  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)-this.chillPercent/100}
   tick(dt){
     if(this.over||this.choosing)return
     if(this.breakTime>0){this.breakTime=Math.max(0,this.breakTime-dt);return}

@@ -23,7 +23,7 @@ function pill(label,x,y,width,actionFn,grid=false){
  rect(x-width/2,y-20,width,45,'#052d79',13,ink,5)
  rect(x-width/2,y-21,width,40,grad(y-21,40,'#319efc','#114fbc'),13,'#85eaff',2)
  if(grid)for(let i=0;i<4;i++)rect(x-60+i%2*10,y-10+floor(i/2)*10,8,8,snow,2)
- text(label,x+(grid?13:0),y-1,18,snow,ink,2,.5)
+ text(label,x+(grid?13:0),y-1,width<116?min(16,width/6.25):18,snow,ink,2,.5)
  action(label,x,y,width,49,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
@@ -32,6 +32,33 @@ const stageLimit=sectorNames.length*pageSize
 const hasSectors=()=>unlocked>pageSize
 const browseLabel=()=>hasSectors()?'SECTORS':'STAGES'
 const currentStage=()=>min(stageLimit,unlocked)
+// Browsing a previous sector must never lower the campaign unlock record.
+let preferredPage
+try{preferredPage=parseInt(localStorage.getItem('lastAdHomeSector'),10)}catch{}
+function homePage(){
+ return Number.isInteger(preferredPage)&&cardOpen(preferredPage)?preferredPage:floor((currentStage()-1)/pageSize)
+}
+function rememberPage(i){
+ if(!cardOpen(i)||preferredPage===i)return
+ preferredPage=i
+ try{localStorage.setItem('lastAdHomeSector',String(i))}catch{}
+}
+const homeStage=()=>min(currentStage(),(homePage()+1)*pageSize)
+function playHome(){
+ const n=homeStage()
+ start(n,carryStage?.n===n?carryStage.score:0)
+}
+function visitSector(i){
+ if(!cardOpen(i))return
+ if(returnMode==='won'&&run.sector+1===min(currentStage(),(i+1)*pageSize))carryStage={n:run.sector+1,score:run.score}
+ rememberPage(i)
+ changeMode('home')
+}
+function openStages(){
+ readProgress();refreshWallet();returnMode='home'
+ previewSector=homeStage()
+ showGrid(homePage())
+}
 function sectorStats(page){
  const start=page*pageSize
  let badges=0
@@ -42,7 +69,7 @@ let carryStage=null
 let cardPage=0,cardPosition=0,cardGesture=null
 function openSectors(){
  readProgress();refreshWallet();returnMode=mode
- const n=mode==='home'?currentStage():min(stageLimit,run.sector+Number(mode==='won'))
+ const n=mode==='home'?homeStage():min(stageLimit,run.sector+Number(mode==='won'))
  previewSector=n
  sectorPage=floor((n-1)/pageSize)
  cardPage=cardPosition=sectorPage
@@ -57,8 +84,7 @@ function showGrid(i){
  changeMode('map')
 }
 function leaveGrid(){
- if(hasSectors()){cardPosition=cardPage=sectorPage;changeMode('sectors')}
- else changeMode(returnMode)
+ changeMode(returnMode)
 }
 function stepCard(dir){
  cardPage=clip(cardPage+dir,0,sectorNames.length)
@@ -155,7 +181,7 @@ function sectorCard(i){
  at(0,171,.94,()=>{
   rect(-116,-22,232,50,'#be5c0b',15,ink,5)
   rect(-116,-24,232,46,grad(-24,46,'#fff97e','#ffbc0b'),15,'#ffec82',3)
-  text(cleared===pageSize?'REVISIT':'VIEW STAGES',0,0,21,ink,null,0,.8)
+  text(cleared===pageSize?'REVISIT':'ENTER SECTOR',0,0,21,ink,null,0,.8)
  })
 }
 function sectorBrowser(){
@@ -174,7 +200,7 @@ function sectorBrowser(){
     if(q){c.globalAlpha=.4*q;rect(-150,-219,300,444,'#061843',26)}
    })
   }
-  if(cardOpen(cardPage)&&cardPosition===cardPage)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>showGrid(cardPage))
+  if(cardOpen(cardPage)&&cardPosition===cardPage)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>visitSector(cardPage))
   for(const sign of [-1,1]){
    const i=cardPage+sign,x=sign*116
    if(i<0||i>sectorNames.length)continue
@@ -191,7 +217,7 @@ function sectorBrowser(){
 }
 function goHome(){
  carryStage=null
- setRoad(false,hasSectors());changeMode('home')
+ setRoad(false,homePage()===1);changeMode('home')
 }
 function panelBase(height){
  rect(-180,-height/2+5,360,height,'#0a244b',27,ink,6)
@@ -316,11 +342,21 @@ function siegeChoice(){
   text(last?'Keep your first upgrade and choose one more.':run.blizzard?'Dodge ice shards to keep your fire rate.':'3 lanes  •  Faster attacks  •  Titans every 5s',0,-151,last?13:15,snow,ink,2,.2)
   for(const gates of [true,false]){
    const y=gates?-65:79,accent=gates?'#ffe25e':'#82fbff'
-   const name=last?(gates?'Double Weapon Gates':upgrade?'Even Better Gates':'Even Weaker Boss'):gates?'Better Gates':'Weaker Boss'
+   const name=last?(gates?'Grab & Go':upgrade?'Even Better Gates':'Even Weaker Boss'):gates?'Better Gates':'Weaker Boss'
    rect(-158,y-58,316,122,'#0b2047',17,ink,4)
    rect(-158,y-61,316,120,grad(y-61,120,...(gates?['#71400c','#422240']:['#224d93','#112662'])),17,accent,2)
+   const delivery=last&&gates
    at(-115,y,1,()=>{
-    if(gates){
+    if(delivery){
+     // A laser pickup with motion lines, independent of the first choice.
+     oval(0,0,30,30,ink)
+     oval(0,0,27,27,grad(-27,54,'#1888c9','#28246d'))
+     for(let j=0;j<3;j++)line(accent,3,-30,7+j*6,-20+j*4,7+j*6)
+     weaponIcon('laser',-1,-3,.86)
+     line('#70ffbc',4,6,14,13,21,26,7)
+     return
+    }
+    if(last?upgrade:gates){
      for(const j of [-1,1])rect(22*j-4,-24,8,48,accent,3,ink,3)
      rect(-19,-20,38,40,'#fc8b16',2)
      text('+',0,-1,27,snow,ink,3,1)
@@ -330,10 +366,25 @@ function siegeChoice(){
      poly('#215196',-17,-14,0,-20,17,-14,14,5,0,19,-14,5)
      line(snow,5,-10,-6,0,3,10,-6)
     }
+    if(last){
+     oval(19,-20,15,15,ink)
+     oval(19,-20,12,12,grad(-32,24,'#fff892','#ffab13'))
+     for(const h of [-22,-16])line(ink,3,13,h+2,19,h-2,25,h+2)
+    }
    })
-   text(name,-74,y-30,last?17:22,accent,ink,3,.65,'left')
-   text(last?(gates?'A gate now, then every':upgrade?'+'+run.recruits+' needs only 1 hit.':'Keep the slower attacks.'):gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
-   text(last?(gates?'10.5s instead of 21s.':upgrade?'+99 needs 250 damage.':'No final speed surge.'):gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
+   text(name,-74,y-(last?38:30),last?17:22,accent,ink,3,.65,'left')
+   if(delivery){
+    text('Weapon gates every 16s.',-74,y-12,14,snow,ink,2,0,'left')
+    text('No shooting required.',-74,y+10,14,snow,ink,2,0,'left')
+    text('Miss 2 in a row? Auto-catch #3!',-74,y+33,12,'#91ffca',ink,2,0,'left')
+   }else if(last){
+    text(upgrade?'+'+run.recruits+' needs only 1 hit.':'40% damage resistance.',-74,y-12,14,snow,ink,2,0,'left')
+    text(upgrade?'+99 needs 250 damage.':'No final attack speed surge.',-74,y+10,14,snow,ink,2,0,'left')
+    text(upgrade?'+99 gate respawns 5s faster!':'Weaker Titans & 50% weaker Chill!',-74,y+33,12,'#91ffca',ink,2,0,'left')
+   }else{
+    text(gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
+    text(gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
+   }
    action(name,0,y,316,120,()=>{
     if(mode==='perk'&&run.choosePerk(last?(gates?'overload':run.perk+'2'):gates?'gates':'weaker'))changeMode('play')
    })
@@ -350,7 +401,7 @@ function panel(){
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
   panelBase(422)
-  const title=paused?'PAUSED':won?(run.blizzard?'BARON DOWN!':run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
+  const title=paused?'PAUSED':won?(run.blizzard?'MELTED!':run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
   if(won&&lastTokens)text('SECTOR '+(run.sector/pageSize)+' COMPLETE!',0,-167,25,yellow,ink,6,.8)
   else text(title,0,-167,33,yellow,ink,7,1.6)
   text(won?'Stage '+run.sector+' Clear   •   '+run.kills+' KOs':('Stage '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
@@ -359,7 +410,7 @@ function panel(){
    flameBadge(-108,-36,.96)
    text(won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,'#ffcf68',ink,2,.25)
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.blizzard?'Baron had ':run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.blizzard?'Sir Melts-a-Lot had ':run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   const finish=won&&run.sector===stageLimit
 
@@ -367,7 +418,7 @@ function panel(){
    if(paused)changeMode('play')
    else if(finish)openSectors()
    else if(won)start(run.sector+1,run.score)
-   else start(run.sector,initialScore)
+   else start(run.sector,initialScore,run.berserk)
   },true)
   if(finish)pill('Replay',0,128,180,()=>start(run.sector))
   else pill(browseLabel(),0,128,180,openSectors,true)
@@ -376,7 +427,7 @@ function panel(){
    crate(-131,179,37);text(lastCases===2?'2 Cases':'Soldier Case',-64,181,16,yellow,ink,2,.35)
    action('Soldier Case',-83,181,153,40,()=>visitSkins(true))
   }else {
-   text(option,-77,181,16);action(option,-77,181,135,40,paused?()=>start(run.sector,initialScore):won?()=>visitSkins():showHelp)
+   text(option,-77,181,16);action(option,-77,181,135,40,paused?()=>start(run.sector,initialScore,run.berserk):won?()=>visitSkins():showHelp)
   }
   text('Home',77,181,16);action('Home',77,181,120,40,goHome)
  })

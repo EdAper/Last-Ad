@@ -113,6 +113,22 @@ function sprite(kind,frame,x,y,size){
  c.drawImage(a,frame%4*r,floor(frame/4)*r,r,r,x-size/2,y-size*.938,size,size)
 }
 // Equipment is drawn in a 100-unit box anchored to the feet.
+// The smaller cap fits between a summoned guard's horns.
+function winterCap(y,scale,sway){
+ at(0,y,scale,()=>{
+  const bob=3*sin(sway)
+  poly('#410c3e',-29,0,-24,-18,-11,-30,6,-31,20,-22,29,0)
+  poly(grad(-29,28,'#ff6560','#ea1640','#a60538'),-26,0,-21,-17,-10,-27,5,-28,17,-20,26,0)
+  poly('#410c3e',5,-31,-20,-32,-34,-26,-43,-6+bob,-30,-8+bob,-14,-16)
+  poly('#f22543',5,-28,-20,-29,-32,-23,-39,-8+bob,-31,-11+bob,-15,-20)
+  line('#ff9781',3,-30,-21,-19,-26,-9,-26)
+  rect(-32,-8,64,16,'#efffff',7,'#421340',4)
+  rect(-28,1,56,6,'#afdfff',3)
+  oval(-38,-6+bob,12,12,'#421340')
+  oval(-38,-6+bob,9,9,'#bfeaff')
+  oval(-39,-8+bob,8,7,snow)
+ })
+}
 function specialist(f,k,size){
  const t=clock*6+f.seed
  at(0,0,size/100,()=>{
@@ -134,6 +150,7 @@ function specialist(f,k,size){
     oval(35,-70,13,13,'#ffd86b')
     oval(35,-71,10,10,grad(-81,19,'#fff','#00fff2','#5533ef'))
     if(glow)oval(35,-71,glow*10,glow*10,'#fff')
+    if(frozenRoad)winterCap(-79,1,t)
    })
    return
   }
@@ -143,8 +160,9 @@ function specialist(f,k,size){
     poly('#64fcff',x,y-28,x-3,y+22,x+3,y+22)
    }
   }
-  sprite(1,k,0,0,100)
-  at(0,2*sin(k*Math.PI/2),1,()=>{
+  if(f.shardBody)snowImp(k,100)
+  else sprite(1,k,0,0,100)
+  at(0,f.shardBody?-3*abs(sin(k*TAU/8)):2*sin(k*Math.PI/2),1,()=>{
    if(f.role==='runner'){
     for(const d of [-1,1])at(0,0,d,()=>{
      poly('#004968',19,-68,49,-92,35,-56,20,-50)
@@ -224,10 +242,11 @@ function summonedGuard(f,k,size){
    rect(-30,-63,60,25,'#230741',9)
    for(const d of [-1,1])at(0,0,d,()=>poly('#67ffff',4,-53,23,-59,17,-45,5,-44),1)
    poly('#fdf1ff',0,-39,8,-30,0,-20,-8,-30)
+   if(frozenRoad)winterCap(-75,.68,clock*8+f.seed)
   },.18+.82*p)
  })
 }
-// Frozen Front. The same snowball shading ties the archers to the Baron.
+// Frozen Front. The same snowball shading ties the archers to Sir Melts-a-Lot.
 function snowOrb(x,y,r){
  oval(x,y,r+2,r+2,'#142d57')
  oval(x,y,r,r,grad(y-r,r*2,'#fff','#eefeff','#99defd','#4381dc'))
@@ -270,7 +289,7 @@ function snowBow(a,x,y,d){
   poly('#00eaff',-8,-6-pull,8,-6-pull,0,6-pull)
  })
 }
-function baron(b,x,y,k){
+function snowBoss(b,x,y,k){
  const t=1-run.breakTime/.94,old=b.phase-(run.choosing||run.breakTime>0?1:0)
  const lost=old===1?39:33,fall=run.breakTime?lost*t*t:0
  const body=old===1?39:0,neck=old<3?33:0
@@ -333,7 +352,7 @@ function iceRoad(){
 }
 function frostUnit(f,k,size){
  const walker=f.role==='walker',rush=f.role==='shard'&&!f.shield
- if(!walker){specialist({...f,role:'runner'},k,size);if(rush)return}
+ if(!walker){specialist({...f,role:'runner',shardBody:true},k,size);if(rush)return}
  at(0,0,size/100,()=>{
   if(walker){
    const s=sin(clock*10+f.seed)
@@ -359,10 +378,91 @@ function frostUnit(f,k,size){
   }
  })
 }
+// Snow Imps use the ordinary grunt hitbox and animation clock.
+function snowImp(frame,size){
+ const step=sin(frame*TAU/8),bounce=3*abs(step)
+ at(0,0,size/100,()=>{
+  const fur=grad(-93,73,'#fff','#e3faff','#79c7ff','#3676da')
+  const paws=grad(-47,40,'#6bceff','#3374cd','#1c3279')
+  for(const d of [-1,1]){
+   const lift=max(0,d*step)*10
+   rect(d*15-10,-25-lift,21,24,'#234799',7,ink,4)
+   rect(d*16-11,-13-lift,22,9,'#508eef',4)
+  }
+  at(0,-bounce,1,()=>{
+   rect(-25,-57,50,39,fur,13,ink,5)
+   for(const d of [-1,1])at(0,step*d*6,d,()=>{
+    rect(23,-48,22,32,paws,10,ink,5)
+    rect(23,-49,22,14,'#c1edff',6)
+    line('#75b9ff',3,28,-23,28,-28,35,-28)
+   },1)
+   poly(ink,-37,-54,-34,-76,-23,-88,-7,-91,5,-100,8,-92,24,-88,36,-73,39,-52,32,-33,18,-36,11,-25,0,-31,-13,-24,-19,-35,-34,-32)
+   poly(fur,-33,-53,-30,-74,-21,-84,-4,-87,3,-93,4,-88,22,-84,32,-72,35,-53,29,-39,16,-42,10,-31,0,-36,-11,-30,-17,-40,-30,-38)
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly(ink,20,-76,43,-94,40,-70,32,-61)
+    poly('#53eaff',26,-75,39,-86,36,-71,32,-67)
+   },1)
+   rect(-28,-73,56,33,'#122451',15)
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly('#ff9b20',4,-60,23,-68,20,-53,7,-51)
+    poly('#fff969',6,-60,22,-65,17,-56,8,-55)
+    poly(snow,10,-44,18,-45,13,-36)
+   },1)
+   poly(snow,-26,-78,-6,-86,15,-85,24,-77,7,-78,1,-71,-7,-77)
+  })
+ })
+}
+// Frost Titan. The shoulder crystals and bracers swing with opposite feet.
+function frostTitan(f,size){
+ const phase=clock*5.6,step=sin(phase),slam=f.slam>0?sin(f.slam/.24*Math.PI):0
+ const bob=3*abs(step)+slam*10
+ at(0,0,size/112,()=>{
+  const deep='#0a1944',fur=grad(-97,82,'#fff','#dcf8ff','#8bbfff','#3267bf')
+  const ice=grad(-75,56,'#f1ffff','#54faff','#108cee','#2847a1')
+  for(const d of [-1,1])at(0,-max(0,d*step)*9,d,()=>{
+   rect(6,-29,24,27,'#21468d',7,deep,4)
+   rect(6,-14,28,13,'#4582cb',5,deep,4)
+   for(let j=0;j<3;j++)poly('#beeaff',10+j*8,-8,15+j*8,-8,14+j*8,-3,9+j*8,-3)
+  },1)
+  at(0,-bob,1,()=>{
+   rect(-31,-65,62,49,grad(-65,49,'#3664b7','#122550'),13,deep,4)
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly('#5bc8ff',2,-33,21,-43,19,-32,2,-24)
+    poly('#2877c9',2,-23,18,-30,15,-22,2,-18)
+    at(0,4*d*step-9*slam,1,()=>{
+     poly(deep,17,-50,22,-84,33,-70,45,-85,45,-65,56,-68,49,-41)
+     poly('#05b7ed',21,-50,24,-77,32,-63,42,-78,42,-58,51,-64,46,-47)
+     poly('#adffff',33,-63,42,-78,39,-60,35,-54)
+     rect(24,-59,23,42,fur,10,deep,4)
+     rect(23,-43,29,28,ice,8,deep,4)
+     poly('#047cd4',24,-35,36,-30,50,-36,49,-24,39,-18,26,-22)
+     for(let j=0;j<3;j++)rect(26+8*j,-30,6,12,'#548eea',3,deep,2)
+     poly(snow,24,-49,32,-54,47,-50,51,-44,41,-45,37,-40,31,-45,24,-42)
+    })
+   },1)
+   poly(deep,-37,-54,-31,-77,-17,-91,-5,-91,6,-103,10,-95,21,-98,20,-88,33,-77,38,-53,30,-34,19,-40,11,-30,0,-35,-12,-29,-19,-40,-30,-34)
+   poly(fur,-34,-55,-28,-75,-15,-88,-3,-87,5,-97,8,-90,17,-93,16,-87,30,-74,34,-55,28,-40,18,-46,10,-36,0,-41,-11,-35,-17,-46,-28,-40)
+   rect(-26,-74,52,29,deep,12)
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly(deep,19,-80,35,-86,46,-105,48,-85,39,-71,28,-65)
+    poly('#13cbed',24,-79,38,-84,44,-96,44,-85,37,-74,29,-70)
+    poly('#c5ffff',24,-79,38,-84,44,-96,39,-81,27,-74)
+    poly('#ff661e',3,-61,23,-69,19,-55,7,-55)
+    poly('#ffed62',5,-61,21,-66,17,-58,7,-58)
+    poly(snow,9,-49,18,-52,15,-38)
+    poly(snow,0,-72,16,-85,28,-76,18,-77,3,-66)
+   },1)
+   poly(deep,-11,-37,0,-44,11,-37,0,-20)
+   poly('#16e7ff',-8,-36,0,-41,8,-36,0,-25)
+   poly('#fff',-8,-36,0,-41,0,-27)
+   if(f.flash>0)sparkle(0,-36,8,snow)
+  })
+ })
+}
 function enemy(f,home=false){
  const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
  const size=f.titan?min(104,edge(y)*.31)*(frozenRoad?clip(.64+(f.z-.225)*1.7,.64,1):1): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*(home?.13:.155))*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:f.role==='walker'||f.shield?1.24:1))
- let k=floor(clock*(b?7:f.role==="runner"?22:12)+(f.seed||0))%8
+ let k=floor(clock*(b?7:f.role==="runner"||f.role==="shard"&&!f.shield?22:12)+(f.seed||0))%8
  const hit=f.flash>0
  oval(x+size*.06,y-size*.02,size*.39,size*.12,'#18264655')
  if(b&&f.slam>0){oval(x,y,size*.54,size*.17,'#ff583c77')}
@@ -370,6 +470,8 @@ function enemy(f,home=false){
   if(f.role==='shard'||f.role==='walker')frostUnit(f,k,size)
   else if(f.summoned)summonedGuard(f,k,size)
   else if(f.role&&f.role!=="grunt")specialist(f,k,size)
+  else if(frozenRoad&&b)frostTitan(f,size)
+  else if(frozenRoad)snowImp(k,size)
   else sprite(b?2:1,k,0,f.slam>0?-sin(f.slam/.24*Math.PI)*23:0,size)
  })
  if(f.titan&&f.hp>0){
@@ -381,8 +483,9 @@ function enemy(f,home=false){
    rect(x-w/2,y-size-9,w,6,ink,3)
    rect(x-w/2+1,y-size-8,(w-2)*f.shield/f.maxShield,4,'#64fbff',2)
   }
-  rect(x-w/2,y-size-2,w,5,ink,3)
-  rect(x-w/2+1,y-size-1,(w-2)*f.hp/f.max,3,'#ff4745',2)
+  const barY=y-size*(frozenRoad?(f.role==='summoner'?1.19:f.summoned?1.1:1):1)
+  rect(x-w/2,barY-2,w,5,ink,3)
+  rect(x-w/2+1,barY-1,(w-2)*f.hp/f.max,3,'#ff4745',2)
  }
 }
 function team(x,n,home){
@@ -715,7 +818,7 @@ function weaponPickup(g){
    rect(-37,-80,74*g.hp/g.max,4,col,2)
    text(Math.ceil(g.hp)+' HP',0,-90,16,snow)
   }else{
-   text('READY',0,-86,17,col)
+   text(g.autoCatch?'AUTO':'READY',0,-86,17,col)
    sparkle(34,-69,6+sin(clock*9)*3,snow)
   }
  })
@@ -724,12 +827,12 @@ function weaponHud(){
  const g=run.weaponGate,id=run.weapon||g?.weapon
  if(!id)return
  const a=arsenal[id],active=!!run.weapon
- const label=active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
+ const label=g?.autoCatch?'AUTO-CATCH  •  ANY LANE':active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
  const pct=active?run.weaponTime/run.weaponDuration:g.hp/g.max
  at(0,base+82,min(1,W/330),()=>{
   rect(-121,-19,242,38,'#081d3bf5',13,a.color,2)
   weaponIcon(id,-94,-3,.61)
-  text(label,18,-4,16,active?a.color:snow,ink,2,.35)
+  text(label,18,-4,g?.autoCatch?14:16,g?.autoCatch?'#69ff9e':active?a.color:snow,ink,2,.35)
   rect(-108,9,216,4,'#395277',2)
   rect(-108,9,216*(active||g.hp?pct:1),4,active?a.color:g.hp?'#ff6267':'#69ff9e',2)
  })
@@ -764,7 +867,7 @@ function movingGate(g){
 function catchLine(g,lane,damage=false){
  const target=damage?0:g.x
  const x=laneX(target,base),w=clip(edge(base)*(fiveRoad?.155:.235),40,82)
- const aligned=target===lane,good=damage?aligned:g.weapon?g.hp===0:g.n>0
+ const aligned=g.autoCatch||target===lane,good=damage?aligned:g.weapon?g.hp===0:g.n>0
  const progress=damage?clip((g.z-.24)/.76,0,1):min(1,g.z)
  const col=good?(aligned?'#6aff94':'#ffe452'):'#ff867c'
  const pulse=g.z>.78?.5+.5*sin(clock*19):0
@@ -888,7 +991,7 @@ function siegeRig(){
  const lane=edge(y)*.193
  const drive=a?.ram?clip((b.z-.15)/.79,0,1):0
  const k=min(.94,lane/51)*(1+.54*drive)
- if(run.blizzard){baron(b,x,y,k);return}
+ if(run.blizzard){snowBoss(b,x,y,k);return}
  const plating=['','#5f60ce','#e54050'][b.phase]
  const heat=b.flash>0?'#fff':'#ffb31a'
  const span=drive*(a?.lanes.length||0)*lane*.46
@@ -981,7 +1084,7 @@ function damagePickup(g){
 function siegeHud(y){
  const b=run.boss
  if(run.blizzard)y-=10
- text('Stage '+run.sector+(run.blizzard?'   BARON BLIZZARD':'   ADMIRAL CLAW'),0,y-14,min(19,W*.042),snow,ink,4,.6)
+ text('Stage '+run.sector+(run.blizzard?'   SIR MELTS-A-LOT':'   ADMIRAL CLAW'),0,y-14,min(19,W*.042),snow,ink,4,.6)
  const w=min(W-146,264)
  rect(-w/2-3,y+1,w+6,20,ink,8)
  const marks=run.blizzard?[0,.25,.5,1]:[0,.5,1]
@@ -992,7 +1095,7 @@ function siegeHud(y){
   if(pct>0)rect(x,y+4,n*pct,14,j===2?'#62eeff':j?'#ffad27':'#ff334b',4)
  }
  text('PHASE '+b.phase+'   •   '+b.hp.toLocaleString()+' HP',0,y+35,16,snow,ink,4,.3)
- const msg=({gates2:'EVEN BETTER GATES',weaker2:'EVEN WEAKER BOSS',overload:'2× WEAPON GATES'})[run.finalPick]||(run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3')
+ const msg=({gates2:'EVEN BETTER GATES',weaker2:'EVEN WEAKER BOSS',overload:run.weaponMisses>=2?(run.weaponGate?'AUTO-CATCH ACTIVE':'NEXT WEAPON AUTO-CATCH'):run.weaponMisses?'GRAB & GO  •  1 MISS':'GRAB & GO'})[run.finalPick]||(run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3')
  if(run.blizzard)text(msg,0,y+53,12,yellow,ink,3)
  else text(msg+(run.permaRush?'   '+Math.round(run.fireRate*100)+'% FIRE':''),0,y+56,14,yellow,ink,4,.4)
  if(run.damageTime>0){
@@ -1219,14 +1322,17 @@ function homeHud(){
  wallet(0,topGap+34)
  logo(127+topGap*.68,min(.99-topGap*.0018,W/489))
  const y=722-botGap*.9
- primary((unlocked>stageLimit?'REPLAY  •  ':'PLAY  •  ')+currentStage(),y,()=>start(currentStage()))
- const dx=min(86,(W-14)/4),w=dx*2-10
- pill(browseLabel(),-dx,y+79,w,openSectors,W>=329)
+ const nStage=homeStage(),split=hasSectors()
+ primary((nStage<unlocked?'REPLAY  •  ':'PLAY  •  ')+nStage,y,playHome)
+ const dx=split?min(148,(W-10)/3):min(86,(W-14)/4),w=split?dx-8:dx*2-10
+ pill('STAGES',-dx,y+79,w,openStages,w>=140)
+ if(split)pill('SECTORS',0,y+79,w,openSectors)
  const n=caseCount()
  rect(dx-w/2,y+60,w,44,'#461385',13,ink,5)
  rect(dx-w/2,y+57,w,42,grad(y+57,42,'#be67ff','#7525d2'),13,'#f2b5ff',2)
- crate(dx-w*.315,y+76,45)
- text('SHOP',dx+13,y+78,18,snow,ink,3,.6)
+ const iconSize=w<105?0:min(45,w*.28)
+ if(iconSize)crate(dx-w*.315,y+76,iconSize)
+ text('SHOP',dx+(iconSize?13:0),y+78,w<116?16:18,snow,ink,3,.6)
  if(n){
   const bx=dx+w/2-9
   oval(bx,y+56,16,16,ink);oval(bx,y+56,13,13,'#fa2657')
@@ -1241,7 +1347,7 @@ function hud(){
   at(0,base+37,min(1,W/360),()=>{
    const both=run.blizzard&&run.damageTime>0&&(run.weapon||run.weaponGate)
    rect(both?-144:-90,-13,both?288:180,26,'#042e62',10,'#56fafa',2)
-   text('CHILL  −'+10*run.chills.length+'% FIRE  '+remaining.toFixed(1)+'s',both?-58:0,0,both?12:14,'#96ffff',ink,2)
+   text('CHILL  −'+run.chillPercent+'% FIRE  '+remaining.toFixed(1)+'s',both?-58:0,0,both?12:14,'#96ffff',ink,2)
    if(both)text('+25% DMG '+run.damageTime.toFixed(1)+'s',79,0,12,yellow,ink,2)
   })
  }
@@ -1260,7 +1366,7 @@ function hud(){
  text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
  if(run.permaRush)text(run.berserk?('BERSERK  '+Math.round(run.fireRate*100)+'% FIRE'):run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
  if(run.boss){
-  text('TITAN  •  '+run.boss.hp+' HP',0,y+85,20,'#ffdc43',ink,6,1)
+  text((run.frozen?'YETI TITAN':'TITAN')+'  •  '+run.boss.hp+' HP',0,y+85,20,'#ffdc43',ink,6,1)
   rect(-137,y+104,274,17,ink,9)
   rect(-134,y+107,268*run.boss.hp/run.boss.max,11,grad(y+107,11,'#ff8352','#fa204b'),6)
  }
@@ -1269,7 +1375,8 @@ function hud(){
   if(run.wave===1&&chapter){
    text(chapter[0],0,253,29,yellow,ink,6,1)
    text(chapter[1],0,282,min(16,W/26),snow,ink,4)
-  }else text(run.wave===5?'TITAN INBOUND':'WAVE '+run.wave,0,276,32,yellow,ink,8,2)
+  }else if(run.wave===5&&run.frozen)text('YETI TITAN INBOUND',0,276,min(32,(W-26)/11.5),yellow,ink,8,2)
+  else text(run.wave===5?'TITAN INBOUND':'WAVE '+run.wave,0,276,32,yellow,ink,8,2)
   c.globalAlpha=1
  }
  powerHud()
@@ -1289,6 +1396,7 @@ function endShow(shop){
  refreshWallet()
  if(pendingSector?.i===r.i&&pendingSector?.n===r.n){pendingSector=null;writeSuits()}
  receipt=null
+ if(r.clears)rememberPage(min(sectorNames.length-1,r.i+1))
  goHome()
  if(shop){visitSkins();changeMode('perks');return}
  openSectors()
@@ -1493,7 +1601,7 @@ function paint(){
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
- if(home)setRoad(false,mode==='map'?sectorPage===1:hasSectors())
+ if(home)setRoad(false,homePage()===1)
  base=home?602-botGap*.88:641-botGap*.97
  c.save()
  if(shake>0)c.translate((Math.random()-.5)*7,(Math.random()-.5)*8)
@@ -1531,11 +1639,12 @@ function changeMode(newMode){
   showcaseIndex=(showcaseIndex+1+floor(Math.random()*(showcaseWeapons.length-1)))%showcaseWeapons.length
  }
  mode=newMode;key=0;pointer=null;handle=''}
-function start(sector=1,score=0){
+function start(sector=1,score=0,retryBerserk=false){
  if(!mapOpen(sector))return
+ rememberPage(floor((sector-1)/pageSize))
  carryStage=null
  portals=[];fallenTitan=null;victoryTime=0;arrivals=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,sector>pageSize);effects=[];bursts=[];flash=shake=red=banner=0
- selection={rush:false,troops:false,berserk:false}
+ selection={rush:false,troops:false,berserk:retryBerserk}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush
  changeMode('boosts')
@@ -1572,7 +1681,7 @@ window.addEventListener('keydown',e=>{
   if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
   e.preventDefault()
   if(e.key.startsWith('Arrow'))stepCard(e.key==='ArrowRight'?1:-1)
-  else showGrid(cardPage)
+  else visitSector(cardPage)
   return
  }
  if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
@@ -1588,7 +1697,7 @@ window.addEventListener('keydown',e=>{
  }
  if((e.key===' '||e.key==='Enter')&&e.target.tagName!=='BUTTON'){
   e.preventDefault();audio()
-  if(mode==='home')start(currentStage())
+  if(mode==='home')playHome()
   else if(mode==='play')pause()
   else if(mode==='boosts')deploy()
   else if(mode!=='map'&&mode!=='perk')controls[0]?.cb()
