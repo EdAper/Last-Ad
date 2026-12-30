@@ -459,6 +459,81 @@ function frostTitan(f,size){
  })
 }
 // Guild troops share a hood and boots. Equipment conveys role and remaining attacks.
+// An ancient hollow oak. Mirror the roots, shoulders and antlers around the heart.
+function oakTitan(f,size){
+ const step=sin(clock*5),slam=f.slam>0?sin(f.slam/.24*Math.PI):0
+ const edge='#211729',wood='#8a4027',bark='#ca7334',light='#ffbf58',moss='#11604a'
+ const sides=fn=>{for(const d of [-1,1])at(0,0,d,()=>fn(d),1)}
+ const cut=(color,...p)=>{poly(color,...p);c.lineJoin='round';c.lineWidth=2.4;c.strokeStyle=edge;c.stroke()}
+ at(0,0,size/128,()=>{
+  sides(d=>at(0,-max(0,d*step)*10,1,()=>{
+   cut(wood,6,-33,26,-34,24,-17,37,-3,22,-5,14,0,4,-3,10,-15)
+   poly(bark,12,-24,19,-19,16,-6,9,-5,13,-14)
+   poly(light,23,-13,32,-5,24,-7)
+  }))
+  c.translate(0,-3*abs(step)-9*slam)
+  cut(wood,-34,-70,34,-70,21,-33,27,-17,10,-22,0,-13,-10,-22,-27,-17,-21,-33)
+  sides(d=>{
+   poly('#512531',0,-16,21,-47,14,-27)
+   poly(bark,8,-22,29,-53,18,-29)
+   at(36,4*step*d-12*slam,1,()=>{
+    rect(-13,-61,22,39,edge,9)
+    cut(wood,-10,-48,11,-53,23,-26,18,-11,-7,-14,-14,-28)
+    poly(bark,-8,-44,9,-48,17,-30,-5,-25)
+    poly(light,-6,-43,0,-44,3,-31)
+    for(let j=0;j<3;j++){
+     const y=-24-2*abs(j-1)
+     rect(-9+j*10,y,10,15,grad(y,15,bark,wood,'#492334'),4,edge,1.6)
+    }
+    cut(moss,-21,-56,-9,-76,8,-72,17,-62,25,-58,17,-55,21,-45,9,-50,4,-40,-2,-49,-16,-46)
+    poly('#5eb62d',-15,-57,-7,-73,6,-70,18,-57,6,-60,8,-54,-4,-59,-11,-51)
+    poly('#cff951',-9,-64,-6,-71,6,-68)
+    if(d===1){
+     line('#ffe39a',4,4,-68,7,-78)
+     cut('#ff4920',-3,-77,3,-84,10,-85,17,-79,16,-76)
+     oval(6,-81,2,1.6,'#fff8d2')
+    }
+   })
+  })
+  // The heart pulses independently of the walk.
+  at(0,-38,1+.08*sin(clock*4),()=>{
+   cut('#073735',0,-16,13,-1,0,16,-13,-1)
+   poly('#29ffc5',0,-12,9,0,0,12,-9,0)
+   poly('#edffbf',0,-8,2,-2,6,0,2,2,0,8,-2,2,-6,0,-2,-2)
+  })
+  at(0,2*sin(clock*3),1,()=>{
+   sides(d=>{
+    cut(wood,12,-80,28,-97,26,-112,34,-105,35,-96,46,-101,51,-117,55,-101,62,-104,57,-95,37,-87,24,-74)
+    poly(light,24,-86,32,-94,50,-101,57,-100,34,-91)
+    at(49,-111+sin(clock*4+d)*1.4,1,()=>{
+     cut('#84d927',0,3,-10,-1,-14,-11,-4,-8)
+     poly('#eff952',0,3,-12,-9,-5,-7)
+     cut('#43b53a',3,0,7,-10,17,-12,13,-3)
+    })
+   })
+   cut('#522736',-31,-89,-12,-85,0,-96,12,-85,31,-89,26,-61,17,-53,15,-44,8,-47,0,-37,-8,-47,-15,-44,-17,-53,-26,-61)
+   sides(()=>{
+    poly(bark,0,-89,12,-81,28,-86,23,-63,12,-51,0,-41)
+    poly('#f8a544',0,-88,11,-80,26,-84,0,-67)
+    poly('#20152a',0,-68,28,-81,22,-61,9,-57,0,-48)
+    poly('#12ffc4',5,-66,23,-75,18,-64,10,-62)
+    poly('#efffc4',8,-66,20,-72,15,-65)
+    poly('#69302a',5,-49,19,-59,12,-50,12,-54)
+    cut(moss,0,-88,10,-102,16,-98,30,-103,24,-94,33,-93,23,-83,11,-85,0,-76)
+    poly('#9ada2c',2,-89,11,-100,14,-94,26,-100,20,-90,11,-92)
+   })
+   cut('#fbc043',0,-75,5,-64,0,-51,-5,-64)
+   poly('#fff7a4',0,-72,3,-64,0,-56)
+   cut('#107448',0,-79,-9,-93,0,-109,9,-93)
+   poly('#befe40',0,-105,6,-94,0,-85)
+  })
+  for(let i=0;i<6;i++){
+   const t=clock*1.6+i*2.4
+   sparkle((i%2?1:-1)*(46+10*sin(t)),-32-(clock*19+i*39)%66,2+sin(t),'#deff68')
+  }
+ })
+}
+
 function ranger(f,k,size,home){
  const bard=f.role==='bard',sap=f.role==='sap',tank=f.heavy||f.boss
  const active=bard&&(home||f.singingUntil>run.time)
@@ -580,7 +655,8 @@ function enemy(f,home=false){
  oval(x+size*.06,y-size*.02,size*.39,size*.12,'#18264655')
  if(b&&f.slam>0){oval(x,y,size*.54,size*.17,'#ff583c77')}
  at(x,y,hit?1.045:1,()=>{
-  if(guildRoad)ranger(f,k,size,home)
+  if(guildRoad&&b)oakTitan(f,size)
+  else if(guildRoad)ranger(f,k,size,home)
   else if(f.role==='shard'||f.role==='walker')frostUnit(f,k,size)
   else if(f.summoned)summonedGuard(f,k,size)
   else if(f.role&&f.role!=="grunt")specialist(f,k,size)
@@ -882,31 +958,37 @@ function guildArcher(x,y,scale,a){
 }
 function watchtower(x,y,d,crew){
  at(x,y,d/100,()=>{
+  // Open timber deck. The rear rail stays visible when the crew is gone.
   for(const sign of [-1,1]){
-   rect(sign*23-5,-72,10,72,'#81422d',2,ink,3)
-   rect(sign*23-3,-60,3,58,'#f3a051',1)
-   line('#d78143',6,sign*22,-3,-sign*22,-37)
+   line(ink,12,sign*32,-2,sign*26,-36)
+   line('#a4522d',7,sign*32,-2,sign*26,-36)
+   line(ink,8,sign*29,-4,-sign*27,-35)
+   line('#e58a42',4,sign*29,-4,-sign*27,-35)
+   rect(sign*39-4,-68,8,32,'#85412b',2,ink,2)
+   poly(ink,sign*39,-80,sign*46,-67,sign*32,-67)
+   poly('#ffcc4e',sign*39,-76,sign*43,-68,sign*35,-68)
   }
-  rect(-34,-76,68,35,'#193547',4,ink,4)
-  poly(ink,-44,-73,-22,-94,20,-94,44,-73)
-  poly('#2970ae',-39,-76,-21,-92,19,-92,37,-76)
-  poly('#67d4ee',-38,-76,-20,-92,-7,-92,-16,-76)
-  line('#ffd360',4,-42,-75,42,-75)
+  rect(-42,-59,84,6,'#c16c36',2,ink,2)
+  poly(ink,-50,-39,-39,-52,39,-52,50,-39)
+  poly('#ffc675',-46,-39,-37,-49,37,-49,46,-39)
+  const front=crew.length===1?1:2,back=crew.length-front
   for(let i=crew.length-1;i>=0;i--){
-   const back=i>=3,n=back?crew.length-3:min(3,crew.length)
-   const cx=((i%3)-(n-1)*.5)*25
-   guildArcher(cx,back?-57:-39,(crew.length===1?.72:crew.length===2?.61:.50)*(crew[i].flash>0?1.1:1),crew[i])
+   const rear=i>=front
+   const n=rear?back:front
+   const scale=crew.length===1?1:crew.length===2?.94:rear?(n===3?.67:.78):.86
+   const cx=rear?(i-front-(n-1)/2)*(n===3?31:41):(i-(front-1)/2)*43
+   guildArcher(cx,rear?-68:-39,scale*(crew[i].flash>0?1.06:1),crew[i])
   }
-  rect(-37,-40,74,10,'#975037',2,ink,3)
-  rect(-37,-40,74,4,'#ffbc5d',1)
-  for(let j=-2;j<=2;j++)oval(j*15,-34,1.5,1.5,yellow)
+  rect(-49,-40,98,10,'#975037',3,ink,3)
+  rect(-49,-40,98,4,'#ffbc5d',1)
+  for(let j=-2;j<=2;j++)oval(j*20,-34,1.5,1.5,yellow)
   poly(ink,-13,-32,13,-32,13,-14,0,-6,-13,-14)
   poly('#ad2739',-10,-30,10,-30,10,-16,0,-9,-10,-16)
   poly('#fff1a3',0,-28,6,-20,0,-14,-6,-20)
  })
 }
 function archer(a){
- const y=floorY(a.z),x=laneX(a.x,y)
+ const y=floorY(a.tower?.29:a.z),x=laneX(a.x,y)
  if(a.tower&&run.archers.find(f=>f.x===a.x)!==a)return
  const d=a.tower?towerSize(y):min(64,edge(y)*.212)
  oval(x,y,d*.43,d*.13,'#25194373')
@@ -914,8 +996,9 @@ function archer(a){
   watchtower(x,y,d,run.archers.filter(f=>f.x===a.x))
  }else if(run.frozen)snowBow(a,x,y,d)
  else sprite(3,floor(clock*6+a.seed)%8,x,y,d*(a.flash>0?1.05:1))
- rect(x-d*.41,y-d-5,d*.82,7,ink,4)
- rect(x-d*.41+1,y-d-4,(d*.82-2)*a.hp/a.max,5,'#ff6362',3)
+ const top=y-d*(a.tower?(run.archers.filter(f=>f.x===a.x).length>2?1.22:1.06):1)
+ rect(x-d*.41,top-5,d*.82,7,ink,4)
+ rect(x-d*.41+1,top-4,(d*.82-2)*a.hp/a.max,5,'#ff6362',3)
 }
 function incoming(a,mark){
  const origin=floorY(run.guild?.29:a.z)
@@ -1433,6 +1516,14 @@ function playfield(){
   if(run.attack&&!fading)dangerRoad(run.attack)
   if(!fading&&run.boss.z<=.15)siegeRig()
  }
+ if(run.guild&&run.five&&!run.siege){
+  const y=floorY(.29),d=towerSize(y)
+  for(const lane of [-2,2])if(!run.archers.some(a=>a.x===lane)){
+   const x=laneX(lane,y)
+   oval(x,y,d*.43,d*.13,'#25194373')
+   watchtower(x,y,d,[])
+  }
+ }
  for(const f of run.archers.slice().reverse())archer(f)
 
   for(let x of (run.siege?[-2,2]:[-1,1])){
@@ -1486,7 +1577,7 @@ function playfield(){
  if(run.five&&!run.siege)for(const x of [-2,2]){
   const n=run.archers.filter(a=>a.x===x).length
   if(n>1){
-   const y=floorY(.29)+8,xx=laneX(x,y)
+   const y=floorY(.29)+8,xx=laneX(x,y)+(run.guild?x*9:0)
    rect(xx-17,y-10,34,20,'#6321aa',8,ink,3)
    text('×'+n,xx,y,15,snow,ink,2,.5)
   }
@@ -1575,7 +1666,7 @@ function hud(){
  text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
  if(run.permaRush)text(run.berserk?('BERSERK  '+Math.round(run.fireRate*100)+'% FIRE'):run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
  if(run.boss){
-  text((run.frozen?'YETI TITAN':'TITAN')+'  •  '+run.boss.hp+' HP',0,y+85,20,'#ffdc43',ink,6,1)
+  text((run.guild?'ELDERWOOD TITAN':run.frozen?'YETI TITAN':'TITAN')+'  •  '+run.boss.hp+' HP',0,y+85,run.guild?min(20,(W-22)/16):20,'#ffdc43',ink,6,1)
   rect(-137,y+104,274,17,ink,9)
   rect(-134,y+107,268*run.boss.hp/run.boss.max,11,grad(y+107,11,'#ff8352','#fa204b'),6)
  }
@@ -1584,7 +1675,8 @@ function hud(){
   if(run.wave===1&&chapter){
    text(chapter[0],0,253,run.guild?min(29,(W-18)/(chapter[0].length*.63)):29,yellow,ink,6,1)
    text(chapter[1],0,282,min(16,W/26),snow,ink,4)
-  }else if(run.wave===5&&run.frozen)text('YETI TITAN INBOUND',0,276,min(32,(W-26)/11.5),yellow,ink,8,2)
+  }else if(run.wave===5&&run.guild)text('ELDERWOOD TITAN INBOUND',0,276,min(32,(W-24)/15.5),yellow,ink,8,2)
+  else if(run.wave===5&&run.frozen)text('YETI TITAN INBOUND',0,276,min(32,(W-26)/11.5),yellow,ink,8,2)
   else text(run.wave===5?'TITAN INBOUND':'WAVE '+run.wave,0,276,32,yellow,ink,8,2)
   c.globalAlpha=1
  }

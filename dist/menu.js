@@ -687,7 +687,7 @@ function lessonPanel(){
  if(inPlay){
   const fixed=id==='farm'||id==='lock',g=fixed?{x:id==='farm'?-1:1,z:.535}:target
   const spotlight=!!enemyLessons[run.sector]
-  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower?51:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
+  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower?54:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
   const yy=y-(spotlight?(g.tower?towerSize(y)*.52:22):fixed?38:id==='weapon'?28:id==='number'?22:15)
   c.moveTo(x+r,yy);c.arc(x,yy,r,0,TAU)
   c.fillStyle='#03183699';c.fill('evenodd')
@@ -698,7 +698,7 @@ function lessonPanel(){
    // Paint the actual moving deck in place, then enlarge only the subject.
    road(run.time)
    const height=g.tower?towerSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
-   const zoom=(g.tower?71:g.archer?56:g.heavy?47:49)/height
+   const zoom=(g.tower?74:g.archer?56:g.heavy?47:49)/height
    c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+height*.54)
    if(g.archer)archer(g)
    else enemy(g)
