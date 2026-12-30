@@ -538,9 +538,9 @@ function ranger(f,k,size,home){
  const bard=f.role==='bard',sap=f.role==='sap',tank=f.heavy||f.boss
  const active=bard&&(home||f.singingUntil>run.time)
  const gold=!home&&run.empowered(f)
- const trim=bard?'#ff9bff':sap?'#fff060':tank?'#ff8f31':'#b6ff65'
- const dark=bard?'#54228b':sap?'#ae2514':tank?'#663522':'#12653a'
- const light=bard?'#c456ff':sap?'#ff8619':tank?'#ce8141':'#64de44'
+ const trim=bard?'#ffe358':sap?'#fff060':tank?'#ff8f31':'#b6ff65'
+ const dark=bard?'#004cb0':sap?'#ae2514':tank?'#663522':'#12653a'
+ const light=bard?'#31dfff':sap?'#ff8619':tank?'#ce8141':'#64de44'
  const step=sin(k*TAU/8),idle=bard&&!home&&!f.speed
  at(0,f.slam>0?-sin(f.slam/.24*Math.PI)*23:0,size/108,()=>{
   if(gold||active){
@@ -582,7 +582,12 @@ function ranger(f,k,size,home){
    poly('#c1eb5c',0,-43,13,-27,6,-27,16,-20,-16,-20,-6,-27,-13,-27)
   }else{
    poly(dark,-34,-79,-14,-100,29,-94,42,-79)
-   if(bard)oval(0,-81,49,9,'#721e95')
+   if(bard){
+    poly(ink,-37,-82,-25,-103,7,-110,35,-86)
+    poly('#079eff',-33,-83,-23,-100,6,-106,31,-85)
+    poly('#72efff',-27,-91,-22,-99,4,-104,-7,-98)
+    oval(0,-80,50,9,ink);oval(0,-82,48,7,'#088fff')
+   }
    line(trim,6,-34,-82,0,-85,34,-82)
    if(sap){
     // The flame-shaped amber hood stays visible even after the last shot.
@@ -590,6 +595,10 @@ function ranger(f,k,size,home){
     poly('#ffcb23',-29,-86,-19,-97,-10,-90,0,-107,10,-90,19,-97,29,-86)
     poly('#fff9b2',0,-99,7,-87,0,-78,-7,-87)
     line('#ff8220',6,-29,-53,0,-46,29,-53)
+   }else if(bard){
+    poly('#fff6bc',11,-87,18,-107,30,-115,45,-116,36,-105,41,-106,30,-96)
+    poly('#ffb51f',10,-86,38,-111,27,-95)
+    oval(12,-86,6,6,'#ffdd35')
    }else poly(trim,10,-87,20,-105,39,-111,32,-96)
    if(sap&&f.ammo){
     line(ink,12,-36,-46,0,-30,36,-46)
@@ -603,7 +612,7 @@ function ranger(f,k,size,home){
     oval(-12,-27,21,21,ink);oval(-12,-27,17,17,'#ffbc34');oval(-12,-27,13,13,'#fff8c3')
     oval(-17,-26+(active?8*sin(clock*27):0),8,7,'#a7562d')
     if(active)for(let j=0;j<3;j++){
-     const t=(clock*1.1+j/3)%1,x=(j%2?1:-1)*(46+8*sin(t*6)),y=-48-t*78,col=j%2?yellow:'#ff91ff'
+     const t=(clock*1.1+j/3)%1,x=(j%2?1:-1)*(46+8*sin(t*6)),y=-48-t*78,col=j%2?yellow:'#72efff'
      oval(x,y,8,6,col);line(col,5,x+6,y,x+6,y-19,x+15,y-15)
     }
    }
@@ -622,12 +631,12 @@ function guildMarks(f,x,y,size){
   const p=active?(f.singingUntil-run.time)/4:1-(f.nextSong-run.time)/(f.protectedSong?2:3)
   if(f.protectedSong){
    const r=size*.61,cy=y-size*.51
-   oval(x,cy,r,r,'#b760ff20')
-   c.beginPath();c.arc(x,cy,r,0,TAU);c.strokeStyle='#ffb2ff';c.lineWidth=1.6;c.stroke()
-   oval(x-21,y-size-8,8,8,ink);lockIcon(x-21,y-size-8,.78,'#ffceff')
+   oval(x,cy,r,r,'#24caff24')
+   c.beginPath();c.arc(x,cy,r,0,TAU);c.strokeStyle='#78ecff';c.lineWidth=1.6;c.stroke()
+   oval(x-21,y-size-8,8,8,ink);lockIcon(x-21,y-size-8,.78,'#bffaff')
   }
   rect(x-16,y-size-11,32,6,ink,3)
-  rect(x-15,y-size-10,30*clip(p,0,1),4,active?yellow:'#fb86ff',2)
+  rect(x-15,y-size-10,30*clip(p,0,1),4,active?yellow:'#38dfff',2)
  }
 }
 function sapWarning(f){

@@ -1135,9 +1135,9 @@ console.log('Passed mastery token migration and full sector totals.')
  r.time=6;r.guildTick();assert(!r.empowered(s));assert.equal(b.speed,(1-.085)/16)
  r.time=6.25;r.guildTick();assert.equal(r.fireRate,.9)
  r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,1)
- r.strike([b],1000);assert(!r.empowered(s));assert.equal(r.bardReady,16)
- r.wave=3;r.seq=6;r.spawn(0,2,3);assert(!r.foes.some(f=>f.role==='bard'))
- r.time=16;r.seq=6;r.spawn(0,2,3);assert.equal(r.foes.filter(f=>f.role==='bard').length,1)
+ r.strike([b],1000);assert(!r.empowered(s))
+ r.seq=6;r.spawn(0,2,1);assert(!r.foes.some(f=>f.role==='bard'))
+ r.wave=2;r.time=22;r.bardAt=21;r.seq=6;r.spawn(0,2,2);assert.equal(r.foes.filter(f=>f.role==='bard').length,1)
 }
 {
  const r=new Run(31)
@@ -1281,7 +1281,7 @@ for(const fps of [20,60,120])for(const wave of [1,2,3,4]){
  assert.equal(songs.length,3)
  assert(r.time-songs[2]>5.5&&Math.abs(r.time-22)<.15)
  assert(!r.foes.length&&!b.songs&&!b.singingUntil)
- assert.equal(r.count,50-cost);assert.equal(r.bardReady,r.time+7)
+ assert.equal(r.count,50-cost)
  // Force contact early during the second song.
  const a=isolated(32);a.shot=999;a.count=50
  a.addGuard({x:0,z:0,speed:.2,hp:40,cost,seed:3},'bard')
@@ -1293,3 +1293,65 @@ for(const fps of [20,60,120])for(const wave of [1,2,3,4]){
  a.tick(.1);assert.equal(a.count,50-cost)
 }
 console.log('Passed three-song timing and normal Bard contact damage, including mid-song.')
+// Count arrivals, not survivors. Exercise both extremes of the random window.
+{
+ const random=Math.random
+ try{
+  for(const roll of [0,.5,.999999])for(const remove of [false,true])for(let n=31;n<=44;n++){
+   Math.random=()=>roll
+   const r=new Run(n),waves=[],seen=new Set()
+   let firstHeavy=Infinity
+   r.shot=999;r.count=1e9
+   for(let frame=0;frame<60*64;frame++){
+    r.tick(1/60)
+    for(const f of r.foes){
+     if(f.heavy)firstHeavy=Math.min(firstHeavy,r.time)
+     if(f.role!=='bard'||seen.has(f))continue
+     seen.add(f);waves.push(r.wave)
+     if(n===33&&r.wave===1)assert(firstHeavy<r.time)
+    }
+    if(remove)r.foes=r.foes.filter(f=>f.role!=='bard')
+   }
+   assert.deepEqual(waves,n===31?[]:[1,2,3,4], 'Stage '+n+' Bard arrivals')
+  }
+ }finally{Math.random=random}
+}
+console.log('Passed Bard schedule on Stages 31–44 with survivors and early removals.')
+// Let every Bard live. The normal schedule must preserve the Titan's full pace.
+{
+ const random=Math.random
+ let latest=0,minGap=1
+ try{
+  for(const fps of [20,60,120])for(const roll of [0,.5,.999999])for(let n=32;n<=44;n++){
+   Math.random=()=>roll
+   const r=new Run(n)
+   r.shot=999
+   let bard,contact=false
+   for(let i=0;i<fps*69;i++){
+    r.count=1e7
+    const prev=r.boss?.z??.035
+    r.tick(1/fps)
+    if(r.wave===4&&!bard){
+     bard=r.foes.find(f=>f.role==='bard'&&f.songs===3)
+     if(bard)latest=Math.max(latest,r.time-42)
+    }
+    if(!r.boss)continue
+    assert(bard)
+    assert(Math.abs(r.boss.z-Math.min(.91,prev+(r.five?.071:.077)/fps))<1e-8)
+    if(!r.foes.includes(bard)){contact=true;break}
+    assert(!bard.protectedSong&&bard.z>r.boss.z)
+    minGap=Math.min(minGap,bard.z-r.boss.z)
+   }
+   assert(contact)
+  }
+ }finally{Math.random=random}
+ console.log('Wave 4 latest arrival and minimum lead',latest,minGap)
+}
+for(const n of [32,35]){
+ const r=isolated(n)
+ r.time=56;r.shot=999;r.normalTick(.01)
+ r.addGuard({x:0,z:0,speed:.2,hp:90,cost:4,seed:2},'bard')
+ const bard=r.foes.at(-1)
+ bard.z=.4;r.boss.z=.39;r.advance(.25)
+ assert(r.boss.z<bard.z)
+}

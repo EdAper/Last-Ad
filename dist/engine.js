@@ -32,19 +32,19 @@ const campaign=[
  ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
  ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.'],
  ['Sticky Situation','Dodge amber shots to keep firing fast.','...p.....p....'],
- ['Battle of the Bands','Strike when the Bard starts walking.','...b...p....b.....'],
+ ['Battle of the Bands','Strike when the Bard starts walking.','.......p..........'],
  ['Back in Armor','Break the Heavy before the next shot.','...h..p.....h...'],
- ['Double Trouble','Watch for empowered sap shots.','...bp...h.p...b...'],
- ['Watchtower Siege','Shoot empty towers to capture them.','...p..b....h...p...'],
- ['Wooden Wall','Bards rally a line of armored Heavies.','...bh...p.h..b...'],
+ ['Double Trouble','Watch for empowered sap shots.','....p...h.p.......'],
+ ['Watchtower Siege','Shoot empty towers to capture them.','...p.......h...p...'],
+ ['Wooden Wall','Bards rally a line of armored Heavies.','....h...p.h......'],
  ['Target Practice','Dodge paired shots between gates.','...P....p..h.p...'],
- ['Encore!','Catch the Bard before its second song.','...bp...h..b.p...'],
- ['Heavy Metal','Heavy armor shields the band.','...hb.p....h.b..'],
- ['Fortress Defense','Survivors fortify their towers.','...bp....h..p.b...'],
- ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p..b...P..h....'],
+ ['Encore!','Catch the Bard before its second song.','....p...h....p...'],
+ ['Heavy Metal','Heavy armor shields the band.','...h..p....h....'],
+ ['Fortress Defense','Survivors fortify their towers.','....p....h..p.....'],
+ ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p......P..h....'],
  ['The Ambush','Heavies lead pairs of Sapshooters.','...hP.....p.h....'],
- ['Rhythm and Bruise','Stop the Bard behind the front line.','...bh.p......bp...h..'],
- ['Final Rehearsal','The whole Guild takes the bridge.','...bph...P....hb.p..'],
+ ['Rhythm and Bruise','Stop the Bard behind the front line.','....h.p.......p...h..'],
+ ['Final Rehearsal','The whole Guild takes the bridge.','....ph...P....h..p..'],
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
@@ -53,7 +53,7 @@ const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
     this.guild=sector>=31&&sector<=44
-    this.sap=[];this.bardWave=-2;this.bardReady=0;this.shotReady=0;this.cryCarry=0
+    this.sap=[];this.bardWave=0;this.shotReady=0;this.cryCarry=0
     this.frozen=sector>=16&&sector<=30
     this.blizzard=sector===30
     this.chills=[];this.trails=[];this.breakTime=0
@@ -72,6 +72,7 @@ class Run {
     this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null;this.weaponMisses=0
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
+    this.bardAt=this.bardDelay(1)
     this.siege=sector%15===0
     if(this.siege){this.initSiege();return}
     for(let i=0;i<3;i++)this.spawn(.21-.115*i,i===0?2:3,1)
@@ -351,6 +352,16 @@ class Run {
     f.role=role||'grunt';f.max=f.hp
     this.foes.push(f)
   }
+  bardDelay(wave){
+    if(!this.guild||this.sector===31||wave>=5)return Infinity
+    // Keep the first lesson predictable. Let the Stage 33 Heavy arrive first.
+    if(wave===1&&this.sector===32)return 5
+    if(wave===1&&this.sector===33)return 7+Math.random()*2
+    // Reserve the opening rows so even a full 22s Bard run ends
+    // before the faster three-lane Titan reaches the squad.
+    if(wave===4)return Math.random()*1.35
+    return 5+Math.random()*3.5
+  }
   spawn(z,num,wave){
     const pattern=[0,-.29,.29]
     const index=this.seq-3
@@ -360,7 +371,7 @@ class Run {
     const slot=index<9?(index===0?0:1+(index-1+(this.five?0:(this.sector-1)%4))%8):(index+this.sector*2)%9
     const route=campaign[this.sector]?.[2]
     const mark=route&&index>=0?route[index%route.length]:''
-    const roles={p:['sap'],P:['sap','sap'],b:['bard'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
+    const roles={p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
     const row=roles[mark]
     if(row)num=Math.max(num,row.length)
     if(this.sector===13&&index>=0&&index%4===0)num=3
@@ -369,7 +380,8 @@ class Run {
       let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
       if(this.guild){
         if(this.time<5||(this.sector<33&&role==='heavy'))role=null
-        if(role==='bard'&&(this.wave-this.bardWave<2||this.time<this.bardReady||this.foes.some(a=>a.role==='bard')))role=null
+        // Replace a grunt, keeping the other specials and row size intact.
+        if(!role&&wave<5&&this.bardWave!==wave&&this.time>=this.bardAt)role='bard'
         if(role==='sap'&&this.foes.filter(a=>a.ammo).length>=2)role=null
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
@@ -479,7 +491,6 @@ class Run {
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.melt(f)
-        if(f.role==="bard")this.bardReady=this.time+7
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){this.over='won';this.score+=5*this.count;break}
@@ -701,6 +712,7 @@ class Run {
     const w=Math.min(5,Math.floor(this.time/14)+1)
     if(w!==this.wave){
       this.wave=w
+      this.bardAt=(w-1)*14+this.bardDelay(w)
       if(w===5){
         const hp=this.titanHP
         this.boss={x:0,z:.035,hp,max:hp,boss:true,cool:.6}
@@ -796,7 +808,7 @@ class Run {
       }
       if(f.z>=1){
         this.melt(f)
-        if(f.role==='bard'){this.bardReady=this.time+7;f.singingUntil=0}
+        if(f.role==='bard')f.singingUntil=0
         this.change(-this.contactDamage(f),f.x,1);if(this.over)return
       }
     }
@@ -804,6 +816,10 @@ class Run {
     if(recruits.length)this.foes.push(...recruits)
     if(this.boss&&!this.siege){
       let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077))
+      // Keep the Bard targetable first even if future tuning changes the timing.
+      if(this.guild)for(const f of this.foes){
+        if(f.role==='bard')b.z=Math.min(b.z,f.z-.04)
+      }
       if(b.z>=.91&&(b.cool-=dt)<=0){
         this.change(-28,0,1);b.cool=.88;b.slam=.24
         if(this.over)return
