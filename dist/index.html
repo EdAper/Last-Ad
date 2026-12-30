@@ -44,16 +44,16 @@ const campaign=[
  ['High Tide','Larger groups attack in short bursts.','r.h.s...rh..'],
  ['Last Stand','All three specialists march together.','T....r..T....'],
  ['Admiral Claw','Dodge mortars and charges on five lanes.'],
- ['Thin Ice','Shard Runners sprint when shields break.','r...r....r..'],
+ ['Thin Ice','Shielded Runners sprint once exposed.','r...r....r..'],
  ['First Frost','Frost Walkers leave fast ice behind.','h....h...r..'],
  ['Cold Snap','Watch for shields on the ice.','hr...r..h...'],
  ['Snow Patrol','Summoners return behind shields.','rs...h..sr...'],
- ['Snowbow Isles','Dodge ice arrows or fire slower.','r..h.s...rh..'],
+ ['Snowbow Isles','Dodge snowballs to avoid Chill.','r..h.s...rh..'],
  ['Glacier Run','Two shields can break at once.','R...h...s.r..'],
  ['Slipstream','Walkers speed up summoned troops.','hs...h.s...r.'],
  ['Whiteout','Pairs of Walkers extend the ice.','H....sr...h..'],
  ['Cold Calling','Stop the twin Summoners early.','S...hr...r...'],
- ['Polar Crossfire','Ice arrows cover the shield rush.','hr..R...s..h..'],
+ ['Polar Crossfire','Snowballs cover the shield rush.','hr..R...s..h..'],
  ['Flash Freeze','Break shields before the ice spreads.','rh..hr..r.s..'],
  ['Deep Freeze','Summoners follow a frozen convoy.','hs..H....s.r.'],
  ['Shatterpoint','Shield pairs race across the ice.','hR....s..hr..'],
@@ -1240,9 +1240,9 @@ function sectorCard(i){
  text('STAGES '+(1+i*pageSize)+' – '+(i+1)*pageSize,0,22,15,accent,ink,3,.4)
  for(let j=0;j<2;j++){
   const y=58+j*48,count=j?badges:cleared,color=j?'#ffb447':'#60f6ba'
-  if(j)flameBadge(-112,y,.87)
+  if(j)flameBadge(-112,y,.87,badges===pageSize)
   else{oval(-112,y,10,10,'#08b681',ink,2);line(snow,3,-117,y,-113,y+4,-106,y-4)}
-  text(j?'Berserk':'Cleared',-94,y,16,snow,ink,2,.2,'left')
+  text(j?(badges===pageSize?'Berserk Master':'Berserk'):'Cleared',-94,y,16,snow,ink,2,.2,'left')
   text(count+' / '+pageSize,121,y,16,color,ink,2,.2,'right')
   for(let t=0;t<pageSize;t++)rect(-121+t*16.3,y+15,14,8,t<count?color:'#345580',3,ink,1)
  }
@@ -1300,10 +1300,10 @@ function modal(draw){
   a.x*=k;a.y=425+a.y*k;a.w*=k;a.h*=k
  }
 }
-function flameBadge(x,y,k){
+function flameBadge(x,y,k,master=false){
  at(x,y,k,()=>{
-  oval(0,0,13,13,ink);oval(0,0,11,11,'#b52b21')
-  poly('#ff9427',-10,2,-7,-8,-4,-3,1,-14,6,-5,7,-7,10,2,7,8,0,11,-7,8)
+  oval(0,0,13,13,ink);oval(0,0,11,11,master?'#884200':'#b52b21',master?yellow:undefined,2)
+  poly(master?'#ffcd21':'#ff9427',-10,2,-7,-8,-4,-3,1,-14,6,-5,7,-7,10,2,7,8,0,11,-7,8)
   poly('#fff594',-5,4,0,-5,2,1,5,-1,5,5,0,10)
  })
 }
@@ -1314,7 +1314,7 @@ function challengeRow(n,bonus){
  rect(-161,-223,322,75,grad(-223,75,on?'#af342a':'#3c345e',on?'#651839':'#212349'),16,accent,2)
  flameBadge(-136,-202,1.06)
  text('BERSERK',-114,-202,19,snow,ink,3,.5,'left')
- text(n%5===0&&n%15!==0&&n===unlocked?'2x LOOT':'2x COINS',26,-202,15,yellow,ink,2,.4)
+ text(winCases(n,true)===2?'2x LOOT':'2x COINS',26,-202,15,yellow,ink,2,.4)
  rect(87,-215,62,26,on?'#ffe381':'#131a39',13,ink,2)
  oval(on?135:101,-202,10,10,on?'#952a16':'#899ab4')
  text(on?'ON':'OFF',on?107:129,-202,13,on?ink:snow)
@@ -1622,9 +1622,10 @@ function boostPanel(){
   const token=n===unlocked&&n%15===0
   const fire=completesBerserk(n,selection.berserk)
   const boxes=prizes+Number(token)+2*Number(fire)
-  const total=winCoins(n,selection.berserk)+100*Number(token)+250*Number(fire)
-  const reward=(token?'':fire?'Total':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
-  text(token?reward+'  +1 Perk Token':reward,0,124,15,'#9cffbb',ink,2,.3)
+  const total=winCoins(n,selection.berserk)+sectorClearCoins*Number(token)+250*Number(fire)
+  const tokens=Number(token)+Number(fire)
+  const reward=(tokens?'':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
+  text(tokens?reward+'  +'+tokens+' Perk Token'+(tokens===1?'':'s'):reward,0,124,tokens?14:15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
   text('Home',0,259,17,'#b9edff')
   action('Home',0,259,152,44,goHome)
@@ -1638,7 +1639,24 @@ function rememberLesson(id){
  seenLessons.add(id)
  try{localStorage.setItem(lessonKey,JSON.stringify([...seenLessons]))}catch{}
 }
+const frostLessons={
+ 16:['shieldedRunner','shard'],
+ 17:['frostWalker','walker'],
+ 19:['returningSummoner','summoner'],
+ 20:['snowArcher','archer']
+}
+function frostLesson(){
+ const lesson=frostLessons[run.sector]
+ if(!lesson||mode!=='play'||run.over||seenLessons.has(lesson[0]))return
+ const [id,role]=lesson
+ const target=role==='archer'?run.archers[0]:run.foes.find(f=>f.role===role&&f.z>=.035)
+ if(target&&teach(id,target))banner=0
+}
 const lessons={
+ shieldedRunner:['Shielded Runner','The blue bar shows shield HP.','Once the shield breaks, this','Runner sprints at double speed!'],
+ frostWalker:['Frost Walker','Enemies move faster on its ice.','Take out the Walker and the trail','melts away in 2 seconds.'],
+ returningSummoner:['Summoners return!','New hat, same tricks. Stop the','Summoner before it calls in','reinforcements.'],
+ snowArcher:['Archers upgraded!','Archers now fire snowballs.','Each hit cuts fire rate by 10%','for 5 seconds. Hits stack!'],
  farm:['Grow your squad','Drag or tap to move. Fire four shots','at +1 to gain a soldier. Move back','to the middle to fight enemies.'],
  lock:['The Big Boy Gate','Deal 1,000 damage to +99 to gain','99 soldiers and a power-up choice.','Use it before earning another.'],
  number:['Flip the gate','Shoot the red number past zero.','Keep firing up to +14, then be in','its lane when it reaches you.'],
@@ -1668,6 +1686,7 @@ function leaveLesson(skip=false){
  if(id==='crate'&&!skip)visitSkins(true)
 }
 function intro(){
+ if(frostLessons[run.sector])return frostLesson()
  if(run.sector!==unlocked)return
  const id=[null,'farm','runner','summoner','heavy','archer'][run.sector]
  if(id&&teach(id,id==='archer'?run.archers[0]:run.foes[0]))banner=0
@@ -1700,8 +1719,8 @@ function boostLesson(id){
   'Perma-Rush is free this time!'
  ]:[
   'Berserk is optional. Earn 2x coins!',
-  'Beat an Archer Isles stage for the',
-  'first time in Berserk to get 2 cases!'
+  'First clear on every 5th stage?',
+  'Berserk earns 2 Soldier Cases!'
  ]
  at(x,y,k,()=>{
   rect(-169,-128,338,first?260:222,'#051733',20,ink,5)
@@ -1729,6 +1748,16 @@ function lessonPanel(){
   c.moveTo(x+r,yy);c.arc(x,yy,r,0,TAU)
   c.fillStyle='#03183699';c.fill('evenodd')
   c.beginPath();c.arc(x,yy,r,0,TAU);c.strokeStyle=yellow;c.lineWidth=3;c.stroke()
+  if(frostLessons[run.sector]?.[0]===id){
+   c.save()
+   c.beginPath();c.arc(x,yy,r-2,0,TAU);c.clip()
+   c.fillStyle=grad(yy-r,2*r,'#69dfff','#c8f8ff','#569fe6');c.fill()
+   const zoom=g.archer?1.06:min(1.68,81/min(65,W*.155))
+   c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+(g.archer?17:14))
+   if(g.archer)archer(g)
+   else enemy(g)
+   c.restore()
+  }
   const ay=yy+r+4
   poly(ink,x,ay,x-17,ay+20,x-7,ay+20,x-7,ay+37,x+7,ay+37,x+7,ay+20,x+17,ay+20)
   poly(yellow,x,ay+4,x-12,ay+18,x-5,ay+18,x-5,ay+34,x+5,ay+34,x+5,ay+18,x+12,ay+18)
@@ -1832,7 +1861,7 @@ function perkShop(){
  rect(-166,116,332,57,'#062750',14,ink,3)
  perkCoin(-142,144,1.06)
  text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
- text('Earn 1 for each sector completed.',-116,156,12.5,snow,ink,2,0,'left')
+ text('1 per sector clear • 1 per Berserk mastery',-116,156,12.5,snow,ink,2,0,'left')
  text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
@@ -1857,12 +1886,21 @@ function perkShop(){
  })
 }
 // The wallet, highest stage and unacknowledged reveal share a single save.
+const sectorClearCoins=200
 let rewarded=new Set(),pendingSector=null
+// Separate from fireN so old mastery payouts never repeat coins or cases.
+function masteryToken(i){
+ const key='mastery'+i
+ if(rewarded.has(key))return false
+ rewarded.add(key)
+ perkTokens++
+ return true
+}
 function sectorBonus(i,berserk){
  const key=(berserk?'fire':'clear')+i
  if(rewarded.has(key))return
  rewarded.add(key)
- coins+=berserk?250:100
+ coins+=berserk?250:sectorClearCoins
  cases+=berserk?2:1
 }
 function readSuits(){
@@ -1894,9 +1932,19 @@ function readSuits(){
     if(stats.cleared===pageSize){sectorBonus(i,false);clears++}
     if(stats.badges===pageSize){sectorBonus(i,true);fires++}
    }
-   if(clears)pendingSector={legacy:true,i:clears-1,clears,fires,stageCoins:0,stageCases:0}
+   if(clears)pendingSector={legacy:true,sectorClearCoins,i:clears-1,clears,fires,stageCoins:0,stageCases:0}
   }
-  if(state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
+  let credited=0,lastMastered=0
+  for(let i=0;i<sectorNames.length;i++){
+   if(sectorStats(i).badges===pageSize&&masteryToken(i)){
+    credited++;lastMastered=i
+   }
+  }
+  if(credited){
+   if(!pendingSector)pendingSector={legacy:true,i:lastMastered,clears:0,fires:0}
+   pendingSector.masteryTokens=credited
+  }
+  if(credited||state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
  }catch{lockerSaved=false}
 }
 function writeSuits(){
@@ -1911,7 +1959,7 @@ function caseCount(){return cases}
 let lastWinCoins=0,lastCases=0
 function winCases(n,berserk=false){
  if(n!==unlocked||n%5!==0)return 0
- return berserk&&n%15!==0?2:1
+ return berserk?2:1
 }
 function winCoins(n,berserk=false){
  const firstWin=n%15===0?100:n%5===0?30:5
@@ -1938,7 +1986,8 @@ function clearSector(n,berserk=false,score=0){
  if(lastTokens||mastered){
   if(lastTokens)sectorBonus(i,false)
   if(mastered)sectorBonus(i,true)
-  pendingSector={i,n,score,clears:lastTokens,fires:Number(mastered),stageCoins:lastWinCoins,stageCases:lastCases}
+  const masteryTokens=Number(mastered&&masteryToken(i))
+  pendingSector={i,n,score,sectorClearCoins,masteryTokens,clears:lastTokens,fires:Number(mastered),stageCoins:lastWinCoins,stageCases:lastCases}
  }
  writeSuits()
  unlock(unlocked)
@@ -2573,8 +2622,7 @@ function snowBow(a,x,y,d){
   const pull=clip(1-a.cool,0,1)*10
   line(ink,4,-33,-34,0,-22-pull,33,-34)
   for(const col of [ink,'#f9a332'])line(col,col===ink?10:5,-34,-36,-22,-13,0,-9,22,-13,34,-36)
-  line(ink,6,0,-23-pull,0,0-pull)
-  poly('#00eaff',-8,-6-pull,8,-6-pull,0,6-pull)
+  snowOrb(0,-21-pull,11)
  })
 }
 function snowBoss(b,x,y,k){
@@ -2778,7 +2826,7 @@ function enemy(f,home=false){
 }
 function team(x,n,home){
  if(!n)return
- const tot=min(57,n),cols=home?4:Math.ceil(Math.sqrt(tot*1.34)),rows=Math.ceil(tot/cols)
+ const tot=min(70,n),cols=home?4:Math.ceil(Math.sqrt(tot*1.34)),rows=Math.ceil(tot/cols)
  let s=min(76,roadSize*.176,roadSize*(home?.49:fiveRoad?.213:.332)/(cols*.62),174/(1+.39*(rows-1)))
  if(n<=3)s=min(81,s)
  const xc=laneX(x,base),yy=base-(rows-1)*s*.21
@@ -2976,7 +3024,7 @@ function emit(kind,v){
   if(v.hit)beep(145,52,.3,.08,'sawtooth')
   else if(v.clear)tones([660,988],.052,.135,.052,'sine',.03)
   const x=laneX(v.x,base)
-  for(let i=0;i<10;i++)effects.push({x,y:base,t:.24,dx:(Math.random()-.5)*180,dy:-140*Math.random(),col:v.hit?'#ff473c':'#ffe1a7'})
+  for(let i=0;i<10;i++)effects.push({x,y:base,t:.24,dx:(Math.random()-.5)*180,dy:-140*Math.random(),col:run.frozen?(i%2?'#fff':'#73efff'):v.hit?'#ff473c':'#ffe1a7'})
   return
  }
  if(kind==='cover'){
@@ -3048,9 +3096,17 @@ function incoming(a,mark){
  }
  at(x0+p*dx,y0+p*dy,1,()=>{
   c.rotate(-Math.atan2(dx,dy))
-  line(ink,7,0,-24,0,8);line(run.frozen?'#2fffff':'#ffdd80',3,0,-24,0,8)
+  if(run.frozen){
+   for(let i=1;i<=4;i++){
+    const t=(clock*6+i/4)%1
+    oval(sin(i*4+t*3)*7,-6-27*t,4-3*t,5-3*t,'#b9faffce')
+   }
+   snowOrb(0,0,10+4*p)
+   return
+  }
+  line(ink,7,0,-24,0,8);line('#ffdd80',3,0,-24,0,8)
   poly(ink,0,17,-10,-2,10,-2)
-  poly(run.frozen?'#87ffff':hue,0,13,-6,0,6,0)
+  poly(hue,0,13,-6,0,6,0)
   poly('#ff6041',0,-14,-7,-18,-7,-27,0,-23,7,-27,7,-18)
  })
  c.restore()
@@ -3793,6 +3849,7 @@ function turnKey(t){
 function celebration(){
  controls=[]
  const r=receipt,t=showTime,k=showScale(),cy=(H+topGap-botGap)/2
+ const tokens=(r.legacy?0:r.clears)+(r.masteryTokens||0)
  const first=!!r.clears&&!r.legacy,opens=first&&r.i+1<sectorNames.length
  const flash=easeReveal((t-4)/.36),keyTime=(t-2.5)*2.42/1.5
  const rise=easeReveal((t-4.18)/.61),intro=1-easeReveal((t-2.5)/.18)
@@ -3806,10 +3863,10 @@ function celebration(){
    perkCoin(0,-100+4*sin(clock*3),3.6)
    text('SECTOR '+(r.i+1)+' COMPLETE',0,-269,23,yellow,ink,5,1)
    text(sectorNames[r.i],0,-234,19,snow,ink,3)
-   text('+1 PERK TOKEN',0,37,32,'#9ffff0',ink,6,1.2)
-   text('Spend it in the Perks tab to unlock',0,89,16,snow,ink,3)
-   text('a permanent upgrade for every stage.',0,113,16,snow,ink,3)
-   text('Earn one per completed sector.',0,164,15,yellow,ink,3)
+   text('+'+tokens+' PERK TOKEN'+(tokens===1?'':'S'),0,37,32,'#9ffff0',ink,6,1.2)
+   text('Spend tokens in the Perks tab for',0,89,16,snow,ink,3)
+   text('permanent upgrades on every stage.',0,113,16,snow,ink,3)
+   text(tokens>1?'Sector clear + Berserk mastery!':'Earn another for 15/15 Berserk clears!',0,164,15,yellow,ink,3)
    if(readingToken()&&t>=2){
     c.globalAlpha=easeReveal((t-2)/.5)
     primary('CONTINUE',246,continueToken,true)
@@ -3841,7 +3898,7 @@ function celebration(){
     rect(-160,-7,320,194,'#071f4c',20,'#6dcdff',2)
     const rows=[]
     if(!r.legacy)rows.push(['Stage '+r.n,r.stageCoins,r.stageCases])
-    if(r.clears)rows.push([r.legacy?r.clears+' sector'+(r.clears===1?'':'s'):'Sector bonus',100*r.clears,r.clears])
+    if(r.clears)rows.push([r.legacy?r.clears+' sector'+(r.clears===1?'':'s'):'Sector bonus',(r.sectorClearCoins??100)*r.clears,r.clears])
     if(r.fires)rows.push([r.legacy?'Berserk × '+r.fires:'15/15 Berserk',250*r.fires,2*r.fires])
     rows.forEach(([name,gold,boxes],i)=>{
      const y=19+31*i+15*(3-rows.length)
@@ -3850,17 +3907,21 @@ function celebration(){
      if(boxes){crate(93,y,29);text('+'+boxes,128,y,16,snow,ink,2)}
     })
     rect(-138,101,276,2,'#4170a2')
-    if(first){
+    if(!rows.length&&r.masteryTokens){
+     flameBadge(0,31,1.4)
+     text('Berserk mastery already earned!',0,73,16,yellow,ink,2)
+    }
+    if(tokens){
      perkCoin(-124,132,1.1)
-     text('+1 Perk Token',-95,127,18,'#79ffe8',ink,2,.3,'left')
-     text('Unlock a permanent perk in the Shop.',0,161,14,snow,ink,2)
+     text('+'+tokens+' Perk Token'+(tokens===1?'':'s'),-95,127,18,'#79ffe8',ink,2,.3,'left')
+     text(r.masteryTokens?(first?'Sector clear + Berserk mastery':'Berserk mastery reward'):'Unlock a permanent perk in the Shop.',0,161,14,snow,ink,2)
     }else{
      flameBadge(0,130,1.3)
      text(r.legacy?'Previous Perk Tokens kept':'Sector mastery bonus collected!',0,163,15,'#ffe38b',ink,2)
     }
     if(rise===1){
      primary('CONTINUE',234,()=>endShow(false),true)
-     if(first) pill('View Perks',0,309,166,()=>endShow(true))
+     if(tokens) pill('View Perks',0,309,166,()=>endShow(true))
     }
     c.restore()
    }
@@ -4021,6 +4082,7 @@ function loop(now){
   effects=effects.filter(p=>p.t>0)
   bursts=bursts.filter(b=>(b.t+=dt)<.146)
   shake-=dt;red-=dt;flash-=dt;banner-=dt
+  frostLesson()
   gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){

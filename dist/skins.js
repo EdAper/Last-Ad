@@ -74,7 +74,7 @@ function perkShop(){
  rect(-166,116,332,57,'#062750',14,ink,3)
  perkCoin(-142,144,1.06)
  text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
- text('Earn 1 for each sector completed.',-116,156,12.5,snow,ink,2,0,'left')
+ text('1 per sector clear • 1 per Berserk mastery',-116,156,12.5,snow,ink,2,0,'left')
  text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
@@ -99,12 +99,21 @@ function perkShop(){
  })
 }
 // The wallet, highest stage and unacknowledged reveal share a single save.
+const sectorClearCoins=200
 let rewarded=new Set(),pendingSector=null
+// Separate from fireN so old mastery payouts never repeat coins or cases.
+function masteryToken(i){
+ const key='mastery'+i
+ if(rewarded.has(key))return false
+ rewarded.add(key)
+ perkTokens++
+ return true
+}
 function sectorBonus(i,berserk){
  const key=(berserk?'fire':'clear')+i
  if(rewarded.has(key))return
  rewarded.add(key)
- coins+=berserk?250:100
+ coins+=berserk?250:sectorClearCoins
  cases+=berserk?2:1
 }
 function readSuits(){
@@ -136,9 +145,19 @@ function readSuits(){
     if(stats.cleared===pageSize){sectorBonus(i,false);clears++}
     if(stats.badges===pageSize){sectorBonus(i,true);fires++}
    }
-   if(clears)pendingSector={legacy:true,i:clears-1,clears,fires,stageCoins:0,stageCases:0}
+   if(clears)pendingSector={legacy:true,sectorClearCoins,i:clears-1,clears,fires,stageCoins:0,stageCases:0}
   }
-  if(state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
+  let credited=0,lastMastered=0
+  for(let i=0;i<sectorNames.length;i++){
+   if(sectorStats(i).badges===pageSize&&masteryToken(i)){
+    credited++;lastMastered=i
+   }
+  }
+  if(credited){
+   if(!pendingSector)pendingSector={legacy:true,i:lastMastered,clears:0,fires:0}
+   pendingSector.masteryTokens=credited
+  }
+  if(credited||state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
  }catch{lockerSaved=false}
 }
 function writeSuits(){
@@ -153,7 +172,7 @@ function caseCount(){return cases}
 let lastWinCoins=0,lastCases=0
 function winCases(n,berserk=false){
  if(n!==unlocked||n%5!==0)return 0
- return berserk&&n%15!==0?2:1
+ return berserk?2:1
 }
 function winCoins(n,berserk=false){
  const firstWin=n%15===0?100:n%5===0?30:5
@@ -180,7 +199,8 @@ function clearSector(n,berserk=false,score=0){
  if(lastTokens||mastered){
   if(lastTokens)sectorBonus(i,false)
   if(mastered)sectorBonus(i,true)
-  pendingSector={i,n,score,clears:lastTokens,fires:Number(mastered),stageCoins:lastWinCoins,stageCases:lastCases}
+  const masteryTokens=Number(mastered&&masteryToken(i))
+  pendingSector={i,n,score,sectorClearCoins,masteryTokens,clears:lastTokens,fires:Number(mastered),stageCoins:lastWinCoins,stageCases:lastCases}
  }
  writeSuits()
  unlock(unlocked)

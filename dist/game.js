@@ -285,8 +285,7 @@ function snowBow(a,x,y,d){
   const pull=clip(1-a.cool,0,1)*10
   line(ink,4,-33,-34,0,-22-pull,33,-34)
   for(const col of [ink,'#f9a332'])line(col,col===ink?10:5,-34,-36,-22,-13,0,-9,22,-13,34,-36)
-  line(ink,6,0,-23-pull,0,0-pull)
-  poly('#00eaff',-8,-6-pull,8,-6-pull,0,6-pull)
+  snowOrb(0,-21-pull,11)
  })
 }
 function snowBoss(b,x,y,k){
@@ -490,7 +489,7 @@ function enemy(f,home=false){
 }
 function team(x,n,home){
  if(!n)return
- const tot=min(57,n),cols=home?4:Math.ceil(Math.sqrt(tot*1.34)),rows=Math.ceil(tot/cols)
+ const tot=min(70,n),cols=home?4:Math.ceil(Math.sqrt(tot*1.34)),rows=Math.ceil(tot/cols)
  let s=min(76,roadSize*.176,roadSize*(home?.49:fiveRoad?.213:.332)/(cols*.62),174/(1+.39*(rows-1)))
  if(n<=3)s=min(81,s)
  const xc=laneX(x,base),yy=base-(rows-1)*s*.21
@@ -688,7 +687,7 @@ function emit(kind,v){
   if(v.hit)beep(145,52,.3,.08,'sawtooth')
   else if(v.clear)tones([660,988],.052,.135,.052,'sine',.03)
   const x=laneX(v.x,base)
-  for(let i=0;i<10;i++)effects.push({x,y:base,t:.24,dx:(Math.random()-.5)*180,dy:-140*Math.random(),col:v.hit?'#ff473c':'#ffe1a7'})
+  for(let i=0;i<10;i++)effects.push({x,y:base,t:.24,dx:(Math.random()-.5)*180,dy:-140*Math.random(),col:run.frozen?(i%2?'#fff':'#73efff'):v.hit?'#ff473c':'#ffe1a7'})
   return
  }
  if(kind==='cover'){
@@ -760,9 +759,17 @@ function incoming(a,mark){
  }
  at(x0+p*dx,y0+p*dy,1,()=>{
   c.rotate(-Math.atan2(dx,dy))
-  line(ink,7,0,-24,0,8);line(run.frozen?'#2fffff':'#ffdd80',3,0,-24,0,8)
+  if(run.frozen){
+   for(let i=1;i<=4;i++){
+    const t=(clock*6+i/4)%1
+    oval(sin(i*4+t*3)*7,-6-27*t,4-3*t,5-3*t,'#b9faffce')
+   }
+   snowOrb(0,0,10+4*p)
+   return
+  }
+  line(ink,7,0,-24,0,8);line('#ffdd80',3,0,-24,0,8)
   poly(ink,0,17,-10,-2,10,-2)
-  poly(run.frozen?'#87ffff':hue,0,13,-6,0,6,0)
+  poly(hue,0,13,-6,0,6,0)
   poly('#ff6041',0,-14,-7,-18,-7,-27,0,-23,7,-27,7,-18)
  })
  c.restore()
@@ -1505,6 +1512,7 @@ function turnKey(t){
 function celebration(){
  controls=[]
  const r=receipt,t=showTime,k=showScale(),cy=(H+topGap-botGap)/2
+ const tokens=(r.legacy?0:r.clears)+(r.masteryTokens||0)
  const first=!!r.clears&&!r.legacy,opens=first&&r.i+1<sectorNames.length
  const flash=easeReveal((t-4)/.36),keyTime=(t-2.5)*2.42/1.5
  const rise=easeReveal((t-4.18)/.61),intro=1-easeReveal((t-2.5)/.18)
@@ -1518,10 +1526,10 @@ function celebration(){
    perkCoin(0,-100+4*sin(clock*3),3.6)
    text('SECTOR '+(r.i+1)+' COMPLETE',0,-269,23,yellow,ink,5,1)
    text(sectorNames[r.i],0,-234,19,snow,ink,3)
-   text('+1 PERK TOKEN',0,37,32,'#9ffff0',ink,6,1.2)
-   text('Spend it in the Perks tab to unlock',0,89,16,snow,ink,3)
-   text('a permanent upgrade for every stage.',0,113,16,snow,ink,3)
-   text('Earn one per completed sector.',0,164,15,yellow,ink,3)
+   text('+'+tokens+' PERK TOKEN'+(tokens===1?'':'S'),0,37,32,'#9ffff0',ink,6,1.2)
+   text('Spend tokens in the Perks tab for',0,89,16,snow,ink,3)
+   text('permanent upgrades on every stage.',0,113,16,snow,ink,3)
+   text(tokens>1?'Sector clear + Berserk mastery!':'Earn another for 15/15 Berserk clears!',0,164,15,yellow,ink,3)
    if(readingToken()&&t>=2){
     c.globalAlpha=easeReveal((t-2)/.5)
     primary('CONTINUE',246,continueToken,true)
@@ -1553,7 +1561,7 @@ function celebration(){
     rect(-160,-7,320,194,'#071f4c',20,'#6dcdff',2)
     const rows=[]
     if(!r.legacy)rows.push(['Stage '+r.n,r.stageCoins,r.stageCases])
-    if(r.clears)rows.push([r.legacy?r.clears+' sector'+(r.clears===1?'':'s'):'Sector bonus',100*r.clears,r.clears])
+    if(r.clears)rows.push([r.legacy?r.clears+' sector'+(r.clears===1?'':'s'):'Sector bonus',(r.sectorClearCoins??100)*r.clears,r.clears])
     if(r.fires)rows.push([r.legacy?'Berserk × '+r.fires:'15/15 Berserk',250*r.fires,2*r.fires])
     rows.forEach(([name,gold,boxes],i)=>{
      const y=19+31*i+15*(3-rows.length)
@@ -1562,17 +1570,21 @@ function celebration(){
      if(boxes){crate(93,y,29);text('+'+boxes,128,y,16,snow,ink,2)}
     })
     rect(-138,101,276,2,'#4170a2')
-    if(first){
+    if(!rows.length&&r.masteryTokens){
+     flameBadge(0,31,1.4)
+     text('Berserk mastery already earned!',0,73,16,yellow,ink,2)
+    }
+    if(tokens){
      perkCoin(-124,132,1.1)
-     text('+1 Perk Token',-95,127,18,'#79ffe8',ink,2,.3,'left')
-     text('Unlock a permanent perk in the Shop.',0,161,14,snow,ink,2)
+     text('+'+tokens+' Perk Token'+(tokens===1?'':'s'),-95,127,18,'#79ffe8',ink,2,.3,'left')
+     text(r.masteryTokens?(first?'Sector clear + Berserk mastery':'Berserk mastery reward'):'Unlock a permanent perk in the Shop.',0,161,14,snow,ink,2)
     }else{
      flameBadge(0,130,1.3)
      text(r.legacy?'Previous Perk Tokens kept':'Sector mastery bonus collected!',0,163,15,'#ffe38b',ink,2)
     }
     if(rise===1){
      primary('CONTINUE',234,()=>endShow(false),true)
-     if(first) pill('View Perks',0,309,166,()=>endShow(true))
+     if(tokens) pill('View Perks',0,309,166,()=>endShow(true))
     }
     c.restore()
    }
@@ -1733,6 +1745,7 @@ function loop(now){
   effects=effects.filter(p=>p.t>0)
   bursts=bursts.filter(b=>(b.t+=dt)<.146)
   shake-=dt;red-=dt;flash-=dt;banner-=dt
+  frostLesson()
   gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
