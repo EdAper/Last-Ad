@@ -48,7 +48,7 @@ const campaign=[
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
-const sapAmmo=3,sapWarningTime=1
+const sapWarningTime=1,sapFirstHit=1.85,sapInterval=1.25,sapShotDamage=5
 const weaponGateHP=(damage,arsenal)=>Math.ceil(22*damage*(arsenal?80:100)/100)
 const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
@@ -326,7 +326,7 @@ class Run {
     if(this.guild&&role==='sap'){
       f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
       if(this.sector===31&&this.seq===6)f.z=.07
-      f.ammo=sapAmmo;f.shotCost=this.heavyCost;f.aimAt=this.time+.75
+      f.shotCost=sapShotDamage;f.aimAt=this.time+(sapFirstHit-sapWarningTime)
     }else if(this.guild&&role==='bard'){
       // Two more songs each need 3s of recharge and 4s of singing.
       // Give every wave the same 16s walk, including a 2s margin.
@@ -385,7 +385,7 @@ class Run {
         if(this.time<5||(this.sector<33&&role==='heavy'))role=null
         // Replace a grunt, keeping the other specials and row size intact.
         if(!role&&wave<5&&this.bardWave!==wave&&this.time>=this.bardAt)role='bard'
-        if(role==='sap'&&this.foes.filter(a=>a.ammo).length>=2)role=null
+        if(role==='sap'&&this.foes.filter(a=>a.role==='sap').length>=2)role=null
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
@@ -660,12 +660,12 @@ class Run {
         b.songs--;b.singingUntil=this.time+4;this.emit('battleCry',b)
       }
     }
-    for(const f of this.foes)if(f.ammo){
+    let readySap
+    for(const f of this.foes)if(f.role==='sap'){
       if(f.aiming){
         if(this.time+1e-8<f.fireAt)continue
         const hit=Math.round(this.x)===f.target,boost=this.empowered(f)
-        f.aiming=false;f.ammo--;f.aimAt=this.time+(1.65-sapWarningTime)
-        if(!f.ammo)f.speed=f.walk
+        f.aiming=false;f.aimAt=this.time+(sapInterval-sapWarningTime)
         this.emit('sapPop',{x:f.target,hit})
         if(hit){
           const duration=boost?3.75:3
@@ -674,11 +674,15 @@ class Run {
           this.change(-this.contactDamage(f,f.shotCost),f.target,1)
           if(this.over)return
         }
-      }else if(this.time+1e-8>=f.aimAt&&this.time+1e-8>=this.shotReady&&f.z<.78&&!this.arrows.length){
-        f.target=Math.round(this.x);f.fireAt=this.time+sapWarningTime;f.aiming=true
-        this.shotReady=this.time+1.25
-        this.emit('sapAim',f)
+      }else if(this.time+1e-8>=f.aimAt&&(!readySap||f.aimAt<readySap.aimAt)){
+        readySap=f
       }
+    }
+    // Give the longest-waiting shooter the next warning slot.
+    if(readySap&&this.time+1e-8>=this.shotReady&&!this.arrows.length){
+      readySap.target=Math.round(this.x);readySap.fireAt=this.time+sapWarningTime;readySap.aiming=true
+      this.shotReady=this.time+sapInterval
+      this.emit('sapAim',readySap)
     }
   }
   get chillPercent(){return this.chills.length*(this.finalPick==='weaker2'?5:10)}

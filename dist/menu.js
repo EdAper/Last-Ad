@@ -600,7 +600,7 @@ function enemyLesson(){
  if(target&&teach(id,target))banner=0
 }
 const lessons={
- sapIntro:['Sapshooter','Dodge up to three sap shots!','Each hits as hard as a Heavy','and slows fire by 10% for 3s.'],
+ sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
  towerCapture:['Meet the Rangers','Surviving Rangers fortify towers.','Shoot an empty tower to capture','it until the next wave.'],

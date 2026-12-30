@@ -76,7 +76,7 @@ const campaign=[
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
-const sapAmmo=3,sapWarningTime=1
+const sapWarningTime=1,sapFirstHit=1.85,sapInterval=1.25,sapShotDamage=5
 const weaponGateHP=(damage,arsenal)=>Math.ceil(22*damage*(arsenal?80:100)/100)
 const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
@@ -354,7 +354,7 @@ class Run {
     if(this.guild&&role==='sap'){
       f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
       if(this.sector===31&&this.seq===6)f.z=.07
-      f.ammo=sapAmmo;f.shotCost=this.heavyCost;f.aimAt=this.time+.75
+      f.shotCost=sapShotDamage;f.aimAt=this.time+(sapFirstHit-sapWarningTime)
     }else if(this.guild&&role==='bard'){
       // Two more songs each need 3s of recharge and 4s of singing.
       // Give every wave the same 16s walk, including a 2s margin.
@@ -413,7 +413,7 @@ class Run {
         if(this.time<5||(this.sector<33&&role==='heavy'))role=null
         // Replace a grunt, keeping the other specials and row size intact.
         if(!role&&wave<5&&this.bardWave!==wave&&this.time>=this.bardAt)role='bard'
-        if(role==='sap'&&this.foes.filter(a=>a.ammo).length>=2)role=null
+        if(role==='sap'&&this.foes.filter(a=>a.role==='sap').length>=2)role=null
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
@@ -688,12 +688,12 @@ class Run {
         b.songs--;b.singingUntil=this.time+4;this.emit('battleCry',b)
       }
     }
-    for(const f of this.foes)if(f.ammo){
+    let readySap
+    for(const f of this.foes)if(f.role==='sap'){
       if(f.aiming){
         if(this.time+1e-8<f.fireAt)continue
         const hit=Math.round(this.x)===f.target,boost=this.empowered(f)
-        f.aiming=false;f.ammo--;f.aimAt=this.time+(1.65-sapWarningTime)
-        if(!f.ammo)f.speed=f.walk
+        f.aiming=false;f.aimAt=this.time+(sapInterval-sapWarningTime)
         this.emit('sapPop',{x:f.target,hit})
         if(hit){
           const duration=boost?3.75:3
@@ -702,11 +702,15 @@ class Run {
           this.change(-this.contactDamage(f,f.shotCost),f.target,1)
           if(this.over)return
         }
-      }else if(this.time+1e-8>=f.aimAt&&this.time+1e-8>=this.shotReady&&f.z<.78&&!this.arrows.length){
-        f.target=Math.round(this.x);f.fireAt=this.time+sapWarningTime;f.aiming=true
-        this.shotReady=this.time+1.25
-        this.emit('sapAim',f)
+      }else if(this.time+1e-8>=f.aimAt&&(!readySap||f.aimAt<readySap.aimAt)){
+        readySap=f
       }
+    }
+    // Give the longest-waiting shooter the next warning slot.
+    if(readySap&&this.time+1e-8>=this.shotReady&&!this.arrows.length){
+      readySap.target=Math.round(this.x);readySap.fireAt=this.time+sapWarningTime;readySap.aiming=true
+      this.shotReady=this.time+sapInterval
+      this.emit('sapAim',readySap)
     }
   }
   get chillPercent(){return this.chills.length*(this.finalPick==='weaker2'?5:10)}
@@ -1928,7 +1932,7 @@ function enemyLesson(){
  if(target&&teach(id,target))banner=0
 }
 const lessons={
- sapIntro:['Sapshooter','Dodge up to three sap shots!','Each hits as hard as a Heavy','and slows fire by 10% for 3s.'],
+ sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
  towerCapture:['Meet the Rangers','Surviving Rangers fortify towers.','Shoot an empty tower to capture','it until the next wave.'],
@@ -3219,7 +3223,7 @@ function ranger(f,k,size,home){
     poly('#ffb51f',10,-86,38,-111,27,-95)
     oval(12,-86,6,6,'#ffdd35')
    }else poly(trim,10,-87,20,-105,39,-111,32,-96)
-   if(sap&&f.ammo){
+   if(sap){
     line(ink,12,-36,-46,0,-30,36,-46)
     line('#d48121',6,-36,-46,0,-30,36,-46)
     line('#fff9da',3,-36,-46,0,-50,36,-46)
@@ -3239,12 +3243,6 @@ function ranger(f,k,size,home){
  })
 }
 function guildMarks(f,x,y,size){
- if(f.ammo){
-  for(let i=0;i<sapAmmo;i++){
-   oval(x+i*9-9,y-size-9,4.5,4.5,ink)
-   if(i<f.ammo)oval(x+i*9-9,y-size-9,3,3,'#ffbc1a')
-  }
- }
  if(f.role==='bard'&&(f.songs||f.singingUntil)){
   const active=f.singingUntil>run.time
   const p=active?(f.singingUntil-run.time)/4:1-(f.nextSong-run.time)/(f.protectedSong?2:3)
@@ -3407,7 +3405,7 @@ let showcaseNumber=rollMenuGate(0)
 function attract(){
  const pair=(x,z,role='grunt')=>{
   for(const side of [-1,1])enemy({x:x*side,z,role,seed:floor(z*100)+side,
-   ammo:role==='sap'?sapAmmo:0,heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
+   heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
  }
  const inset=min(.052,topGap*.001)
  if(guildRoad)pair(.31,.138+inset*.95)
@@ -3418,7 +3416,7 @@ function attract(){
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
  enemy({x:0,z:.296+inset,role:guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
  pair(.252,.389+inset*.72,guildRoad?'sap':'summoned')
- enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt',ammo:guildRoad?sapAmmo:0},true)
+ enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt'},true)
  pair(.29,.544+inset*.35,guildRoad?'grunt':frozenRoad?'walker':'runner')
  pair(.244,.697+inset*.2,frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)

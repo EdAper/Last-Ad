@@ -600,7 +600,7 @@ function ranger(f,k,size,home){
     poly('#ffb51f',10,-86,38,-111,27,-95)
     oval(12,-86,6,6,'#ffdd35')
    }else poly(trim,10,-87,20,-105,39,-111,32,-96)
-   if(sap&&f.ammo){
+   if(sap){
     line(ink,12,-36,-46,0,-30,36,-46)
     line('#d48121',6,-36,-46,0,-30,36,-46)
     line('#fff9da',3,-36,-46,0,-50,36,-46)
@@ -620,12 +620,6 @@ function ranger(f,k,size,home){
  })
 }
 function guildMarks(f,x,y,size){
- if(f.ammo){
-  for(let i=0;i<sapAmmo;i++){
-   oval(x+i*9-9,y-size-9,4.5,4.5,ink)
-   if(i<f.ammo)oval(x+i*9-9,y-size-9,3,3,'#ffbc1a')
-  }
- }
  if(f.role==='bard'&&(f.songs||f.singingUntil)){
   const active=f.singingUntil>run.time
   const p=active?(f.singingUntil-run.time)/4:1-(f.nextSong-run.time)/(f.protectedSong?2:3)
@@ -788,7 +782,7 @@ let showcaseNumber=rollMenuGate(0)
 function attract(){
  const pair=(x,z,role='grunt')=>{
   for(const side of [-1,1])enemy({x:x*side,z,role,seed:floor(z*100)+side,
-   ammo:role==='sap'?sapAmmo:0,heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
+   heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
  }
  const inset=min(.052,topGap*.001)
  if(guildRoad)pair(.31,.138+inset*.95)
@@ -799,7 +793,7 @@ function attract(){
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
  enemy({x:0,z:.296+inset,role:guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
  pair(.252,.389+inset*.72,guildRoad?'sap':'summoned')
- enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt',ammo:guildRoad?sapAmmo:0},true)
+ enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt'},true)
  pair(.29,.544+inset*.35,guildRoad?'grunt':frozenRoad?'walker':'runner')
  pair(.244,.697+inset*.2,frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)

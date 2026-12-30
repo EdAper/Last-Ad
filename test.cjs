@@ -1123,7 +1123,7 @@ console.log('Passed mastery token migration and full sector totals.')
  const add=(role,x=0)=>r.addGuard({x,z:.1,speed:.17,hp:100,cost:4,seed:1},role)
  add('bard');add('sap');add('grunt',-2)
  const [b,s,g]=r.foes
- assert.equal(b.speed,0);assert.equal(s.ammo,3)
+ assert.equal(b.speed,0)
  r.time=1.5;r.guildTick();assert(s.aiming&&s.target===0)
  r.time=2;r.guildTick();assert(r.empowered(s)&&!r.empowered(g))
  r.time=2.5;r.guildTick()
@@ -1131,7 +1131,7 @@ console.log('Passed mastery token migration and full sector totals.')
  assert.equal(r.fireRate,.9)
  r.time=4;r.guildTick();assert(s.aiming)
  r.time=5;r.guildTick();assert.equal(r.sap.length,2);assert.equal(r.fireRate,.8)
- assert.equal(s.ammo,1);assert.equal(s.speed,s.walk*.60)
+ assert.equal(s.speed,s.walk*.60)
  r.time=6;r.guildTick();assert(!r.empowered(s));assert.equal(b.speed,(1-.085)/16)
  r.time=6.25;r.guildTick();assert.equal(r.fireRate,.9)
  r.x=-1;r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,1)
@@ -1200,8 +1200,8 @@ for(const count of [25,100,335])for(const cost of [3,4]){
  r.addGuard({x:0,z:.1,speed:.18,hp:100,cost,seed:2},'sap')
  const f=r.foes[0]
  assert.equal(f.speed,.18*.60)
- for(const t of [.75,1.75,2.4,3.4,4.05,5.05])r.time=t,r.guildTick()
- assert.equal(r.count,count-15);assert.equal(f.speed,.18);assert.equal(f.ammo,0)
+ for(const t of [.85,1.85,2.1,3.1,3.35,4.35])r.time=t,r.guildTick()
+ assert.equal(r.count,count-15);assert.equal(f.speed,.18*.60)
 }
 data.clear();test=load()
 test('unlock(30);clearSector(30);beginShow();advanceShow(3);continueToken()')
@@ -1355,27 +1355,27 @@ for(const n of [32,35]){
  bard.z=.4;r.boss.z=.39;r.advance(.25)
  assert(r.boss.z<bard.z)
 }
-// Sap shot strength follows a Heavy of the same wave. Contact remains normal.
+// Sap shots deal 5 in every wave and lane layout, or 7 during Battle Cry. Contact remains normal.
 for(const stage of [32,35])for(const wave of [1,2,3,4])for(const singing of [true,false]){
  const r=isolated(stage);r.count=100;r.wave=wave
  const cost=wave>2?4:3
  const add=role=>r.addGuard({x:.19,z:.1,hp:40,speed:.17,cost,seed:1},role)
- add('heavy');const heavy=r.foes.pop()
  if(singing){add('bard');r.foes[0].singingUntil=6}
  add('sap')
  const sap=r.foes.at(-1),mult=singing?1.25:1
- assert.equal(sap.shotCost,heavy.cost)
+ const shot=5
+ assert.equal(sap.shotCost,shot)
  for(let i=0;i<3;i++){
-  r.time=.75+i*1.65;r.guildTick();assert(sap.aiming)
-  r.time+=.99;r.guildTick();assert.equal(sap.ammo,3-i)
-  r.time+=.01;r.guildTick();assert.equal(sap.ammo,2-i)
-  assert.equal(r.count,100-(i+1)*Math.ceil(heavy.cost*mult))
+  r.time=.85+i*1.25;r.guildTick();assert(sap.aiming)
+  r.time+=.99;r.guildTick();assert(sap.aiming)
+  r.time+=.01;r.guildTick();assert(!sap.aiming)
+  assert.equal(r.count,100-(i+1)*(singing?7:5))
   assert.equal(r.sap.at(-1).duration,singing?3.75:3)
  }
  r.shot=999;sap.z=.9999;r.advance(.01)
- assert.equal(r.count,100-3*Math.ceil(heavy.cost*mult)-Math.ceil(cost*mult))
+ assert.equal(r.count,100-3*(singing?7:5)-Math.ceil(cost*mult))
 }
-console.log('Passed three boosted sap shots, Heavy damage and normal collision.')
+console.log('Passed three boosted sap shots, flat damage and normal collision.')
 data.clear()
 test=load()
 test('unlock(44)')
@@ -1385,3 +1385,38 @@ for(const n of [5,15,20,30,35,44]){
  test('leaveGrid()');assert.equal(test('mode'),'won')
 }
 console.log('Passed current-sector grid selection on stage clears and replays.')
+// A surviving Sapshooter never runs out of shots. Each stack expires separately.
+{
+ const r=isolated(31)
+ r.count=100
+ r.addGuard({x:0,z:.07,speed:.17,hp:40,cost:3,seed:0},'sap')
+ for(let i=0;i<12;i++){
+  r.time=.85+1.25*i;r.guildTick()
+  assert(r.foes[0].aiming)
+  r.time+=1;r.guildTick()
+  assert.equal(r.count,100-5*(i+1))
+  assert.equal(r.sap.length,Math.min(i+1,3))
+  assert.equal(r.fireRate,1-Math.min(i+1,3)*.1)
+ }
+ r.time+=1.8;r.guildTick();assert.equal(r.fireRate,.9)
+ r.x=-1;r.time+=1.6;r.guildTick();assert.equal(r.fireRate,1)
+}
+{
+ const r=isolated(31);r.count=100;r.shot=999
+ r.addGuard({x:0,z:.07,speed:.17,hp:40,cost:3,seed:0},'sap')
+ let hits=0;r.emit=(event,v)=>{if(event==='sapPop'&&v.hit)hits++}
+ step(r,10)
+ assert.equal(hits,6);assert.equal(r.foes.length,0);assert.equal(r.count,100-5*hits-3)
+ console.log('Stage 31 full approach:',hits,'shots and 3 contact damage.')
+}
+for(const num of [1,2]){
+ const r=isolated(31),times=[],order=[]
+ r.count=100;r.shot=999
+ for(let i=0;i<num;i++)r.addGuard({x:0,z:.07,speed:.17,hp:40,cost:3,seed:i},'sap')
+ r.emit=(event,f)=>{if(event==='sapAim')order.push(f.seed);if(event==='sapPop')times.push(r.time)}
+ step(r,8.2)
+ assert.equal(times.length,6)
+ times.forEach((time,i)=>assert(Math.abs(time-(1.85+1.25*i))<1e-6))
+ assert.deepEqual(order,[0,1%num,0,1%num,0,1%num])
+}
+console.log('Passed first impact at 1.85s and repeat impacts every 1.25s.')
