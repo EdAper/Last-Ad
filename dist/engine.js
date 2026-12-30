@@ -20,7 +20,7 @@ const campaign=[
  ['First Frost','Frost Walkers leave fast ice behind.','h....h...r..'],
  ['Cold Snap','Watch for shields on the ice.','hr...r..h...'],
  ['Snow Patrol','Summoners return behind shields.','rs...h..sr...'],
- ['Snowbow Isles','Dodge snowballs to avoid Chill.','r..h.s...rh..'],
+ ['Snowmen Outposts','Dodge snowballs to avoid Chill.','r..h.s...rh..'],
  ['Glacier Run','Two shields can break at once.','R...h...s.r..'],
  ['Slipstream','Walkers speed up summoned troops.','hs...h.s...r.'],
  ['Whiteout','Pairs of Walkers extend the ice.','H....sr...h..'],
@@ -35,12 +35,12 @@ const campaign=[
  ['Battle of the Bands','Strike when the Bard starts walking.','.......p..........'],
  ['Back in Armor','Break the Heavy before the next shot.','...h..p.....h...'],
  ['Double Trouble','Watch for empowered sap shots.','....p...h.p.......'],
- ['Watchtower Siege','Shoot empty towers to capture them.','...p.......h...p...'],
+ ['Ranger Watchtowers','Defeat the Rangers and take their towers.','...p.......h...p...'],
  ['Wooden Wall','Bards rally a line of armored Heavies.','....h...p.h......'],
  ['Target Practice','Dodge paired shots between gates.','...P....p..h.p...'],
  ['Encore!','Catch the Bard before its second song.','....p...h....p...'],
  ['Heavy Metal','Heavy armor shields the band.','...h..p....h....'],
- ['Fortress Defense','Survivors fortify their towers.','....p....h..p.....'],
+ ['Ranger Stronghold','Surviving Rangers fortify each tower.','....p....h..p.....'],
  ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p......P..h....'],
  ['The Ambush','Heavies lead pairs of Sapshooters.','...hP.....p.h....'],
  ['Rhythm and Bruise','Stop the Bard behind the front line.','....h.p.......p...h..'],
@@ -53,7 +53,7 @@ const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
     this.guild=sector>=31&&sector<=44
-    this.sap=[];this.bardWave=0;this.shotReady=0;this.cryCarry=0
+    this.sap=[];this.bardWave=0;this.shotReady=0
     this.frozen=sector>=16&&sector<=30
     this.blizzard=sector===30
     this.chills=[];this.trails=[];this.breakTime=0
@@ -644,11 +644,8 @@ class Run {
       this.foes.some(b=>b.role==='bard'&&b.hp>0&&b.singingUntil>this.time&&this.laneOf(b)===this.laneOf(f))
   }
   contactDamage(f){
-    if(!this.empowered(f))return f.cost
-    this.cryCarry+=f.cost*.25
-    const bonus=Math.floor(this.cryCarry)
-    this.cryCarry-=bonus
-    return f.cost+bonus
+    // Resolve each hit independently, including the first shot of a song.
+    return this.empowered(f)?Math.ceil(f.cost*1.25):f.cost
   }
   guildTick(){
     while(this.sap.length&&this.sap[0].end<=this.time+1e-8)this.sap.shift()

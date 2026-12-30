@@ -308,7 +308,7 @@ function sectorSelect(){
    }else if(!open)lockIcon(x,y+17,.73,snow)
    action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
-  text(sectorPage===2?'Red = Watchtowers   •   45 coming soon':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
+  text(sectorPage===2?'Red = Ranger Watchtowers  •  45 coming soon':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
   text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
   pill('Back',-102,209,104,leaveGrid)
   if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
@@ -329,7 +329,11 @@ function instructions(){
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
    ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
    ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
-   ['5 LANES','Archers: +2 normal, 0 Berserk.','Boss: 3 kills give a DMG gate.']
+   (pausedFrom==='home'?homePage()===2:run?.guild)
+    ?['5 LANES','Rangers: +2 normal, 0 Berserk.','Shoot to claim empty towers.']
+    :(pausedFrom==='home'?homePage()===1:run?.frozen)
+    ?['5 LANES','Snowmen: +2 normal, 0 Berserk.','Snowballs stack Chill for 5s.']
+    :['5 LANES','Archers: +2 normal, 0 Berserk.','Boss: 3 kills give a DMG gate.']
   ]
   let y=-199
   rows.forEach(([name,...lines],i)=>{
@@ -530,7 +534,7 @@ function boostPanel(){
  modal(()=>{
   panelBase(588)
   const n=run.sector,bonus=troopBonus(n),cost=totalCost()
-  text('Stage '+n+'  '+sectorInfo(n)[0],-153,-253,sectorInfo(n)[0].length>11?12.5:14,snow,ink,4,.6,'left')
+  text('Stage '+n+'  '+sectorInfo(n)[0],-153,-253,(n===20||n===35||n===40)?11:sectorInfo(n)[0].length>11?12.5:14,snow,ink,4,.6,'left')
   wallet(96,-254)
   challengeRow(n,bonus)
   for(const key of ['rush','troops']){
@@ -595,11 +599,11 @@ const lessons={
  sapIntro:['Sapshooter','Dodge the two amber shots.','Each hits like a Forest Imp and','slows fire by 10% for 3s.'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
- towerCapture:['Watchtower Siege','Survivors fortify the tower.','Shoot an empty tower to claim','its firepower until the next wave.'],
+ towerCapture:['Meet the Rangers','Surviving Rangers fortify towers.','Shoot an empty tower to capture','it until the next wave.'],
  shieldedRunner:['Shielded Runner','The blue bar shows shield HP.','Once the shield breaks, this','Runner sprints at double speed!'],
  frostWalker:['Frost Walker','Enemies move faster on its ice.','Take out the Walker and the trail','melts away in 2 seconds.'],
  returningSummoner:['Summoners return!','New hat, same tricks. Stop the','Summoner before it calls in','reinforcements.'],
- snowArcher:['Archers upgraded!','Archers now fire snowballs.','Each hit cuts fire rate by 10%','for 5 seconds. Hits stack!'],
+ snowArcher:['Meet the Snowmen','Snowmen fire snowballs that','apply Chill. Each hit slows fire','by 10% for 5s. Hits stack!'],
  farm:['Grow your squad','Drag or tap to move. Fire four shots','at +1 to gain a soldier. Move back','to the middle to fight enemies.'],
  lock:['The Big Boy Gate','Deal 1,000 damage to +99 to gain','99 soldiers and a power-up choice.','Use it before earning another.'],
  number:['Flip the gate','Shoot the red number past zero.','Keep firing up to +14, then be in','its lane when it reaches you.'],

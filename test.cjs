@@ -1355,3 +1355,18 @@ for(const n of [32,35]){
  bard.z=.4;r.boss.z=.39;r.advance(.25)
  assert(r.boss.z<bard.z)
 }
+// A fresh song must affect the first hit. No fractional damage transfers.
+for(const [cost,boosted] of [[3,4],[4,5]])for(const singing of [true,false]){
+ const r=isolated(32);r.count=25
+ if(singing)r.addGuard({x:0,z:.1,hp:40,speed:.17,cost,seed:1},'bard')
+ r.addGuard({x:.19,z:.1,hp:40,speed:.17,cost,seed:2},'sap')
+ const damage=singing?boosted:cost
+ for(const t of [1.5,2,2.5]){r.time=t;r.guildTick()}
+ assert.equal(r.count,25-damage)
+ assert.equal(r.sap[0].duration,singing?3.75:3)
+ for(const t of [4,5]){r.time=t;r.guildTick()}
+ assert.equal(r.count,25-2*damage)
+ r.shot=999;r.foes.at(-1).z=.9999;r.advance(.01)
+ assert.equal(r.count,25-3*damage)
+}
+console.log('Passed per-hit rounding for both Sapshooter arrows and contact damage.')
