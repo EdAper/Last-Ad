@@ -578,14 +578,14 @@ function rememberLesson(id){
  try{localStorage.setItem(lessonKey,JSON.stringify([...seenLessons]))}catch{}
 }
 const enemyLessons={
- 31:['sapIntro','sap'],32:['heavyReturn','heavy'],35:['towerIntro','archer'],
+ 31:['sapIntro','sap'],32:['bard32Song','bard'],33:['armor33','heavy'],35:['towerCapture','archer'],
  16:['shieldedRunner','shard'],
  17:['frostWalker','walker'],
  19:['returningSummoner','summoner'],
  20:['snowArcher','archer']
 }
 function enemyLesson(){
- const lesson=run.sector===32&&seenLessons.has('heavyReturn')?['bardIntro','bard']:enemyLessons[run.sector]
+ const lesson=enemyLessons[run.sector]
  if(!lesson||mode!=='play'||run.over||seenLessons.has(lesson[0]))return
  const [id,role]=lesson
  const target=role==='archer'?run.archers[0]:run.foes.find(f=>f.role===role&&f.z>=.035)
@@ -593,9 +593,9 @@ function enemyLesson(){
 }
 const lessons={
  sapIntro:['Sapshooter','Dodge the two amber shots.','Each hits like a Forest Imp and','slows fire by 10% for 3s.'],
- bardIntro:['Battle Bard','Inspires enemies to deal 25%','more damage. Silence the Bard','to end the song!'],
- heavyReturn:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
- towerIntro:['Watchtower Siege','Dodge arrows from the flanks.','Each wave adds an archer to','each tower. Survivors keep firing!'],
+ bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
+ armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
+ towerCapture:['Watchtower Siege','Survivors fortify the tower.','Shoot an empty tower to claim','its firepower until the next wave.'],
  shieldedRunner:['Shielded Runner','The blue bar shows shield HP.','Once the shield breaks, this','Runner sprints at double speed!'],
  frostWalker:['Frost Walker','Enemies move faster on its ice.','Take out the Walker and the trail','melts away in 2 seconds.'],
  returningSummoner:['Summoners return!','New hat, same tricks. Stop the','Summoner before it calls in','reinforcements.'],

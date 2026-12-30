@@ -128,6 +128,13 @@ for(const sector of [5,10,20,40])for(const lane of [-2,2]){
  assert.equal(shots.length,8)
  assert(shots.every(v=>v.x===lane&&!v.hit))
  r.flank(lane)
+ if(r.guild){
+  assert(r.towers.find(t=>t.x===lane).friendly)
+  assert.equal(r.foes.at(-1).x,0)
+  r.foes=[];r.boss={x:0,z:.35,boss:true,hp:1000}
+  step(r,.5);assert.equal(r.boss.hp,960)
+  continue
+ }
  const guard=r.targets(lane)[0];r.fire()
  assert(guard.hp<guard.max)
  r.foes=[]
@@ -1125,9 +1132,9 @@ console.log('Passed mastery token migration and full sector totals.')
  r.time=4;r.guildTick();assert(s.aiming)
  r.time=5;r.guildTick();assert.equal(r.sap.length,2);assert.equal(r.fireRate,.8)
  assert.equal(s.ammo,0);assert.equal(s.speed,s.walk)
- r.time=6;r.guildTick();assert(!r.empowered(s));assert.equal(b.speed,.17*.78)
+ r.time=6;r.guildTick();assert(!r.empowered(s));assert.equal(b.speed,(1-.085)/16)
  r.time=6.25;r.guildTick();assert.equal(r.fireRate,.9)
- r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,0)
+ r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,1)
  r.strike([b],1000);assert(!r.empowered(s));assert.equal(r.bardReady,16)
  r.wave=3;r.seq=6;r.spawn(0,2,3);assert(!r.foes.some(f=>f.role==='bard'))
  r.time=16;r.seq=6;r.spawn(0,2,3);assert.equal(r.foes.filter(f=>f.role==='bard').length,1)
@@ -1185,7 +1192,7 @@ for(let n=31;n<=44;n++){
   r.tick(1/60)
   for(const f of r.foes)roles.add(f.role)
  }
- assert(roles.has('sap'));assert.equal(roles.has('heavy'),n>=32)
+ assert(roles.has('sap'));assert.equal(roles.has('heavy'),n>=33);if(n===32)assert(roles.has('bard'))
 }
 for(const count of [25,100,335])for(const cost of [3,4]){
  const r=new Run(31)
@@ -1204,3 +1211,85 @@ assert(test('homeStage()===31&&homePage()===2'))
 test('unlock(44);clearSector(44);start(45)')
 assert(test('!mapOpen(45)&&currentStage()===44&&!pendingSector&&sectorStats(2).cleared===14'))
 console.log('Passed Guild attacks, buffs, tower timing, sector unlock and Stage 45 lock.')
+// Peak occupancy persists per flank. Damage carries through small hits.
+for(const stage of [35,40]){
+ for(let level=1;level<=5;level++){
+  const r=isolated(stage),[t,other]=r.towers
+  for(let w=2;w<=level;w++){
+   r.strike(r.targets(2),10000)
+   r.wave=w;r.reinforce()
+  }
+  assert.equal(t.level,level);assert.equal(other.level,1)
+  const a=r.targets(-2)[0],hp=a.hp
+  for(let i=0;i<100;i++)r.strike([a],1)
+  assert.equal(hp-a.hp,[0,100,85,70,60,50][level])
+  r.strike(r.targets(-2),99999)
+  assert.equal(r.targets(-2)[0],t)
+  const kills=r.kills
+  r.strike([t],t.max-1);assert(!t.friendly)
+  r.strike([t],1);assert(t.friendly);assert.equal(r.kills,kills)
+  r.flank(-2);r.flank(2);assert.deepEqual(r.foes.map(f=>f.x),[0,2])
+  r.towerFire(.01);assert.equal(r.foes[0].hp,r.foes[0].max-40)
+  r.foes=[]
+  if(level<5){
+   r.time=14*level-.01;r.shot=100;r.tick(.02)
+   assert(!t.friendly);assert.equal(t.level,level);assert.equal(t.hp,t.max)
+   assert(r.archers.some(a=>a.x===-2));assert(r.foes.some(f=>f.x===-2))
+  }
+ }
+ const r=isolated(stage)
+ r.addGuard({x:0,z:.1,speed:.2,hp:100,cost:3,seed:1},'bard')
+ const b=r.foes[0],a=r.archers[0]
+ b.protectedSong=false;b.songs=0;b.singingUntil=4;r.shot=999;r.count=100;r.volley=.88
+ r.tick(.4);assert(Math.abs(a.cool-1.8)<1e-8);assert(Math.abs(r.volley-.38)<1e-8)
+ a.cool=0;r.volley=0;step(r,1);assert.equal(r.count,75)
+ r.strike([b],10000);assert(!r.towerSong)
+ const before=a.cool;r.tick(.1);assert(Math.abs(before-a.cool-.1)<1e-8)
+}
+console.log('Passed tower fortification, capture, flank diversion, reclaim and Bard fire rate.')
+for(const n of [32,35,40]){
+ const r=isolated(n)
+ r.shot=999
+ for(const [role,x] of [['bard',0],['grunt',.19],['grunt',-2]])r.addGuard({x,z:.15,speed:.17,hp:100,cost:4,seed:1},role)
+ const [b,g,far]=r.foes
+ const immune=()=>{
+  assert(b.protectedSong);assert(!r.targets(0).includes(b))
+  for(const weapon of ['laser','shotgun','minigun',null])r.volleyDamage([b],10000,weapon)
+  assert.equal(b.hp,b.max)
+ }
+ immune()
+ r.time=2;r.guildTick();immune()
+ assert.equal(r.contactDamage(g),5);assert.equal(r.contactDamage(far),4)
+ r.advance(.1)
+ assert(Math.abs(g.z-.15-.017*1.28)<1e-8);assert(Math.abs(far.z-.167)<1e-8)
+ r.time=5.99;r.guildTick();immune()
+ r.time=6;r.guildTick();assert(!b.protectedSong&&b.speed>0&&!r.empowered(g))
+ assert(r.targets(0).includes(b))
+ r.time=9;r.guildTick();assert(r.empowered(g))
+ r.strike([b],999);assert(!r.empowered(g)&&!r.towerSong)
+ const z=g.z;r.advance(.1);assert(Math.abs(g.z-z-.017)<1e-8)
+}
+console.log('Passed Bard protection, matching lane haste, and second-song interruption.')
+// An untouched Bard finishes all three songs, then collides like a grunt.
+for(const fps of [20,60,120])for(const wave of [1,2,3,4]){
+ const r=isolated(32),songs=[],cost=wave>2?4:3
+ r.shot=999;r.count=50
+ r.emit=k=>{if(k==='battleCry')songs.push(r.time)}
+ r.addGuard({x:0,z:0,speed:.157+wave*.013,hp:40,cost,seed:2},'bard')
+ const b=r.foes[0]
+ for(let i=0;i<fps*23&&r.foes.length;i++)r.tick(1/fps)
+ assert.equal(songs.length,3)
+ assert(r.time-songs[2]>5.5&&Math.abs(r.time-22)<.15)
+ assert(!r.foes.length&&!b.songs&&!b.singingUntil)
+ assert.equal(r.count,50-cost);assert.equal(r.bardReady,r.time+7)
+ // Force contact early during the second song.
+ const a=isolated(32);a.shot=999;a.count=50
+ a.addGuard({x:0,z:0,speed:.2,hp:40,cost,seed:3},'bard')
+ step(a,10)
+ const singer=a.foes[0]
+ assert(singer.singingUntil>a.time)
+ singer.z=.9999;a.tick(.01)
+ assert.equal(a.count,50-cost);assert(!a.foes.length&&!singer.singingUntil)
+ a.tick(.1);assert.equal(a.count,50-cost)
+}
+console.log('Passed three-song timing and normal Bard contact damage, including mid-song.')

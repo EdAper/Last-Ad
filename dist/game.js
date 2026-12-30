@@ -619,7 +619,13 @@ function guildMarks(f,x,y,size){
  }
  if(f.role==='bard'&&(f.songs||f.singingUntil)){
   const active=f.singingUntil>run.time
-  const p=active?(f.singingUntil-run.time)/4:1-(f.nextSong-run.time)/(f.songs===2?2:3)
+  const p=active?(f.singingUntil-run.time)/4:1-(f.nextSong-run.time)/(f.protectedSong?2:3)
+  if(f.protectedSong){
+   const r=size*.61,cy=y-size*.51
+   oval(x,cy,r,r,'#b760ff20')
+   c.beginPath();c.arc(x,cy,r,0,TAU);c.strokeStyle='#ffb2ff';c.lineWidth=1.6;c.stroke()
+   oval(x-21,y-size-8,8,8,ink);lockIcon(x-21,y-size-8,.78,'#ffceff')
+  }
   rect(x-16,y-size-11,32,6,ink,3)
   rect(x-15,y-size-10,30*clip(p,0,1),4,active?yellow:'#fb86ff',2)
  }
@@ -827,6 +833,7 @@ function shatterSound(volume){
  }
 }
 function emit(kind,v){
+ if(kind==='capture'){tones([523,784,1047],.064,.25,.07);return}
  if(kind==='battleCry'){
   // Plucked strings, staggered like one strum.
   for(const [i,hz] of [196,294,392,494,588].entries()){
@@ -956,21 +963,107 @@ function guildArcher(x,y,scale,a){
   poly('#fff',0,5-draw*7,-5,-3-draw*7,5,-3-draw*7)
  })
 }
+// Static side profiles. Local +X points toward the center of the bridge.
+function towerGuard(id,side){
+ at(-side*6,-40,side,()=>{
+  const steel='#293753',black='#111831',white='#f7ffff',cyan='#57fffb'
+  const suit=['#227bff','#0acd52','#ffad17','#ff3494','#f4ca87','#586686','#ff8834','#c2eeff','#ff4921','#ffb020','#203551','#b231fd'][id]
+  const accent=id===8?yellow:id===11?'#ff54ff':cyan
+  for(const x of [-11,6])rect(x,-11,13,12,steel,4,ink,2)
+  rect(-15,-31,31,23,grad(-31,23,white,suit,black),8,ink,3)
+  if(id<4){
+   rect(-22,-59,43,34,grad(-59,34,white,suit,suit,steel),12,ink,3)
+   rect(4,-45,21,17,black,5,ink,2)
+   rect(16,-42,5,10,cyan,2)
+   if(!id)for(const x of [-9,-1])line(white,3,x,-58,x+1,-43)
+   if(id===1)poly(white,-6,-56,-3,-50,4,-50,-1,-46,1,-39,-6,-43,-12,-39,-11,-46,-16,-50,-9,-50)
+   if(id===2)poly(white,-6,-56,1,-56,-5,-49,2,-49,-10,-38,-7,-46,-13,-46)
+   if(id===3){for(const x of [-10,-3])oval(x,-50,5,5,white);poly(white,-15,-49,2,-49,-6,-39)}
+   rect(-24,-45,51,5,suit,2,ink,1.6)
+   oval(-13,-36,6,6,steel);oval(-13,-36,3,3,suit)
+  }else if(id<=6||id===9){
+   const corgi=id===6,pizza=id===9
+   if(pizza){
+    poly(ink,-30,-57,30,-57,0,-3)
+    poly('#ffb622',-26,-55,26,-55,0,-7)
+    rect(-31,-63,62,13,grad(-63,13,'#fffc93','#ff9e23','#b14614'),6,ink,2)
+    for(const x of [-19,18])oval(x,-47,5,5,'#e51e24')
+   }
+   at(pizza?2:0,pizza?-6:0,pizza?.71:1,()=>{
+    const fur=pizza?'#ffe699':suit
+    if(corgi)for(const x of [-17,12]){
+     poly(ink,x-7,-46,x,-68,x+10,-45)
+     poly('#ffa446',x-4,-46,x,-63,x+7,-46)
+     poly('#ffcad4',x-2,-49,x,-58,x+4,-49)
+    }
+    oval(0,-41,23,19,ink);oval(0,-41,21,17,grad(-58,34,white,fur,fur,'#8d4727'))
+    if(!corgi)oval(-15,-45,8,12,id===5?black:'#59373c')
+    oval(11,-42,7,8,white);oval(13,-42,5,6,black);oval(15,-44,2,2,white)
+    oval(17,-33,11,7,corgi?white:'#654848');oval(24,-36,5,4,black)
+    rect(-14,-26,31,6,corgi?'#00bd69':id===5?cyan:'#ff2334',3,ink,1)
+   })
+  }else if(id===10){
+   oval(0,-39,22,22,ink);oval(11,-37,13,15,white)
+   oval(16,-40,4,6,black);oval(17,-42,1.5,2,white)
+   poly('#ffb622',18,-37,32,-33,18,-30)
+   line(yellow,4,-15,-39,-15,-53,-6,-60,5,-60,13,-55)
+   oval(-13,-41,10,11,yellow);oval(-13,-41,7,8,'#1475e9')
+   rect(-18,-25,35,6,'#ff3444',3)
+  }else{
+   line(ink,3,-8,-57,-10,-64);oval(-10,-64,4,4,accent)
+   rect(-22,-58,44,34,grad(-58,34,white,suit,suit,steel),9,ink,3)
+   rect(2,-50,23,22,black,5);rect(14,-46,5,13,accent,2)
+   rect(-22,-48,12,17,black,4);rect(-20,-45,8,11,accent,2)
+  }
+  // A braced rifle with the muzzle in line with the outgoing tracer.
+  rect(0,-23,53,11,steel,3,ink,2)
+  rect(7,-24,22,12,grad(-24,12,'#7996d6',steel),3,ink,2)
+  rect(43,-24,7,13,yellow,2,ink,1)
+  rect(-12,-24,25,13,suit,6,ink,2)
+  oval(11,-17,7,7,ink);oval(11,-18,5,5,'#516689')
+ },1)
+}
+function towerStatus(t,x,y,d){
+ const w=max(62,d*.93),cx=x+t.x*w*.20
+ const end=run.wave===5,seconds=max(0,run.wave*14-run.time)
+ const warning=!end&&seconds<=3
+ const color=warning?'#ff9863':'#ffed88'
+ const label=end?'FINAL':(seconds<=3?(Math.ceil(seconds*10)/10).toFixed(1):Math.ceil(seconds))+'s'
+ rect(cx-w/2,y+1,w,33,ink,8)
+ rect(cx-w/2+2,y+3,w-4,14,'#21416a',5)
+ if(t.hp<t.max)rect(cx-w/2+2,y+3,(w-4)*(1-t.hp/t.max),14,'#2fe3d8',5)
+ text(t.friendly?'ALLY':t.hp+' HP',cx,y+10,12,snow,ink,2.5)
+ if(!end){
+  oval(cx-16,y+25,6,6,color);oval(cx-16,y+25,4.5,4.5,ink)
+  line(color,1.5,cx-16,y+21,cx-16,y+25,cx-13,y+26)
+ }
+ text(label,cx+(end?0:7),y+25,12,color)
+}
 function watchtower(x,y,d,crew){
+ const t=run.towers.find(t=>t.x===(x<0?-2:2)),song=crew.length&&run.towerSong
+ const [dark,mid,lit]=[null,['#85412b','#d78343','#ffbc5d'],['#524860','#918996','#ded6bf'],['#283c62','#6484a5','#d2f5ff'],['#a84d09','#ffa909','#fff79b'],['#1756b3','#09d8fc','#edffff']][t.level]
+ const beam=t.tracer
+ if(beam&&run.time-beam.at<.14){
+  const yy=floorY(beam.z),xx=laneX(beam.x,yy)
+  line('#197cff99',6,x-Math.sign(t.x)*d*.47,y-d*.575,xx,yy-10)
+  line('#aaffff',2,x-Math.sign(t.x)*d*.47,y-d*.575,xx,yy-10)
+  sparkle(xx,yy-10,9,snow)
+ }
  at(x,y,d/100,()=>{
   // Open timber deck. The rear rail stays visible when the crew is gone.
   for(const sign of [-1,1]){
    line(ink,12,sign*32,-2,sign*26,-36)
-   line('#a4522d',7,sign*32,-2,sign*26,-36)
+   line(dark,7,sign*32,-2,sign*26,-36)
    line(ink,8,sign*29,-4,-sign*27,-35)
-   line('#e58a42',4,sign*29,-4,-sign*27,-35)
-   rect(sign*39-4,-68,8,32,'#85412b',2,ink,2)
+   line(mid,4,sign*29,-4,-sign*27,-35)
+   rect(sign*39-4,-68,8,32,dark,2,ink,2)
    poly(ink,sign*39,-80,sign*46,-67,sign*32,-67)
-   poly('#ffcc4e',sign*39,-76,sign*43,-68,sign*35,-68)
+   poly(lit,sign*39,-76,sign*43,-68,sign*35,-68)
   }
-  rect(-42,-59,84,6,'#c16c36',2,ink,2)
+  rect(-42,-59,84,6,mid,2,ink,2)
   poly(ink,-50,-39,-39,-52,39,-52,50,-39)
-  poly('#ffc675',-46,-39,-37,-49,37,-49,46,-39)
+  poly(lit,-46,-39,-37,-49,37,-49,46,-39)
+  if(t.friendly)towerGuard(equipped,-Math.sign(t.x))
   const front=crew.length===1?1:2,back=crew.length-front
   for(let i=crew.length-1;i>=0;i--){
    const rear=i>=front
@@ -979,13 +1072,29 @@ function watchtower(x,y,d,crew){
    const cx=rear?(i-front-(n-1)/2)*(n===3?31:41):(i-(front-1)/2)*43
    guildArcher(cx,rear?-68:-39,scale*(crew[i].flash>0?1.06:1),crew[i])
   }
-  rect(-49,-40,98,10,'#975037',3,ink,3)
-  rect(-49,-40,98,4,'#ffbc5d',1)
+  rect(-49,-40,98,10,dark,3,ink,3)
+  rect(-49,-40,98,4,lit,1)
   for(let j=-2;j<=2;j++)oval(j*20,-34,1.5,1.5,yellow)
-  poly(ink,-13,-32,13,-32,13,-14,0,-6,-13,-14)
-  poly('#ad2739',-10,-30,10,-30,10,-16,0,-9,-10,-16)
-  poly('#fff1a3',0,-28,6,-20,0,-14,-6,-20)
+  if(t.level>1){
+   for(let j=-2;j<=2;j++){
+    const px=j*19
+    rect(px-9,-43,18,13,mid,2,ink,1.6)
+    rect(px-8,-42,16,3,lit,1)
+    if(t.level===3)oval(px,-35,2,2,lit)
+    if(t.level>=4)poly(lit,px,-49,px+5,-42,px,-34,px-5,-42)
+   }
+  }
+  if(song)for(const side of [-1,1]){
+   const h=-52-(clock*39+(side+1)*12)%48,k=side*52
+   oval(k,h,7,5,ink);oval(k,h,5,4,yellow)
+   line(ink,6,k+3,h,k+3,h-15,k+10,h-12)
+   line(yellow,3,k+3,h,k+3,h-15,k+10,h-12)
+  }
+  poly(ink,-18,-32,18,-32,18,-11,0,-1,-18,-11)
+  poly(t.friendly?'#1276ff':song?'#ffbd00':'#ad2739',-15,-30,15,-30,15,-13,0,-4,-15,-13)
+  text(String(t.level),0,-19,18,snow,ink,3)
  })
+ if(!crew.length)towerStatus(t,x,y,d)
 }
 function archer(a){
  const y=floorY(a.tower?.29:a.z),x=laneX(a.x,y)

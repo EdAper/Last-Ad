@@ -32,15 +32,15 @@ const campaign=[
  ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
  ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.'],
  ['Sticky Situation','Dodge amber shots to keep firing fast.','...p.....p....'],
- ['Battle of the Bands','Silence the Bard to end Battle Cry.','...h.b.p....b.....'],
+ ['Battle of the Bands','Strike when the Bard starts walking.','...b...p....b.....'],
  ['Back in Armor','Break the Heavy before the next shot.','...h..p.....h...'],
  ['Double Trouble','Watch for empowered sap shots.','...bp...h.p...b...'],
- ['Watchtower Siege','Clear archers before more arrive.','...p..b....h...p...'],
+ ['Watchtower Siege','Shoot empty towers to capture them.','...p..b....h...p...'],
  ['Wooden Wall','Bards rally a line of armored Heavies.','...bh...p.h..b...'],
  ['Target Practice','Dodge paired shots between gates.','...P....p..h.p...'],
  ['Encore!','Catch the Bard before its second song.','...bp...h..b.p...'],
  ['Heavy Metal','Heavy armor shields the band.','...hb.p....h.b..'],
- ['Fortress Defense','Stronger towers guard the flanks.','...bp....h..p.b...'],
+ ['Fortress Defense','Survivors fortify their towers.','...bp....h..p.b...'],
  ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p..b...P..h....'],
  ['The Ambush','Heavies lead pairs of Sapshooters.','...hP.....p.h....'],
  ['Rhythm and Bruise','Stop the Bard behind the front line.','...bh.p......bp...h..'],
@@ -48,6 +48,7 @@ const campaign=[
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
+const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
@@ -74,6 +75,7 @@ class Run {
     this.siege=sector%15===0
     if(this.siege){this.initSiege();return}
     for(let i=0;i<3;i++)this.spawn(.21-.115*i,i===0?2:3,1)
+    this.towers=this.guild&&five?[-2,2].map(x=>({x,z:.29,level:1,capture:true})):[]
     if(five){
       this.reinforce()
       this.flank(-2);this.flank(2)
@@ -322,8 +324,10 @@ class Run {
       if(this.sector===31&&this.seq===6)f.z=.07
       f.ammo=2;f.aimAt=this.time+1.5
     }else if(this.guild&&role==='bard'){
-      f.hp*=2;f.walk=f.speed*.78;f.speed=0;f.z=.085
-      f.songs=2;f.nextSong=this.time+2;f.singingUntil=0
+      // Two more songs each need 3s of recharge and 4s of singing.
+      // Give every wave the same 16s walk, including a 2s margin.
+      f.hp*=2;f.speed=0;f.z=.085;f.walk=(1-f.z)/16
+      f.protectedSong=true;f.songs=3;f.nextSong=this.time+2;f.singingUntil=0
       this.bardWave=this.wave
     }else if(this.frozen&&role==='runner'){
       role='shard';f.maxShield=f.shield=Math.ceil(f.hp*1.45)
@@ -335,7 +339,7 @@ class Run {
     }else if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
     }else if(role==='heavy'){
-      if(this.sector===32&&this.seq===6)f.z=.07
+      if(this.sector===33&&this.seq===6)f.z=.07
       f.heavy=true
       f.hp=this.heavyHP(f.hp)
       f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
@@ -364,7 +368,7 @@ class Run {
       const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
       let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
       if(this.guild){
-        if(this.time<5)role=null
+        if(this.time<5||(this.sector<33&&role==='heavy'))role=null
         if(role==='bard'&&(this.wave-this.bardWave<2||this.time<this.bardReady||this.foes.some(a=>a.role==='bard')))role=null
         if(role==='sap'&&this.foes.filter(a=>a.ammo).length>=2)role=null
       }
@@ -374,16 +378,37 @@ class Run {
     }
     this.seq++
   }
+  get towerSong(){
+    return this.towers?.length>0&&this.foes.some(b=>b.role==='bard'&&b.hp>0&&b.singingUntil>this.time)
+  }
+  towerFire(dt){
+    for(const t of this.towers){
+      if(!t.friendly||(t.cool-=dt)>0)continue
+      const target=this.foes.filter(f=>!f.protectedSong&&f.z>=0&&f.hp>0).sort((a,b)=>b.z-a.z)[0]||this.boss
+      if(!target)continue
+      t.cool=.75
+      t.tracer={x:target.x,z:target.z,at:this.time}
+      this.strike([target],40)
+      if(this.over)return
+    }
+  }
   flank(x){
+    if(this.towers.some(t=>t.x===x&&t.friendly))x=0
     const hp=Math.round((22+4*this.wave)*this.scale)
     this.foes.push({x,z:.395,seed:this.seq+this.wave,hp,max:hp,speed:.105,cost:2})
   }
-  // One independent archer per flank per wave. Guild towers group them visually.
+  // Fortification remembers peak occupancy, even through player captures.
   reinforce(){
     for(const x of [-2,2]){
       const base=Math.round((144+68*(this.wave-1))*Math.min(1.58,this.scale))
       const hp=this.guild?Math.round(base*(this.sector===40?1.35:1.12)):base
       this.archers.push({x,z:0,archer:true,tower:this.guild,seed:this.wave*2+x+2,hp,max:hp,cool:x<0?2.3:4.5})
+    }
+    for(const t of this.towers){
+      t.level=Math.min(5,Math.max(t.level,this.archers.filter(a=>a.x===t.x).length))
+      t.resist=[0,0,15,30,40,50][t.level]
+      t.hp=t.max=[0,220,270,330,390,460][t.level]
+      t.friendly=false;t.cool=0;t.tracer=null
     }
     this.ranks()
   }
@@ -417,15 +442,23 @@ class Run {
   // Each lane resolves from the squad toward the horizon. Backup may cover
   // another lane, but it must clear that lane's guards to reach an archer.
   targets(lane){
-    const list=this.foes.filter(f=>f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
+    const list=this.foes.filter(f=>!f.protectedSong&&f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
     if(this.boss&&(this.siege?Math.round(this.boss.x)===lane:!lane))list.push(this.boss)
     for(const a of this.archers)if(a.x===lane)list.push(a)
+    const t=this.towers?.find(t=>t.x===lane)
+    if(t&&!t.friendly&&!list.some(a=>a.archer))list.push(t)
     return list.sort((a,b)=>b.z-a.z)
   }
   get titanBonus(){return this.perks.has('titan')?10:0}
   strike(list,dmg){
     let reorder=false
     for(const f of list){
+      if(f.protectedSong)continue
+      if(f.capture){
+        f.hp=Math.max(0,f.hp-dmg)
+        if(!f.hp){f.friendly=true;this.emit('capture',f)}
+        break
+      }
       f.flash=.073
       if(f.shield){
         const absorbed=Math.min(dmg,f.shield)
@@ -437,7 +470,7 @@ class Run {
       if(f.boss&&this.blizzard&&f.phase<3)
         dmg=Math.min(dmg,f.hp-Math.floor(f.max/(f.phase===1?2:4)))
       // Carry hundredths on this Titan only. Overflow spends unmodified damage.
-      const bonus=(f.titan||(f.boss&&!this.siege))?this.titanBonus:0
+      const bonus=f.tower?-this.towers.find(t=>t.x===f.x).resist:(f.titan||(f.boss&&!this.siege))?this.titanBonus:0
       const carry=f.bonusCarry||0
       const used=Math.min(dmg,Math.ceil((100*f.hp-carry)/(100+bonus)))
       const scaled=used*(100+bonus)+carry
@@ -610,7 +643,7 @@ class Run {
     while(this.sap.length&&this.sap[0].end<=this.time+1e-8)this.sap.shift()
     for(const b of this.foes)if(b.role==='bard'){
       if(b.singingUntil&&this.time>=b.singingUntil){
-        b.singingUntil=0;b.speed=b.walk;b.nextSong=this.time+3
+        b.singingUntil=0;b.protectedSong=false;b.speed=b.walk;b.nextSong=this.time+3
       }
       if(!b.singingUntil&&b.songs&&this.time>=b.nextSong){
         b.songs--;b.singingUntil=this.time+4;this.emit('battleCry',b)
@@ -699,10 +732,13 @@ class Run {
         this.flank(-2);this.flank(2);this.flankTimer=4.7
       }
       // Stagger stacked archers so a whole volley can't hit in one frame.
-      this.volley-=dt
+      if(this.guild)this.towerFire(dt)
+      if(this.over)return
+      const elapsed=this.towerSong?dt*1.25:dt
+      this.volley-=elapsed
       let next
       for(const a of this.archers){
-        a.cool-=dt
+        a.cool-=elapsed
         if(a.cool<=0&&(!next||a.cool<next.cool))next=a
       }
       if(next&&this.volley<=0){
@@ -737,7 +773,7 @@ class Run {
     const recruits=[]
     for(let f of this.foes){
       const ice=this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
-      const stride=dt*f.speed*(ice?1.28:1)
+      const stride=dt*f.speed*((ice||this.empowered(f))?laneHaste:1)
       if(f.titan){
         f.z=Math.min(front,f.z+stride)
         front=Math.max(.225,f.z-.14)
@@ -760,7 +796,7 @@ class Run {
       }
       if(f.z>=1){
         this.melt(f)
-        if(f.role==='bard'){this.bardReady=this.time+7;continue}
+        if(f.role==='bard'){this.bardReady=this.time+7;f.singingUntil=0}
         this.change(-this.contactDamage(f),f.x,1);if(this.over)return
       }
     }
