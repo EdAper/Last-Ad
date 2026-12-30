@@ -85,7 +85,7 @@ for(const power of ['rush','backup'])for(const timing of ['active','last frame',
   step(r,24);assert.equal(r.picks,1)
  }
 }
-for(const s of [5,10,20,40]){
+for(const s of [5,10,20,25]){
  const r=new Run(s),a=r.archers[0],b=r.archers[1],guard=r.foes.find(f=>f.x===-2)
  r.x=r.aim=-2;r.fire();assert(guard.hp<guard.max);assert.equal(a.hp,a.max)
  r.x=r.aim=0;r.shot=999
@@ -843,11 +843,11 @@ for(const limit of [1,15,16,30,31,53]){
  test=load()
  test('if(mode==="celebrate"){endShow(false);changeMode("home")}openSectors()')
  assert.equal(test('mode'),limit<=15?'map':'sectors')
- assert.equal(test('previewSector'),Math.min(limit,30))
+ assert.equal(test('previewSector'),Math.min(limit,44))
  assert.equal(test('cardOpen(1)'),limit>15)
- assert(!test('cardOpen(2)||mapOpen(31)||mapOpen(0)'))
+ assert.equal(test('cardOpen(2)&&mapOpen(31)'),limit>30);assert(!test('mapOpen(45)||mapOpen(0)'))
  assert.equal(test('sectorStats(1).cleared'),Math.min(15,Math.max(0,limit-16)))
- test('start(31)')
+ test('start(45)')
  assert(test('!run'))
  assert.equal(data.get('surgeHighestUnlocked'),String(limit))
  if(limit>15){
@@ -1108,3 +1108,99 @@ for(const berserk of [false,true]){
  assert.equal(test('perkTokens'),berserk?2:1)
 }
 console.log('Passed mastery token migration and full sector totals.')
+
+// Rangers' Guild: travelling archers, finite songs and uncapped independent sap timers.
+{
+ const r=new Run(34)
+ r.foes=[];r.count=200
+ const add=(role,x=0)=>r.addGuard({x,z:.1,speed:.17,hp:100,cost:4,seed:1},role)
+ add('bard');add('sap');add('grunt',-2)
+ const [b,s,g]=r.foes
+ assert.equal(b.speed,0);assert.equal(s.ammo,2)
+ r.time=1.5;r.guildTick();assert(s.aiming&&s.target===0)
+ r.time=2;r.guildTick();assert(r.empowered(s)&&!r.empowered(g))
+ r.time=2.5;r.guildTick()
+ assert.equal(r.count,195);assert.equal(r.sap[0].end,6.25)
+ assert.equal(r.fireRate,.9)
+ r.time=4;r.guildTick();assert(s.aiming)
+ r.time=5;r.guildTick();assert.equal(r.sap.length,2);assert.equal(r.fireRate,.8)
+ assert.equal(s.ammo,0);assert.equal(s.speed,s.walk)
+ r.time=6;r.guildTick();assert(!r.empowered(s));assert.equal(b.speed,.17*.78)
+ r.time=6.25;r.guildTick();assert.equal(r.fireRate,.9)
+ r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,0)
+ r.strike([b],1000);assert(!r.empowered(s));assert.equal(r.bardReady,16)
+ r.wave=3;r.seq=6;r.spawn(0,2,3);assert(!r.foes.some(f=>f.role==='bard'))
+ r.time=16;r.seq=6;r.spawn(0,2,3);assert.equal(r.foes.filter(f=>f.role==='bard').length,1)
+}
+{
+ const r=new Run(31)
+ r.foes=[];r.count=100
+ r.addGuard({x:0,z:.1,speed:.18,hp:100,cost:3,seed:2},'sap')
+ r.time=1.5;r.guildTick();r.x=-1;r.time=2.5;r.guildTick()
+ assert.equal(r.count,100);assert(!r.sap.length)
+ r.time=4;r.guildTick();r.time=5;r.guildTick()
+ assert.equal(r.count,97);assert.equal(r.sap[0].duration,3)
+}
+// The tower is a visual grouping. Compare every attack for five full waves.
+for(const n of [35,40]){
+ function trace(stage){
+  const launches=[],lands=[]
+  const r=new Run(stage,0,(k,a)=>{
+   if(k==='arrow')launches.push([r.time,a.from])
+   if(k==='land')lands.push(r.time)
+  })
+  r.shot=999;r.count=1e9
+  for(let i=0;i<60*68;i++){
+   r.tick(1/60)
+   r.foes=r.foes.filter(f=>f.role==='sap')
+   r.gates=[]
+   if(r.boss)r.boss.cool=999
+  }
+  assert.equal(r.archers.length,10)
+  return {launches,lands}
+ }
+ assert.deepEqual(trace(n),trace(5))
+ for(const berserk of [true,false]){
+  const r=new Run(n)
+  r.startSquad(berserk)
+  const initial=r.count,first=r.archers[0]
+  for(let w=1;w<=5;w++){
+   if(w>1){r.wave=w;r.reinforce()}
+   assert.equal(r.archers.length,2*w)
+   assert.equal(r.archers[0],first)
+   const a=r.archers.at(-1)
+   assert.equal(a.max,Math.round(Math.round((144+68*(w-1))*1.58)*(n===40?1.35:1.12)))
+   assert.equal(a.cool,4.5);assert.equal(r.archers.at(-2).cool,2.3)
+  }
+  for(let i=1;i<=10;i++){
+   r.strike([r.archers[0]],9999)
+   assert.equal(r.damageTime,0);assert.equal(r.count,initial+(berserk?0:2*i))
+  }
+ }
+}
+for(let n=31;n<=44;n++){
+ const r=new Run(n),roles=new Set()
+ r.shot=999;r.count=1e8
+ for(let i=0;i<56*60;i++){
+  r.tick(1/60)
+  for(const f of r.foes)roles.add(f.role)
+ }
+ assert(roles.has('sap'));assert.equal(roles.has('heavy'),n>=32)
+}
+for(const count of [25,100,335])for(const cost of [3,4]){
+ const r=new Run(31)
+ r.foes=[];r.count=count
+ r.addGuard({x:0,z:.1,speed:.18,hp:100,cost,seed:2},'sap')
+ const f=r.foes[0]
+ assert.equal(f.speed,.18*.60)
+ for(const t of [1.5,2.5,4,5])r.time=t,r.guildTick()
+ assert.equal(r.count,count-2*cost);assert.equal(f.speed,.18)
+}
+data.clear();test=load()
+test('unlock(30);clearSector(30);beginShow();advanceShow(3);continueToken()')
+assert(test('receipt.read&&showTime===2.5&&receipt.i===1&&cardOpen(2)'))
+test('advanceShow(9);endShow(false);visitSector(2)')
+assert(test('homeStage()===31&&homePage()===2'))
+test('unlock(44);clearSector(44);start(45)')
+assert(test('!mapOpen(45)&&currentStage()===44&&!pendingSector&&sectorStats(2).cleared===14'))
+console.log('Passed Guild attacks, buffs, tower timing, sector unlock and Stage 45 lock.')

@@ -14,10 +14,10 @@ function line(color,w,...a){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.le
 function at(x,y,k,fn,sy=k){c.save();c.translate(x,y);c.scale(k,sy);fn();c.restore()}
 const edge=y=>roadSize*(fiveRoad?.4+.6*(y-155)/490:.244+.756*(y-155)/490)
 const floorY=z=>186+(base-186)*(.70*z+.30*z*z)
-let fiveRoad=false,frozenRoad=false
+let guildRoad=false,fiveRoad=false,frozenRoad=false
 const laneX=(x,y)=>edge(y)*(fiveRoad?.193:.322)*x
-function setRoad(special,frozen=false){
- if(fiveRoad!==special||frozenRoad!==frozen){fiveRoad=special;frozenRoad=frozen;handle='';resize()}
+function setRoad(special,frozen=false,guild=false){
+ if(fiveRoad!==special||frozenRoad!==frozen||guildRoad!==guild){guildRoad=guild;fiveRoad=special;frozenRoad=frozen;handle='';resize()}
 }
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -27,7 +27,7 @@ function resize(){
  topGap=parseFloat(s.paddingTop)*H/h;botGap=parseFloat(s.paddingBottom)*H/h
  roadSize=min(W*.946,715)
  c=bg.getContext('2d');c.setTransform(D,0,0,D,W/2*D,0);c.lineJoin='round'
- if(frozenRoad)frostCoast();else coast()
+ if(guildRoad)guildForest();else if(frozenRoad)frostCoast();else coast()
  c=ctx;c.setTransform(D,0,0,D,W/2*D,0);c.lineJoin='round'
 }
 function palm(x,y,s,k){
@@ -142,6 +142,7 @@ function coast(){
 }
 function road(t){
  c.drawImage(bg,-W/2,0,W,H)
+ if(guildRoad)return guildBridge(t)
  if(frozenRoad)snowfall(clock)
  const phase=t*.87%1
  for(let i=-1;i<=12;i++){
@@ -331,5 +332,129 @@ function snowfall(t){
   if(y>155&&abs(x)<edge(y)*.485)continue
   if(i%11===1)sparkle(x,y,2+3*z,'#f9ffffcc')
   else oval(x,y,1.05+1.5*z,1.05+1.5*z,z<.5?'#e7ffff88':'#ffffffdd')
+ }
+}
+
+// Rangers' Guild. Cache the valley, draw the moving deck in perspective.
+function guildTree(x,y,k,shade=0){
+ at(x,y,k,()=>{
+  rect(-6,-70,13,72,'#543038',3)
+  rect(-5,-40,4,36,'#bf7441',2)
+  for(let i=0;i<3;i++){
+   const r=36-6*i,t=-32-20*i
+   for(const d of [-1,1]){
+    const a=d*r*.37
+    oval(a,t,r*.78,r*.65,shade?'#075253':'#124641')
+    oval(a,t-5,r*.78,r*.63,shade?'#09786a':'#138448')
+    oval(a-3,t-10,r*.72,r*.55,shade?'#29aa79':i===2?'#a2de38':'#53b734')
+    oval(a-6,t-16,r*.4,r*.23,shade?'#67cc73':'#cef34e')
+   }
+  }
+ })
+}
+function guildTower(x,y,k){
+ at(x,y,k,()=>{
+  for(let d of [-1,1])rect(d*15-3,-68,6,68,'#633438',1)
+  line('#a76139',5,-16,-3,16,-42,-16,-42,16,-3)
+  rect(-22,-72,44,33,'#43293b',3)
+  rect(-17,-68,34,13,'#fcbe4a',2)
+  for(let j=-2;j<3;j++)rect(j*8-3,-54,7,14,'#b76936',1)
+  rect(-2,-117,4,47,'#4c3038')
+  poly('#e8402a',2,-116,36,-110,22,-103,2,-100)
+  poly('#193646',-31,-70,0,-99,31,-70)
+  poly('#139680',-27,-73,0,-96,12,-73)
+  line('#ffd562',4,-29,-70,29,-70)
+  rect(-6,-53,12,19,'#136350',1,'#ffc63b',2)
+  poly(yellow,0,-50,4,-44,0,-38,-4,-44)
+ })
+}
+function guildVista(){
+ rect(-150,-225,300,230,grad(-225,230,'#45d0f5','#fffaa2','#0fc297'))
+ oval(65,-166,30,30,'#fffbc2')
+ for(let i=-4;i<=4;i++)guildTree(i*42,-82,1+.26*sin(i*3),1)
+ rect(-150,-85,300,88,grad(-85,88,'#3bffe1','#086477'))
+ for(let d of [-1,1]){
+  guildTree(d*129,-50,1.6);guildTree(d*95,-45,1.1)
+  guildTower(d*57,-79,.8)
+ }
+ poly('#714439',-20,-86,20,-86,96,4,-96,4)
+ for(let i=0;i<9;i++){let y=-84+i*10,w=20+i*8;poly('#d48742',-w,y,w,y,w+6,y+8,-w-6,y+8)}
+ rect(-150,-46,300,50,grad(-46,50,'#002d2900','#00293b'))
+}
+function guildForest(){
+ let seed=93
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ rect(-W/2,0,W,H,grad(0,180,'#57caff','#fff599'))
+ oval(112,79,68,68,'#fff8a858');oval(112,79,45,45,'#ffffcb')
+ for(let j=0;j<3;j++)for(let x=-W/2-60;x<W/2+80;x+=58){
+  const y=58+j*34+rand()*46
+  poly(['#7abfaf','#49b599','#188876'][j],x-86,170,x,y,x+91,170)
+ }
+ rect(-W/2,154,W,700,grad(154,700,'#77ffdd','#00a99a','#054f61'))
+ for(let i=0;i<510;i++)rect((rand()-.5)*W,155+rand()*700,5+rand()*51,1+rand()*3,'#c1fff549',2)
+ for(const d of [-1,1]){
+  for(let i=0;i<W/53+4;i++)guildTree(d*(edge(155)*.6+i*31),162,.55+rand()*.7,1)
+  for(let i=0;i<10;i++){
+   const y=170+i*74,s=.64+i*.14,x=d*(edge(y)*.63+80*s)
+   oval(x,y+9,84*s,16*s,'#96ffe7')
+   oval(x,y,83*s,21*s,'#074c50')
+   oval(x,y-11,81*s,21*s,'#8bcf39')
+   for(let j=0;j<W/115+2;j++)guildTree(x+d*(j*56-25)*s,y-12-rand()*17,s*(.8+rand()*.69),j%2)
+   if(i%3===1)guildTower(x-d*36*s,y-11,s*1.37)
+   else for(let j=0;j<8;j++)oval(x+d*(rand()-.55)*108*s,y-7-rand()*6,3*s,3*s,j%2?'#fff873':'#ff796c')
+  }
+  guildTower(d*edge(155)*.78,158,.59)
+  for(let j=0;j<6;j++){
+   const x=d*(W/2-j*35),y=26-j*6
+   oval(x,y-23,48,32,'#095c49')
+   oval(x,y-30,45,32,'#138448')
+   oval(x,y-40,39,34,'#69b92f')
+  }
+ }
+ for(let i=0;i<6;i++){
+  let x=110+i*62
+  poly('#fffbac24',x,0,x+32,0,x-236,420,x-345,420)
+ }
+}
+function guildBridge(t){
+ const strip=(a,b,y,z,col)=>poly(col,a*edge(y),y,b*edge(y),y,b*edge(z),z,a*edge(z),z)
+ strip(-.535,.535,155,890,'#4b2931')
+ for(let i=-1;i<29;i++){
+  const u=(i+t*1.85%1)/28,v=u+1/28
+  if(v<0)continue
+  const y=max(155,155+235*u+480*u*u),z=155+235*v+480*v*v,k=edge(y)/roadSize
+  strip(-.51,.51,y,z-1.6*k,'#b67242')
+  strip(-.51,.51,y,y+2*k,'#edac5e')
+  for(let m=0;m<4;m++){
+   let x=((((i-floor(t*1.85))*17+m*31)%84+84)%84)/100-.45,h=y+(z-y)*(.2+m*.17)
+   strip(x,x+.082,h,h+1.5*k,m%2?'#ffce753d':'#6928204d')
+  }
+  for(const d of [-1,1]){
+   strip(.45*d,.51*d,y,z,'#7f4433')
+   strip(.456*d,.464*d,y,z,'#ffcf62')
+   if((i-floor(t*1.85))%2===0){
+    for(const a of fiveRoad?[.096,.289]:[.161])strip((a-.006)*d,(a+.006)*d,y,z,'#fff5c3df')
+    oval(d*.485*edge(y),y+4*k,3*k,2*k,'#ffdf9b')
+   }
+  }
+ }
+ for(const d of [-1,1]){
+  const x=y=>edge(y)*d*.511
+  for(let i=-1;i<9;i++){
+   const u=(i+t*.46%1)/8,v=u+1/8,y=155+285*u+455*u*u,z=155+285*v+455*v*v
+   if(y<155)continue
+   const k=edge(y)/roadSize
+   for(const col of ['#4a2932','#f6b750'])line(col,(col==='#4a2932'?8:4)*k,x(y),y-37*k,x((y+z)/2),(y+z)/2-27*k,x(z),z-37*edge(z)/roadSize)
+   at(x(y),y,k,()=>{
+    rect(-9,-49,18,50,'#804332',3,'#432339',3)
+    rect(-6,-46,6,43,'#d98138',2);rect(-11,-48,22,8,'#ffce64',3)
+    rect(-10,-23,20,7,'#164f46',2)
+   })
+  }
+ }
+ for(let i=0;i<46;i++){
+  const y=(clock*43+i*137)%845,x=(i*109%997/997-.5)*W+22*sin(i+clock*1.4)
+  if(y>145&&abs(x)<edge(y)*.53)continue
+  at(x,y,.7+.3*sin(clock+i),()=>{c.rotate(i+clock);oval(0,0,7,3,i%3?'#b3f43e':'#ffcb43')})
  }
 }

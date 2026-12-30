@@ -27,8 +27,8 @@ function pill(label,x,y,width,actionFn,grid=false){
  action(label,x,y,width,49,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
-const sectorNames=['Tropical Shores','Frozen Front']
-const stageLimit=sectorNames.length*pageSize
+const sectorNames=['Tropical Shores','Frozen Front',"Rangers’ Guild"]
+const stageLimit=44
 const hasSectors=()=>unlocked>pageSize
 const browseLabel=()=>hasSectors()?'SECTORS':'STAGES'
 const currentStage=()=>min(stageLimit,unlocked)
@@ -63,7 +63,7 @@ function sectorStats(page){
  const start=page*pageSize
  let badges=0
  for(let i=1;i<=pageSize;i++)if(berserkWins.has(start+i))badges++
- return {cleared:clip(unlocked-1-start,0,pageSize),badges}
+ return {cleared:clip(min(unlocked-1,stageLimit)-start,0,pageSize),badges}
 }
 let carryStage=null
 let cardPage=0,cardPosition=0,cardGesture=null
@@ -110,6 +110,7 @@ document.addEventListener('pointerdown',startCardGesture,true)
 document.addEventListener('pointerup',finishCardGesture,true)
 document.addEventListener('pointercancel',()=>{cardGesture=null},true)
 function sectorVista(i){
+ if(i===2)return guildVista()
  const ice=i===1,hidden=i>=sectorNames.length
  rect(-150,-220,300,226,grad(-220,226,...(hidden?['#18173d','#755aa0','#ed94a7']:ice?['#3159dc','#61d6fe','#fde1fa']:['#0091fc','#3de5ff','#fffba9'])))
  oval(64,-138,43,43,'#ffffff26')
@@ -157,7 +158,7 @@ function sectorVista(i){
 function sectorCard(i){
  const hidden=i===sectorNames.length,ice=i===1
  const {cleared,badges}=sectorStats(i)
- const accent=hidden?'#a59cc7':badges===pageSize?yellow:ice?'#8cebff':'#61ffcf'
+ const accent=hidden?'#a59cc7':badges===pageSize?yellow:i===2?'#afff6e':ice?'#8cebff':'#61ffcf'
  rect(-148,-211,296,435,ink,26,ink,6)
  rect(-148,-217,296,432,grad(-217,432,'#2155a6','#102e62','#071e47'),26,accent,4)
  c.save();c.beginPath();c.roundRect(-146,-215,292,425,24);c.clip();sectorVista(i);c.restore()
@@ -169,7 +170,7 @@ function sectorCard(i){
   text('?',0,122,76,'#867fb8',ink,7,2)
   return
  }
- text('STAGES '+(1+i*pageSize)+' – '+(i+1)*pageSize,0,22,15,accent,ink,3,.4)
+ text(i===2?'31 – 44   •   BOSS COMING SOON':'STAGES '+(1+i*pageSize)+' – '+(i+1)*pageSize,0,22,15,accent,ink,3,.4)
  for(let j=0;j<2;j++){
   const y=58+j*48,count=j?badges:cleared,color=j?'#ffb447':'#60f6ba'
   if(j)flameBadge(-112,y,.87,badges===pageSize)
@@ -177,6 +178,11 @@ function sectorCard(i){
   text(j?(badges===pageSize?'Berserk Master':'Berserk'):'Cleared',-94,y,16,snow,ink,2,.2,'left')
   text(count+' / '+pageSize,121,y,16,color,ink,2,.2,'right')
   for(let t=0;t<pageSize;t++)rect(-121+t*16.3,y+15,14,8,t<count?color:'#345580',3,ink,1)
+ }
+ if(!cardOpen(i)){
+  lockIcon(-87,170,1.15,'#ffdb78')
+  text('Beat Stage '+i*pageSize+' to enter',12,170,16,yellow,ink,3)
+  return
  }
  at(0,171,.94,()=>{
   rect(-116,-22,232,50,'#be5c0b',15,ink,5)
@@ -209,7 +215,7 @@ function sectorBrowser(){
    action(sign>0?'Next sector':'Previous sector',x,269,54,54,()=>stepCard(sign))
    action('Preview sector '+(i+1),sign*311,0,304,390,()=>stepCard(sign))
   }
-  for(let i=0;i<=sectorNames.length;i++)oval((i-1)*22,254,6,6,i===cardPage?yellow:'#5889c7',ink,2)
+  for(let i=0;i<=sectorNames.length;i++)oval((i-sectorNames.length/2)*22,254,6,6,i===cardPage?yellow:'#5889c7',ink,2)
   pill('Back',0,303,133,()=>changeMode(returnMode))
  })
  for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
@@ -217,7 +223,7 @@ function sectorBrowser(){
 }
 function goHome(){
  carryStage=null
- setRoad(false,homePage()===1);changeMode('home')
+ setRoad(false,homePage()===1,homePage()===2);changeMode('home')
 }
 function panelBase(height){
  rect(-180,-height/2+5,360,height,'#0a244b',27,ink,6)
@@ -296,19 +302,19 @@ function sectorSelect(){
     poly('#ffcf39',x-11,y-25,x-13,y-34,x-6,y-30,x,y-38,x+6,y-30,x+13,y-34,x+11,y-25)
    }
    if(berserkWins.has(n))flameBadge(x+16,y+18,.96)
-   else if(n<unlocked){
+   else if(open&&n<unlocked){
     oval(x+17,y+19,10,10,ink);oval(x+17,y+19,8,8,'#00b76b')
     line(snow,2.5,x+13,y+19,x+16,y+22,x+22,y+15)
    }else if(!open)lockIcon(x,y+17,.73,snow)
    action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
-  text('Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
+  text(sectorPage===2?'Red = Watchtowers   •   45 coming soon':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
   text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
   pill('Back',-102,209,104,leaveGrid)
   if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
   else{
    rect(-37,188,190,43,'#092657',12,'#5986be',2)
-   text('Beat Stage '+(previewSector-1)+' to unlock',58,209,14,'#bcd6ef')
+   text(previewSector>stageLimit?'Coming soon':'Beat Stage '+(previewSector-1)+' to unlock',58,209,14,'#bcd6ef')
   }
  })
 }
@@ -571,20 +577,25 @@ function rememberLesson(id){
  seenLessons.add(id)
  try{localStorage.setItem(lessonKey,JSON.stringify([...seenLessons]))}catch{}
 }
-const frostLessons={
+const enemyLessons={
+ 31:['sapIntro','sap'],32:['heavyReturn','heavy'],35:['towerIntro','archer'],
  16:['shieldedRunner','shard'],
  17:['frostWalker','walker'],
  19:['returningSummoner','summoner'],
  20:['snowArcher','archer']
 }
-function frostLesson(){
- const lesson=frostLessons[run.sector]
+function enemyLesson(){
+ const lesson=run.sector===32&&seenLessons.has('heavyReturn')?['bardIntro','bard']:enemyLessons[run.sector]
  if(!lesson||mode!=='play'||run.over||seenLessons.has(lesson[0]))return
  const [id,role]=lesson
  const target=role==='archer'?run.archers[0]:run.foes.find(f=>f.role===role&&f.z>=.035)
  if(target&&teach(id,target))banner=0
 }
 const lessons={
+ sapIntro:['Sapshooter','Dodge the two amber shots.','Each hits like a Forest Imp and','slows fire by 10% for 3s.'],
+ bardIntro:['Battle Bard','Inspires enemies to deal 25%','more damage. Silence the Bard','to end the song!'],
+ heavyReturn:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
+ towerIntro:['Watchtower Siege','Dodge arrows from the flanks.','Each wave adds an archer to','each tower. Survivors keep firing!'],
  shieldedRunner:['Shielded Runner','The blue bar shows shield HP.','Once the shield breaks, this','Runner sprints at double speed!'],
  frostWalker:['Frost Walker','Enemies move faster on its ice.','Take out the Walker and the trail','melts away in 2 seconds.'],
  returningSummoner:['Summoners return!','New hat, same tricks. Stop the','Summoner before it calls in','reinforcements.'],
@@ -618,7 +629,7 @@ function leaveLesson(skip=false){
  if(id==='crate'&&!skip)visitSkins(true)
 }
 function intro(){
- if(frostLessons[run.sector])return frostLesson()
+ if(enemyLessons[run.sector])return enemyLesson()
  if(run.sector!==unlocked)return
  const id=[null,'farm','runner','summoner','heavy','archer'][run.sector]
  if(id&&teach(id,id==='archer'?run.archers[0]:run.foes[0]))banner=0
@@ -675,17 +686,20 @@ function lessonPanel(){
  c.beginPath();c.rect(-W/2,0,W,H)
  if(inPlay){
   const fixed=id==='farm'||id==='lock',g=fixed?{x:id==='farm'?-1:1,z:.535}:target
-  const y=floorY(g.z),x=laneX(g.x,y),r=fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
-  const yy=y-(fixed?38:id==='weapon'?28:id==='number'?22:15)
+  const spotlight=!!enemyLessons[run.sector]
+  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower?51:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
+  const yy=y-(spotlight?(g.tower?towerSize(y)*.52:22):fixed?38:id==='weapon'?28:id==='number'?22:15)
   c.moveTo(x+r,yy);c.arc(x,yy,r,0,TAU)
   c.fillStyle='#03183699';c.fill('evenodd')
   c.beginPath();c.arc(x,yy,r,0,TAU);c.strokeStyle=yellow;c.lineWidth=3;c.stroke()
-  if(frostLessons[run.sector]?.[0]===id){
+  if(spotlight){
    c.save()
    c.beginPath();c.arc(x,yy,r-2,0,TAU);c.clip()
-   c.fillStyle=grad(yy-r,2*r,'#69dfff','#c8f8ff','#569fe6');c.fill()
-   const zoom=g.archer?1.06:min(1.68,81/min(65,W*.155))
-   c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+(g.archer?17:14))
+   // Paint the actual moving deck in place, then enlarge only the subject.
+   road(run.time)
+   const height=g.tower?towerSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
+   const zoom=(g.tower?71:g.archer?56:g.heavy?47:49)/height
+   c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+height*.54)
    if(g.archer)archer(g)
    else enemy(g)
    c.restore()

@@ -30,12 +30,29 @@ const campaign=[
  ['Deep Freeze','Summoners follow a frozen convoy.','hs..H....s.r.'],
  ['Shatterpoint','Shield pairs race across the ice.','hR....s..hr..'],
  ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
- ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.']
+ ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.'],
+ ['Sticky Situation','Dodge amber shots to keep firing fast.','...p.....p....'],
+ ['Battle of the Bands','Silence the Bard to end Battle Cry.','...h.b.p....b.....'],
+ ['Back in Armor','Break the Heavy before the next shot.','...h..p.....h...'],
+ ['Double Trouble','Watch for empowered sap shots.','...bp...h.p...b...'],
+ ['Watchtower Siege','Clear archers before more arrive.','...p..b....h...p...'],
+ ['Wooden Wall','Bards rally a line of armored Heavies.','...bh...p.h..b...'],
+ ['Target Practice','Dodge paired shots between gates.','...P....p..h.p...'],
+ ['Encore!','Catch the Bard before its second song.','...bp...h..b.p...'],
+ ['Heavy Metal','Heavy armor shields the band.','...hb.p....h.b..'],
+ ['Fortress Defense','Stronger towers guard the flanks.','...bp....h..p.b...'],
+ ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p..b...P..h....'],
+ ['The Ambush','Heavies lead pairs of Sapshooters.','...hP.....p.h....'],
+ ['Rhythm and Bruise','Stop the Bard behind the front line.','...bh.p......bp...h..'],
+ ['Final Rehearsal','The whole Guild takes the bridge.','...bph...P....hb.p..'],
+ ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
+    this.guild=sector>=31&&sector<=44
+    this.sap=[];this.bardWave=-2;this.bardReady=0;this.shotReady=0;this.cryCarry=0
     this.frozen=sector>=16&&sector<=30
     this.blizzard=sector===30
     this.chills=[];this.trails=[];this.breakTime=0
@@ -50,6 +67,7 @@ class Run {
     if(sector<=14)this.scale=Math.min(this.scale,1+.045*rank)
     if(this.frozen&&sector<30)this.scale=1.61+.014*(sector-16)
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
+    if(this.guild)this.scale=1.72+.008*(sector-31)
     this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null;this.weaponMisses=0
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
@@ -299,7 +317,15 @@ class Run {
     return 2*(this.siege?Math.ceil(base*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale))
   }
   addGuard(f,role){
-    if(this.frozen&&role==='runner'){
+    if(this.guild&&role==='sap'){
+      f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
+      if(this.sector===31&&this.seq===6)f.z=.07
+      f.ammo=2;f.aimAt=this.time+1.5
+    }else if(this.guild&&role==='bard'){
+      f.hp*=2;f.walk=f.speed*.78;f.speed=0;f.z=.085
+      f.songs=2;f.nextSong=this.time+2;f.singingUntil=0
+      this.bardWave=this.wave
+    }else if(this.frozen&&role==='runner'){
       role='shard';f.maxShield=f.shield=Math.ceil(f.hp*1.45)
       f.hp=Math.ceil(f.hp*shardRatio);f.cost=2;f.speed*=.78
     }else if(this.frozen&&role==='heavy'){
@@ -309,6 +335,7 @@ class Run {
     }else if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
     }else if(role==='heavy'){
+      if(this.sector===32&&this.seq===6)f.z=.07
       f.heavy=true
       f.hp=this.heavyHP(f.hp)
       f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
@@ -329,13 +356,18 @@ class Run {
     const slot=index<9?(index===0?0:1+(index-1+(this.five?0:(this.sector-1)%4))%8):(index+this.sector*2)%9
     const route=campaign[this.sector]?.[2]
     const mark=route&&index>=0?route[index%route.length]:''
-    const roles={r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
+    const roles={p:['sap'],P:['sap','sap'],b:['bard'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
     const row=roles[mark]
     if(row)num=Math.max(num,row.length)
     if(this.sector===13&&index>=0&&index%4===0)num=3
     for(let i=0;i<num;i++){
       const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
       let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
+      if(this.guild){
+        if(this.time<5)role=null
+        if(role==='bard'&&(this.wave-this.bardWave<2||this.time<this.bardReady||this.foes.some(a=>a.role==='bard')))role=null
+        if(role==='sap'&&this.foes.filter(a=>a.ammo).length>=2)role=null
+      }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
       this.addGuard({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
@@ -346,10 +378,12 @@ class Run {
     const hp=Math.round((22+4*this.wave)*this.scale)
     this.foes.push({x,z:.395,seed:this.seq+this.wave,hp,max:hp,speed:.105,cost:2})
   }
+  // One independent archer per flank per wave. Guild towers group them visually.
   reinforce(){
     for(const x of [-2,2]){
-      const hp=Math.round((144+68*(this.wave-1))*Math.min(1.58,this.scale))
-      this.archers.push({x,z:0,archer:true,seed:this.wave*2+x+2,hp,max:hp,cool:x<0?2.3:4.5})
+      const base=Math.round((144+68*(this.wave-1))*Math.min(1.58,this.scale))
+      const hp=this.guild?Math.round(base*(this.sector===40?1.35:1.12)):base
+      this.archers.push({x,z:0,archer:true,tower:this.guild,seed:this.wave*2+x+2,hp,max:hp,cool:x<0?2.3:4.5})
     }
     this.ranks()
   }
@@ -412,6 +446,7 @@ class Run {
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.melt(f)
+        if(f.role==="bard")this.bardReady=this.time+7
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){this.over='won';this.score+=5*this.count;break}
@@ -560,8 +595,50 @@ class Run {
     this.extraTroops=extra
     this.count=this.peak=this.startingCount(berserk,extra)
   }
+  empowered(f){
+    return this.guild&&!f.boss&&!f.titan&&!f.archer&&f.role!=='bard'&&
+      this.foes.some(b=>b.role==='bard'&&b.hp>0&&b.singingUntil>this.time&&this.laneOf(b)===this.laneOf(f))
+  }
+  contactDamage(f){
+    if(!this.empowered(f))return f.cost
+    this.cryCarry+=f.cost*.25
+    const bonus=Math.floor(this.cryCarry)
+    this.cryCarry-=bonus
+    return f.cost+bonus
+  }
+  guildTick(){
+    while(this.sap.length&&this.sap[0].end<=this.time+1e-8)this.sap.shift()
+    for(const b of this.foes)if(b.role==='bard'){
+      if(b.singingUntil&&this.time>=b.singingUntil){
+        b.singingUntil=0;b.speed=b.walk;b.nextSong=this.time+3
+      }
+      if(!b.singingUntil&&b.songs&&this.time>=b.nextSong){
+        b.songs--;b.singingUntil=this.time+4;this.emit('battleCry',b)
+      }
+    }
+    for(const f of this.foes)if(f.ammo){
+      if(f.aiming){
+        if(this.time+1e-8<f.fireAt)continue
+        const hit=Math.round(this.x)===f.target,boost=this.empowered(f)
+        f.aiming=false;f.ammo--;f.aimAt=this.time+1.5
+        if(!f.ammo)f.speed=f.walk
+        this.emit('sapPop',{x:f.target,hit})
+        if(hit){
+          const duration=boost?3.75:3
+          this.sap.push({end:this.time+duration,duration})
+          this.sap.sort((a,b)=>a.end-b.end)
+          this.change(-this.contactDamage(f),f.target,1)
+          if(this.over)return
+        }
+      }else if(this.time+1e-8>=f.aimAt&&this.time>=this.shotReady&&f.z<.78&&!this.arrows.length){
+        f.target=Math.round(this.x);f.fireAt=this.time+1;f.aiming=true
+        this.shotReady=this.time+2
+        this.emit('sapAim',f)
+      }
+    }
+  }
   get chillPercent(){return this.chills.length*(this.finalPick==='weaker2'?5:10)}
-  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)-this.chillPercent/100}
+  get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)-this.chillPercent/100-this.sap.length*.1}
   tick(dt){
     if(this.over||this.choosing)return
     if(this.breakTime>0){this.breakTime=Math.max(0,this.breakTime-dt);return}
@@ -615,6 +692,8 @@ class Run {
       else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
       this.nextGate=7
     }
+    if(this.guild)this.guildTick()
+    if(this.over)return
     if(this.five){
       if(w<5&&(this.flankTimer-=dt)<=0){
         this.flank(-2);this.flank(2);this.flankTimer=4.7
@@ -679,7 +758,11 @@ class Run {
         recruits.push(recruit)
         this.emit('summon',{caster:f,recruit})
       }
-      if(f.z>=1){this.melt(f);this.change(-f.cost,f.x,1);if(this.over)return}
+      if(f.z>=1){
+        this.melt(f)
+        if(f.role==='bard'){this.bardReady=this.time+7;continue}
+        this.change(-this.contactDamage(f),f.x,1);if(this.over)return
+      }
     }
     this.foes=this.foes.filter(f=>f.z<1)
     if(recruits.length)this.foes.push(...recruits)
