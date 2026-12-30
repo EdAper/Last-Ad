@@ -830,19 +830,54 @@ function weaponPickup(g){
   }
  })
 }
-function weaponHud(){
- const g=run.weaponGate,id=run.weapon||g?.weapon
- if(!id)return
- const a=arsenal[id],active=!!run.weapon
- const label=g?.autoCatch?'AUTO-CATCH  •  ANY LANE':active?a.name+'   '+(Math.ceil(run.weaponTime*10)/10).toFixed(1)+'s':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
- const pct=active?run.weaponTime/run.weaponDuration:g.hp/g.max
- at(0,base+82,min(1,W/330),()=>{
-  rect(-121,-19,242,38,'#081d3bf5',13,a.color,2)
-  weaponIcon(id,-94,-3,.61)
-  text(label,18,-4,g?.autoCatch?14:16,g?.autoCatch?'#69ff9e':active?a.color:snow,ink,2,.35)
-  rect(-108,9,216,4,'#395277',2)
-  rect(-108,9,216*(active||g.hp?pct:1),4,active?a.color:g.hp?'#ff6267':'#69ff9e',2)
- })
+// Each effect supplies its own label and meter. The row centers the live set.
+function effectHud(){
+ const items=[]
+ const seconds=t=>(Math.ceil(t*10)/10).toFixed(1)+'s'
+ const g=run.weaponGate
+ if(run.weapon&&run.weaponTime>0){
+  const a=arsenal[run.weapon]
+  items.push({icon:run.weapon,label:a.name+'  '+seconds(run.weaponTime),color:a.color,
+    width:242,pct:run.weaponTime/run.weaponDuration})
+ }else if(g){
+  const label=g.autoCatch?'AUTO-CATCH  •  ANY LANE':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
+  items.push({icon:g.weapon,label,color:arsenal[g.weapon].color,fg:g.autoCatch?'#69ff9e':snow,
+    width:242,pct:g.hp?g.hp/g.max:1,meter:g.hp?'#ff6267':'#69ff9e'})
+ }
+ if(run.damageTime>0)items.push({label:'+25% DMG  '+seconds(run.damageTime),color:yellow,
+   width:180,pct:run.damageTime/4,bg:'#582a09'})
+ if(run.chills.length){
+  const left=run.chills[0]-run.time
+  items.push({label:'CHILL −'+run.chillPercent+'% FIRE  '+seconds(left),short:'−'+run.chillPercent+'% FIRE',
+    color:'#96ffff',bg:'#042e62',width:220,pct:left/5})
+ }
+ if(!items.length)return
+ const gap=8,total=items.reduce((n,e)=>n+e.width,0)
+ const available=W-18-gap*(items.length-1)
+ const compact=available<total*.63
+ const scale=min(1,available/total)
+ let left=-(total*scale+gap*(items.length-1))/2
+ for(const e of items){
+  const w=compact?available/items.length:e.width*scale,icon=e.icon?36*scale:0
+  at(left+w/2,base+82,1,()=>{
+   rect(-w/2,-19,w,38,e.bg||'#081d3bf5',13,e.color,2)
+   if(compact){
+    const [name,time]=e.label.split(/  +/)
+    const title=e.short||(e.icon&&time?.endsWith('s')?arsenal[e.icon].short:name)
+    text(title,0,-10,min(12,(w-6)/title.length*1.23),e.fg||e.color,ink,2,.2)
+    text(time||name,0,2,12,snow,ink,2,.2)
+   }else{
+    if(e.icon)weaponIcon(e.icon,-w/2+24*scale,-3,.61*scale)
+    c.font='700 16px LastAdFont,sans-serif'
+    const size=min(16,16*(w-icon-20)/c.measureText(e.label).width)
+    text(e.label,icon/2,-4,size,e.fg||e.color,ink,2,.35)
+   }
+   const bar=w-24
+   rect(-bar/2,compact?11:9,bar,4,'#395277',2)
+   rect(-bar/2,compact?11:9,bar*clip(e.pct,0,1),4,e.meter||e.color,2)
+  })
+  left+=w+gap
+ }
 }
 function weaponBurst(b){
  const p=b.t/.146,a=arsenal[b.weapon]
@@ -1105,12 +1140,6 @@ function siegeHud(y){
  const msg=({gates2:'EVEN BETTER GATES',weaker2:'EVEN WEAKER BOSS',overload:run.weaponMisses>=2?(run.weaponGate?'AUTO-CATCH ACTIVE':'NEXT WEAPON AUTO-CATCH'):run.weaponMisses?'GRAB & GO  •  1 MISS':'GRAB & GO'})[run.finalPick]||(run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3')
  if(run.blizzard)text(msg,0,y+53,12,yellow,ink,3)
  else text(msg+(run.permaRush?'   '+Math.round(run.fireRate*100)+'% FIRE':''),0,y+56,14,yellow,ink,4,.4)
- if(run.damageTime>0){
-  const yy=run.weapon||run.weaponGate?(run.blizzard?base+37:y+88):base+83
-  if(run.blizzard&&run.chills.length&&yy===base+37){powerHud();return}
-  rect(-90,yy-16,180,32,'#582a09',13,yellow,2)
-  text('+25% DMG   '+(Math.ceil(run.damageTime*10)/10).toFixed(1)+'s',0,yy,16,yellow,ink,2,.4)
- }
  powerHud()
 }
 let victoryTime=0,fallenTitan=null
@@ -1349,16 +1378,7 @@ function homeHud(){
  if(!saveOK||!lockerSaved)text('Saves unavailable in this browser',0,536,15,snow,ink,4)
 }
 function hud(){
- if(run.chills.length){
-  const remaining=Math.ceil((run.chills[0]-run.time)*10)/10
-  at(0,base+37,min(1,W/360),()=>{
-   const both=run.blizzard&&run.damageTime>0&&(run.weapon||run.weaponGate)
-   rect(both?-144:-90,-13,both?288:180,26,'#042e62',10,'#56fafa',2)
-   text('CHILL  −'+run.chillPercent+'% FIRE  '+remaining.toFixed(1)+'s',both?-58:0,0,both?12:14,'#96ffff',ink,2)
-   if(both)text('+25% DMG '+run.damageTime.toFixed(1)+'s',79,0,12,yellow,ink,2)
-  })
- }
- weaponHud()
+ effectHud()
  let y=topGap+43
  if(run.berserk)flameBadge(-min(W/2-37,414),y+42,.92)
  if(run.siege)return siegeHud(y)
