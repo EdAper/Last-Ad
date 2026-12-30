@@ -76,6 +76,8 @@ const campaign=[
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
+const sapAmmo=3,sapWarningTime=1
+const weaponGateHP=(damage,arsenal)=>Math.ceil(22*damage*(arsenal?80:100)/100)
 const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
@@ -344,6 +346,7 @@ class Run {
     if(f.trail){f.trail.end=f.z;f.trail.left=2;delete f.trail}
   }
   // Sector 2 reuses formation slots with a different specialist roster.
+  get heavyCost(){return this.siege?6:this.wave===1?5:this.five?7:9}
   heavyHP(base){
     return 2*(this.siege?Math.ceil(base*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale))
   }
@@ -351,7 +354,7 @@ class Run {
     if(this.guild&&role==='sap'){
       f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
       if(this.sector===31&&this.seq===6)f.z=.07
-      f.ammo=2;f.aimAt=this.time+1.5
+      f.ammo=sapAmmo;f.shotCost=this.heavyCost;f.aimAt=this.time+.75
     }else if(this.guild&&role==='bard'){
       // Two more songs each need 3s of recharge and 4s of singing.
       // Give every wave the same 16s walk, including a 2s margin.
@@ -371,7 +374,7 @@ class Run {
       if(this.sector===33&&this.seq===6)f.z=.07
       f.heavy=true
       f.hp=this.heavyHP(f.hp)
-      f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
+      f.speed*=this.siege?.85:.78;f.cost=this.heavyCost
     }else if(role==='summoner'){
       f.minionHP=Math.round(f.hp*.75);f.minionCost=f.cost;f.minionSpeed=f.speed
       f.hp=Math.ceil(f.hp*2.4);f.speed*=.8
@@ -457,7 +460,7 @@ class Run {
     for(const a of this.archers)a.z=.29-.083*rows[a.x]++
   }
   get recruits(){return this.perks.has('gate')?2:1}
-  get weaponDuration(){return this.perks.has('weapons')?9:6}
+  get weaponDuration(){return this.perks.has('weapons')?8:6}
   powerDuration(which){return (which==='rush'?4:5)*(this.perks.has('power')?1.5:1)}
   activate(which){
     if(this.over||!this.picks||this.rush||this.backup||!['backup','rush'].includes(which))return false
@@ -538,7 +541,7 @@ class Run {
   dropWeapon(x){
     const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
     // Freeze the cost on spawn. Rush and the damage buff still help.
-    const hp=Math.ceil(22*this.baseDamage*(this.perks.has('weapons')?.75:1))
+    const hp=weaponGateHP(this.baseDamage,this.perks.has('weapons'))
     const autoCatch=this.finalPick==='overload'&&this.weaponMisses>=2
     this.weaponGate={x,z:0,weapon,autoCatch,hp:this.finalPick==='overload'?0:hp,max:hp,flash:0}
   }
@@ -629,7 +632,7 @@ class Run {
         this.lock=Math.max(0,this.lock-damage*mult)
         if(this.lock<1e-8)this.lock=0
         if(!this.lock){
-          this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?10:20)-(this.finalPick==='gates2'?5:0)
+          this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?15:20)-(this.finalPick==='gates2'?5:0)
           // A saved choice or an active power occupies the same slot.
           if(this.picks||this.rush||this.backup)this.emit('full')
           else{
@@ -671,9 +674,9 @@ class Run {
     return this.guild&&!f.boss&&!f.titan&&!f.archer&&f.role!=='bard'&&
       this.foes.some(b=>b.role==='bard'&&b.hp>0&&b.singingUntil>this.time&&this.laneOf(b)===this.laneOf(f))
   }
-  contactDamage(f){
+  contactDamage(f,cost=f.cost){
     // Resolve each hit independently, including the first shot of a song.
-    return this.empowered(f)?Math.ceil(f.cost*1.25):f.cost
+    return this.empowered(f)?Math.ceil(cost*1.25):cost
   }
   guildTick(){
     while(this.sap.length&&this.sap[0].end<=this.time+1e-8)this.sap.shift()
@@ -689,19 +692,19 @@ class Run {
       if(f.aiming){
         if(this.time+1e-8<f.fireAt)continue
         const hit=Math.round(this.x)===f.target,boost=this.empowered(f)
-        f.aiming=false;f.ammo--;f.aimAt=this.time+1.5
+        f.aiming=false;f.ammo--;f.aimAt=this.time+(1.65-sapWarningTime)
         if(!f.ammo)f.speed=f.walk
         this.emit('sapPop',{x:f.target,hit})
         if(hit){
           const duration=boost?3.75:3
           this.sap.push({end:this.time+duration,duration})
           this.sap.sort((a,b)=>a.end-b.end)
-          this.change(-this.contactDamage(f),f.target,1)
+          this.change(-this.contactDamage(f,f.shotCost),f.target,1)
           if(this.over)return
         }
-      }else if(this.time+1e-8>=f.aimAt&&this.time>=this.shotReady&&f.z<.78&&!this.arrows.length){
-        f.target=Math.round(this.x);f.fireAt=this.time+1;f.aiming=true
-        this.shotReady=this.time+2
+      }else if(this.time+1e-8>=f.aimAt&&this.time+1e-8>=this.shotReady&&f.z<.78&&!this.arrows.length){
+        f.target=Math.round(this.x);f.fireAt=this.time+sapWarningTime;f.aiming=true
+        this.shotReady=this.time+1.25
         this.emit('sapAim',f)
       }
     }
@@ -1380,9 +1383,9 @@ function visitSector(i){
  changeMode('home')
 }
 function openStages(){
- readProgress();refreshWallet();returnMode='home'
- previewSector=homeStage()
- showGrid(homePage())
+ readProgress();refreshWallet();returnMode=mode==='won'?'won':'home'
+ previewSector=returnMode==='won'?run.sector:homeStage()
+ showGrid(floor((previewSector-1)/pageSize))
 }
 function sectorStats(page){
  const start=page*pageSize
@@ -1755,7 +1758,11 @@ function panel(){
    else if(won)start(run.sector+1,run.score)
    else start(run.sector,initialScore,run.berserk)
   },true)
-  if(finish)pill('Replay',0,128,180,()=>start(run.sector))
+  if(won&&hasSectors()){
+   pill('STAGES',-80,128,148,openStages,true)
+   if(finish)pill('Replay',80,128,148,()=>start(run.sector))
+   else pill('SECTORS',80,128,148,openSectors,true)
+  }
   else pill(browseLabel(),0,128,180,openSectors,true)
   const option=paused?'Restart':won?'Shop':'How to play'
   if(won&&award){
@@ -1921,7 +1928,7 @@ function enemyLesson(){
  if(target&&teach(id,target))banner=0
 }
 const lessons={
- sapIntro:['Sapshooter','Dodge the two amber shots.','Each hits like a Forest Imp and','slows fire by 10% for 3s.'],
+ sapIntro:['Sapshooter','Dodge up to three sap shots!','Each hits as hard as a Heavy','and slows fire by 10% for 3s.'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
  towerCapture:['Meet the Rangers','Surviving Rangers fortify towers.','Shoot an empty tower to capture','it until the next wave.'],
@@ -2083,13 +2090,13 @@ let berserkWins=new Set(),newBadge=false
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
 const perkCatalog=[
  ['gate','Double Gate','The +1 gate gives +2 troops.','#5ce7ff'],
- ['sale','Half Price','Both boosts cost 50% less.','#ffe566'],
+ ['sale','Half Price','Both pre-stage boosts','#ffe566','cost 50% less.'],
  ['squad','Double Trouble','Double your starting squad','', 'before Reinforcements.'],
- ['recharge','Quick Reload','The +99 gate returns in 10s.','#dfabff'],
+ ['recharge','Quick Reload','The +99 gate returns in 15s.','#dfabff'],
  ['power','Overtime','Rush 6s  •  Backup 7.5s','#91fdbb'],
- ['weapons','Arsenal','Weapon gates lose 25% HP.','#ffb769','Weapons last 9 seconds.'],
+ ['weapons','Arsenal','Weapon gates lose 20% HP.','#ffb769','Weapons last 8 seconds.'],
  ['pierce','Transparent Gates','Shots hit every gate in a lane.','#79f4ff','Laser +50% on stacked gates.'],
- ['titan','Titan Who?','+10% damage to Titans.','#ff949c','Excludes sector bosses.']
+ ['titan','Titan Who?','+10% damage to Titans.','#ff949c']
 ]
 let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()
 function perkAction(id){
@@ -2128,7 +2135,7 @@ function perkArt(id,x,y,col){
   if(id==='recharge'||id==='power'){
    c.beginPath();c.arc(0,0,12,-1.3,4.4);c.strokeStyle=col;c.lineWidth=3;c.stroke()
    if(id==='power')line(snow,3,0,-9,0,0,6,3)
-   else{poly(col,3,-12,-6,-17,-6,-7);text('10',0,1,12,snow)}
+   else{poly(col,3,-12,-6,-17,-6,-7);text('15',0,1,12,snow)}
   }
  })
 }
@@ -3233,9 +3240,9 @@ function ranger(f,k,size,home){
 }
 function guildMarks(f,x,y,size){
  if(f.ammo){
-  for(let i=0;i<2;i++){
-   oval(x+i*9-4.5,y-size-9,4.5,4.5,ink)
-   if(i<f.ammo)oval(x+i*9-4.5,y-size-9,3,3,'#ffbc1a')
+  for(let i=0;i<sapAmmo;i++){
+   oval(x+i*9-9,y-size-9,4.5,4.5,ink)
+   if(i<f.ammo)oval(x+i*9-9,y-size-9,3,3,'#ffbc1a')
   }
  }
  if(f.role==='bard'&&(f.songs||f.singingUntil)){
@@ -3252,7 +3259,7 @@ function guildMarks(f,x,y,size){
  }
 }
 function sapWarning(f){
- const p=clip(1+run.time-f.fireAt,0,1)
+ const p=clip(1+(run.time-f.fireAt)/sapWarningTime,0,1)
  const y=floorY(f.z)-13,x=laneX(f.x,y),tx=laneX(f.target,base)
  c.save()
  c.setLineDash([6,7]);line('#512719',5,x,y,tx,base);line('#ffbb17',3,x,y,tx,base)
@@ -3377,7 +3384,8 @@ function gate(x,z,type,n,bar,glow=0,bars=4,lockMax=1000){
  }
  if(glow)rect(-51,-h+3,102,h-9,'#ffffff39')
  const str=n>0?'+'+n:n
- text(str,0,-h/2+(type==='mod'?0:6),String(str).length===2?49:40,snow,ink,6,2.2)
+ const compactFarm=type==='farm'&&W<600
+ text(str,0,-h/2+(type==='mod'?0:compactFarm?2:6),compactFarm?44:String(str).length===2?49:40,snow,ink,6,2.2)
  },max(k*.93,min(.76,k*1.24)))
 }
 function tracer(x1,y1,x2,y2,p,s,blue=false){
@@ -3399,18 +3407,19 @@ let showcaseNumber=rollMenuGate(0)
 function attract(){
  const pair=(x,z,role='grunt')=>{
   for(const side of [-1,1])enemy({x:x*side,z,role,seed:floor(z*100)+side,
-   ammo:role==='sap'?2:0,heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
+   ammo:role==='sap'?sapAmmo:0,heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
  }
  const inset=min(.052,topGap*.001)
- if(inset<.025)pair(.31,.105)
- pair(.34,.195+inset)
+ if(guildRoad)pair(.31,.138+inset*.95)
+ else if(inset<.025)pair(.31,.105)
+ pair(.34,(guildRoad?.21:.195)+inset)
  gate(-1,.26+inset,'mod',showcaseNumber)
- const hp=Math.ceil(22*9*(activePerks.has('weapons')?.75:1))
+ const hp=weaponGateHP(9,activePerks.has('weapons'))
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
- enemy({x:0,z:.296+inset,role:guildRoad?'grunt':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
- pair(.252,.389+inset*.72,guildRoad?'grunt':'summoned')
- enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'bard':'grunt'},true)
- pair(.29,.544+inset*.35,guildRoad?'sap':frozenRoad?'walker':'runner')
+ enemy({x:0,z:.296+inset,role:guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
+ pair(.252,.389+inset*.72,guildRoad?'sap':'summoned')
+ enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt',ammo:guildRoad?sapAmmo:0},true)
+ pair(.29,.544+inset*.35,guildRoad?'grunt':frozenRoad?'walker':'runner')
  pair(.244,.697+inset*.2,frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.585,'lock',99,1000)

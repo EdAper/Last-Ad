@@ -21,13 +21,13 @@ let berserkWins=new Set(),newBadge=false
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
 const perkCatalog=[
  ['gate','Double Gate','The +1 gate gives +2 troops.','#5ce7ff'],
- ['sale','Half Price','Both boosts cost 50% less.','#ffe566'],
+ ['sale','Half Price','Both pre-stage boosts','#ffe566','cost 50% less.'],
  ['squad','Double Trouble','Double your starting squad','', 'before Reinforcements.'],
- ['recharge','Quick Reload','The +99 gate returns in 10s.','#dfabff'],
+ ['recharge','Quick Reload','The +99 gate returns in 15s.','#dfabff'],
  ['power','Overtime','Rush 6s  •  Backup 7.5s','#91fdbb'],
- ['weapons','Arsenal','Weapon gates lose 25% HP.','#ffb769','Weapons last 9 seconds.'],
+ ['weapons','Arsenal','Weapon gates lose 20% HP.','#ffb769','Weapons last 8 seconds.'],
  ['pierce','Transparent Gates','Shots hit every gate in a lane.','#79f4ff','Laser +50% on stacked gates.'],
- ['titan','Titan Who?','+10% damage to Titans.','#ff949c','Excludes sector bosses.']
+ ['titan','Titan Who?','+10% damage to Titans.','#ff949c']
 ]
 let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()
 function perkAction(id){
@@ -66,7 +66,7 @@ function perkArt(id,x,y,col){
   if(id==='recharge'||id==='power'){
    c.beginPath();c.arc(0,0,12,-1.3,4.4);c.strokeStyle=col;c.lineWidth=3;c.stroke()
    if(id==='power')line(snow,3,0,-9,0,0,6,3)
-   else{poly(col,3,-12,-6,-17,-6,-7);text('10',0,1,12,snow)}
+   else{poly(col,3,-12,-6,-17,-6,-7);text('15',0,1,12,snow)}
   }
  })
 }

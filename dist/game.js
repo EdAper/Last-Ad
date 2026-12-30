@@ -621,9 +621,9 @@ function ranger(f,k,size,home){
 }
 function guildMarks(f,x,y,size){
  if(f.ammo){
-  for(let i=0;i<2;i++){
-   oval(x+i*9-4.5,y-size-9,4.5,4.5,ink)
-   if(i<f.ammo)oval(x+i*9-4.5,y-size-9,3,3,'#ffbc1a')
+  for(let i=0;i<sapAmmo;i++){
+   oval(x+i*9-9,y-size-9,4.5,4.5,ink)
+   if(i<f.ammo)oval(x+i*9-9,y-size-9,3,3,'#ffbc1a')
   }
  }
  if(f.role==='bard'&&(f.songs||f.singingUntil)){
@@ -640,7 +640,7 @@ function guildMarks(f,x,y,size){
  }
 }
 function sapWarning(f){
- const p=clip(1+run.time-f.fireAt,0,1)
+ const p=clip(1+(run.time-f.fireAt)/sapWarningTime,0,1)
  const y=floorY(f.z)-13,x=laneX(f.x,y),tx=laneX(f.target,base)
  c.save()
  c.setLineDash([6,7]);line('#512719',5,x,y,tx,base);line('#ffbb17',3,x,y,tx,base)
@@ -765,7 +765,8 @@ function gate(x,z,type,n,bar,glow=0,bars=4,lockMax=1000){
  }
  if(glow)rect(-51,-h+3,102,h-9,'#ffffff39')
  const str=n>0?'+'+n:n
- text(str,0,-h/2+(type==='mod'?0:6),String(str).length===2?49:40,snow,ink,6,2.2)
+ const compactFarm=type==='farm'&&W<600
+ text(str,0,-h/2+(type==='mod'?0:compactFarm?2:6),compactFarm?44:String(str).length===2?49:40,snow,ink,6,2.2)
  },max(k*.93,min(.76,k*1.24)))
 }
 function tracer(x1,y1,x2,y2,p,s,blue=false){
@@ -787,18 +788,19 @@ let showcaseNumber=rollMenuGate(0)
 function attract(){
  const pair=(x,z,role='grunt')=>{
   for(const side of [-1,1])enemy({x:x*side,z,role,seed:floor(z*100)+side,
-   ammo:role==='sap'?2:0,heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
+   ammo:role==='sap'?sapAmmo:0,heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
  }
  const inset=min(.052,topGap*.001)
- if(inset<.025)pair(.31,.105)
- pair(.34,.195+inset)
+ if(guildRoad)pair(.31,.138+inset*.95)
+ else if(inset<.025)pair(.31,.105)
+ pair(.34,(guildRoad?.21:.195)+inset)
  gate(-1,.26+inset,'mod',showcaseNumber)
- const hp=Math.ceil(22*9*(activePerks.has('weapons')?.75:1))
+ const hp=weaponGateHP(9,activePerks.has('weapons'))
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
- enemy({x:0,z:.296+inset,role:guildRoad?'grunt':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
- pair(.252,.389+inset*.72,guildRoad?'grunt':'summoned')
- enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'bard':'grunt'},true)
- pair(.29,.544+inset*.35,guildRoad?'sap':frozenRoad?'walker':'runner')
+ enemy({x:0,z:.296+inset,role:guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
+ pair(.252,.389+inset*.72,guildRoad?'sap':'summoned')
+ enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt',ammo:guildRoad?sapAmmo:0},true)
+ pair(.29,.544+inset*.35,guildRoad?'grunt':frozenRoad?'walker':'runner')
  pair(.244,.697+inset*.2,frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.585,'lock',99,1000)

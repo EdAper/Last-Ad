@@ -48,6 +48,8 @@ const campaign=[
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
+const sapAmmo=3,sapWarningTime=1
+const weaponGateHP=(damage,arsenal)=>Math.ceil(22*damage*(arsenal?80:100)/100)
 const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
@@ -316,6 +318,7 @@ class Run {
     if(f.trail){f.trail.end=f.z;f.trail.left=2;delete f.trail}
   }
   // Sector 2 reuses formation slots with a different specialist roster.
+  get heavyCost(){return this.siege?6:this.wave===1?5:this.five?7:9}
   heavyHP(base){
     return 2*(this.siege?Math.ceil(base*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale))
   }
@@ -323,7 +326,7 @@ class Run {
     if(this.guild&&role==='sap'){
       f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
       if(this.sector===31&&this.seq===6)f.z=.07
-      f.ammo=2;f.aimAt=this.time+1.5
+      f.ammo=sapAmmo;f.shotCost=this.heavyCost;f.aimAt=this.time+.75
     }else if(this.guild&&role==='bard'){
       // Two more songs each need 3s of recharge and 4s of singing.
       // Give every wave the same 16s walk, including a 2s margin.
@@ -343,7 +346,7 @@ class Run {
       if(this.sector===33&&this.seq===6)f.z=.07
       f.heavy=true
       f.hp=this.heavyHP(f.hp)
-      f.speed*=this.siege?.85:.78;f.cost=this.siege?6:this.wave===1?5:this.five?7:9
+      f.speed*=this.siege?.85:.78;f.cost=this.heavyCost
     }else if(role==='summoner'){
       f.minionHP=Math.round(f.hp*.75);f.minionCost=f.cost;f.minionSpeed=f.speed
       f.hp=Math.ceil(f.hp*2.4);f.speed*=.8
@@ -429,7 +432,7 @@ class Run {
     for(const a of this.archers)a.z=.29-.083*rows[a.x]++
   }
   get recruits(){return this.perks.has('gate')?2:1}
-  get weaponDuration(){return this.perks.has('weapons')?9:6}
+  get weaponDuration(){return this.perks.has('weapons')?8:6}
   powerDuration(which){return (which==='rush'?4:5)*(this.perks.has('power')?1.5:1)}
   activate(which){
     if(this.over||!this.picks||this.rush||this.backup||!['backup','rush'].includes(which))return false
@@ -510,7 +513,7 @@ class Run {
   dropWeapon(x){
     const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
     // Freeze the cost on spawn. Rush and the damage buff still help.
-    const hp=Math.ceil(22*this.baseDamage*(this.perks.has('weapons')?.75:1))
+    const hp=weaponGateHP(this.baseDamage,this.perks.has('weapons'))
     const autoCatch=this.finalPick==='overload'&&this.weaponMisses>=2
     this.weaponGate={x,z:0,weapon,autoCatch,hp:this.finalPick==='overload'?0:hp,max:hp,flash:0}
   }
@@ -601,7 +604,7 @@ class Run {
         this.lock=Math.max(0,this.lock-damage*mult)
         if(this.lock<1e-8)this.lock=0
         if(!this.lock){
-          this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?10:20)-(this.finalPick==='gates2'?5:0)
+          this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?15:20)-(this.finalPick==='gates2'?5:0)
           // A saved choice or an active power occupies the same slot.
           if(this.picks||this.rush||this.backup)this.emit('full')
           else{
@@ -643,9 +646,9 @@ class Run {
     return this.guild&&!f.boss&&!f.titan&&!f.archer&&f.role!=='bard'&&
       this.foes.some(b=>b.role==='bard'&&b.hp>0&&b.singingUntil>this.time&&this.laneOf(b)===this.laneOf(f))
   }
-  contactDamage(f){
+  contactDamage(f,cost=f.cost){
     // Resolve each hit independently, including the first shot of a song.
-    return this.empowered(f)?Math.ceil(f.cost*1.25):f.cost
+    return this.empowered(f)?Math.ceil(cost*1.25):cost
   }
   guildTick(){
     while(this.sap.length&&this.sap[0].end<=this.time+1e-8)this.sap.shift()
@@ -661,19 +664,19 @@ class Run {
       if(f.aiming){
         if(this.time+1e-8<f.fireAt)continue
         const hit=Math.round(this.x)===f.target,boost=this.empowered(f)
-        f.aiming=false;f.ammo--;f.aimAt=this.time+1.5
+        f.aiming=false;f.ammo--;f.aimAt=this.time+(1.65-sapWarningTime)
         if(!f.ammo)f.speed=f.walk
         this.emit('sapPop',{x:f.target,hit})
         if(hit){
           const duration=boost?3.75:3
           this.sap.push({end:this.time+duration,duration})
           this.sap.sort((a,b)=>a.end-b.end)
-          this.change(-this.contactDamage(f),f.target,1)
+          this.change(-this.contactDamage(f,f.shotCost),f.target,1)
           if(this.over)return
         }
-      }else if(this.time+1e-8>=f.aimAt&&this.time>=this.shotReady&&f.z<.78&&!this.arrows.length){
-        f.target=Math.round(this.x);f.fireAt=this.time+1;f.aiming=true
-        this.shotReady=this.time+2
+      }else if(this.time+1e-8>=f.aimAt&&this.time+1e-8>=this.shotReady&&f.z<.78&&!this.arrows.length){
+        f.target=Math.round(this.x);f.fireAt=this.time+sapWarningTime;f.aiming=true
+        this.shotReady=this.time+1.25
         this.emit('sapAim',f)
       }
     }

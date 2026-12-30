@@ -55,9 +55,9 @@ function visitSector(i){
  changeMode('home')
 }
 function openStages(){
- readProgress();refreshWallet();returnMode='home'
- previewSector=homeStage()
- showGrid(homePage())
+ readProgress();refreshWallet();returnMode=mode==='won'?'won':'home'
+ previewSector=returnMode==='won'?run.sector:homeStage()
+ showGrid(floor((previewSector-1)/pageSize))
 }
 function sectorStats(page){
  const start=page*pageSize
@@ -430,7 +430,11 @@ function panel(){
    else if(won)start(run.sector+1,run.score)
    else start(run.sector,initialScore,run.berserk)
   },true)
-  if(finish)pill('Replay',0,128,180,()=>start(run.sector))
+  if(won&&hasSectors()){
+   pill('STAGES',-80,128,148,openStages,true)
+   if(finish)pill('Replay',80,128,148,()=>start(run.sector))
+   else pill('SECTORS',80,128,148,openSectors,true)
+  }
   else pill(browseLabel(),0,128,180,openSectors,true)
   const option=paused?'Restart':won?'Shop':'How to play'
   if(won&&award){
@@ -596,7 +600,7 @@ function enemyLesson(){
  if(target&&teach(id,target))banner=0
 }
 const lessons={
- sapIntro:['Sapshooter','Dodge the two amber shots.','Each hits like a Forest Imp and','slows fire by 10% for 3s.'],
+ sapIntro:['Sapshooter','Dodge up to three sap shots!','Each hits as hard as a Heavy','and slows fire by 10% for 3s.'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
  towerCapture:['Meet the Rangers','Surviving Rangers fortify towers.','Shoot an empty tower to capture','it until the next wave.'],

@@ -788,11 +788,11 @@ for(const n of [1,5,15,30]){
  for(let i=0;i<4;i++)r.fire()
  assert.equal(r.count,2*base+7)
  r.x*=-1;r.lock=1;r.fire()
- assert.equal(r.respawn,10)
+ assert.equal(r.respawn,15)
  r.activate('rush');assert.equal(r.rush,6)
  r.rush=0;r.picks=1;r.activate('backup');assert.equal(r.backup,7.5)
- r.dropWeapon(r.x);assert.equal(r.weaponGate.max,Math.ceil(16.5*r.baseDamage))
- r.weaponGate.z=1;r.weaponGate.hp=0;r.updateWeapons(0);assert.equal(r.weaponTime,9)
+ r.dropWeapon(r.x);assert.equal(r.weaponGate.max,Math.ceil(22*r.baseDamage*80/100))
+ r.weaponGate.z=1;r.weaponGate.hp=0;r.updateWeapons(0);assert.equal(r.weaponTime,8)
 }
 for(const w of [null,'minigun','shotgun','laser'])for(const pierce of [true,false])for(const lane of [-1,1]){
  let shot
@@ -1041,7 +1041,7 @@ for(const fast of [false,true])for(const left of [0,3,5,8])for(const pick of ['g
  r.breakTime=0;r.x=r.aim=2;r.shot=999;r.siegeTick=()=>{};r.foes=[]
  if(r.respawn){step(r,r.respawn+.05);assert.equal(r.lock,r.lockMax)}
  r.lock=1;r.fire()
- assert.equal(r.respawn,(fast?10:20)-(improved?5:0))
+ assert.equal(r.respawn,(fast?15:20)-(improved?5:0))
 }
 console.log('Passed +99 cooldown, remaining time and Quick Reload stacking.')
 
@@ -1123,18 +1123,18 @@ console.log('Passed mastery token migration and full sector totals.')
  const add=(role,x=0)=>r.addGuard({x,z:.1,speed:.17,hp:100,cost:4,seed:1},role)
  add('bard');add('sap');add('grunt',-2)
  const [b,s,g]=r.foes
- assert.equal(b.speed,0);assert.equal(s.ammo,2)
+ assert.equal(b.speed,0);assert.equal(s.ammo,3)
  r.time=1.5;r.guildTick();assert(s.aiming&&s.target===0)
  r.time=2;r.guildTick();assert(r.empowered(s)&&!r.empowered(g))
  r.time=2.5;r.guildTick()
- assert.equal(r.count,195);assert.equal(r.sap[0].end,6.25)
+ assert.equal(r.count,193);assert.equal(r.sap[0].end,6.25)
  assert.equal(r.fireRate,.9)
  r.time=4;r.guildTick();assert(s.aiming)
  r.time=5;r.guildTick();assert.equal(r.sap.length,2);assert.equal(r.fireRate,.8)
- assert.equal(s.ammo,0);assert.equal(s.speed,s.walk)
+ assert.equal(s.ammo,1);assert.equal(s.speed,s.walk*.60)
  r.time=6;r.guildTick();assert(!r.empowered(s));assert.equal(b.speed,(1-.085)/16)
  r.time=6.25;r.guildTick();assert.equal(r.fireRate,.9)
- r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,1)
+ r.x=-1;r.time=9;r.guildTick();assert.equal(r.fireRate,1);assert(r.empowered(s));assert.equal(b.songs,1)
  r.strike([b],1000);assert(!r.empowered(s))
  r.seq=6;r.spawn(0,2,1);assert(!r.foes.some(f=>f.role==='bard'))
  r.wave=2;r.time=22;r.bardAt=21;r.seq=6;r.spawn(0,2,2);assert.equal(r.foes.filter(f=>f.role==='bard').length,1)
@@ -1146,7 +1146,7 @@ console.log('Passed mastery token migration and full sector totals.')
  r.time=1.5;r.guildTick();r.x=-1;r.time=2.5;r.guildTick()
  assert.equal(r.count,100);assert(!r.sap.length)
  r.time=4;r.guildTick();r.time=5;r.guildTick()
- assert.equal(r.count,97);assert.equal(r.sap[0].duration,3)
+ assert.equal(r.count,95);assert.equal(r.sap[0].duration,3)
 }
 // The tower is a visual grouping. Compare every attack for five full waves.
 for(const n of [35,40]){
@@ -1200,8 +1200,8 @@ for(const count of [25,100,335])for(const cost of [3,4]){
  r.addGuard({x:0,z:.1,speed:.18,hp:100,cost,seed:2},'sap')
  const f=r.foes[0]
  assert.equal(f.speed,.18*.60)
- for(const t of [1.5,2.5,4,5])r.time=t,r.guildTick()
- assert.equal(r.count,count-2*cost);assert.equal(f.speed,.18)
+ for(const t of [.75,1.75,2.4,3.4,4.05,5.05])r.time=t,r.guildTick()
+ assert.equal(r.count,count-15);assert.equal(f.speed,.18);assert.equal(f.ammo,0)
 }
 data.clear();test=load()
 test('unlock(30);clearSector(30);beginShow();advanceShow(3);continueToken()')
@@ -1355,18 +1355,33 @@ for(const n of [32,35]){
  bard.z=.4;r.boss.z=.39;r.advance(.25)
  assert(r.boss.z<bard.z)
 }
-// A fresh song must affect the first hit. No fractional damage transfers.
-for(const [cost,boosted] of [[3,4],[4,5]])for(const singing of [true,false]){
- const r=isolated(32);r.count=25
- if(singing)r.addGuard({x:0,z:.1,hp:40,speed:.17,cost,seed:1},'bard')
- r.addGuard({x:.19,z:.1,hp:40,speed:.17,cost,seed:2},'sap')
- const damage=singing?boosted:cost
- for(const t of [1.5,2,2.5]){r.time=t;r.guildTick()}
- assert.equal(r.count,25-damage)
- assert.equal(r.sap[0].duration,singing?3.75:3)
- for(const t of [4,5]){r.time=t;r.guildTick()}
- assert.equal(r.count,25-2*damage)
- r.shot=999;r.foes.at(-1).z=.9999;r.advance(.01)
- assert.equal(r.count,25-3*damage)
+// Sap shot strength follows a Heavy of the same wave. Contact remains normal.
+for(const stage of [32,35])for(const wave of [1,2,3,4])for(const singing of [true,false]){
+ const r=isolated(stage);r.count=100;r.wave=wave
+ const cost=wave>2?4:3
+ const add=role=>r.addGuard({x:.19,z:.1,hp:40,speed:.17,cost,seed:1},role)
+ add('heavy');const heavy=r.foes.pop()
+ if(singing){add('bard');r.foes[0].singingUntil=6}
+ add('sap')
+ const sap=r.foes.at(-1),mult=singing?1.25:1
+ assert.equal(sap.shotCost,heavy.cost)
+ for(let i=0;i<3;i++){
+  r.time=.75+i*1.65;r.guildTick();assert(sap.aiming)
+  r.time+=.99;r.guildTick();assert.equal(sap.ammo,3-i)
+  r.time+=.01;r.guildTick();assert.equal(sap.ammo,2-i)
+  assert.equal(r.count,100-(i+1)*Math.ceil(heavy.cost*mult))
+  assert.equal(r.sap.at(-1).duration,singing?3.75:3)
+ }
+ r.shot=999;sap.z=.9999;r.advance(.01)
+ assert.equal(r.count,100-3*Math.ceil(heavy.cost*mult)-Math.ceil(cost*mult))
 }
-console.log('Passed per-hit rounding for both Sapshooter arrows and contact damage.')
+console.log('Passed three boosted sap shots, Heavy damage and normal collision.')
+data.clear()
+test=load()
+test('unlock(44)')
+for(const n of [5,15,20,30,35,44]){
+ test('start('+n+');deploy();changeMode("won");openStages()')
+ assert(test("mode==='map'&&previewSector===run.sector&&sectorPage===floor((run.sector-1)/15)"))
+ test('leaveGrid()');assert.equal(test('mode'),'won')
+}
+console.log('Passed current-sector grid selection on stage clears and replays.')
