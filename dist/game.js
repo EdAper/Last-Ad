@@ -657,7 +657,11 @@ function enemySize(f,home=false){
 }
 function enemy(f,home=false){
  const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
- const size=enemySize(f,home)*(cyberRoad?botScale(f):1)
+ let size=enemySize(f,home)*(cyberRoad?botScale(f):1)
+ if(cyberRoad){
+  if(home&&(f.role==='split'||f.role==='slip'))size=min(size,edge(y)*.137)
+  if(f.gen)size=min(size,edge(y)*(fiveRoad?.193:.322)*(f.gen===1?.36:.26))
+ }
  let k=floor(clock*(b?7:f.role==="runner"||f.role==="shard"&&!f.shield?22:12)+(f.seed||0))%8
  const hit=f.flash>0
  oval(x+size*.06,y-size*.02,size*.39,size*.12,'#18264655')
@@ -785,17 +789,17 @@ function attract(){
    heavy:role==='heavy',shield:role==='shard'?1:0,maxShield:1,hp:1,max:1,summoned:role==='summoned'},true)
  }
  const inset=min(.052,topGap*.001)
- if(guildRoad)pair(.31,.138+inset*.95)
+ if(guildRoad||cyberRoad)pair(.31,.138+inset*.95)
  else if(inset<.025)pair(.31,.105)
  pair(.34,(guildRoad?.21:.195)+inset)
  gate(-1,.26+inset,'mod',showcaseNumber)
  const hp=weaponGateHP(9,activePerks.has('weapons'))
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
  enemy({x:0,z:.296+inset,role:cyberRoad?'hack':guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
- pair(.252,.389+inset*.72,cyberRoad?'grunt':guildRoad?'sap':'summoned')
- enemy({x:0,z:.462+inset*.55,seed:6,role:cyberRoad?'slip':guildRoad?'sap':'grunt'},true)
- pair(.29,.544+inset*.35,cyberRoad?'grunt':guildRoad?'grunt':frozenRoad?'walker':'runner')
- pair(.244,.697+inset*.2,cyberRoad?'split':frozenRoad?'shard':'heavy')
+ pair(cyberRoad?.24:.252,.389+inset*.72,cyberRoad?'grunt':guildRoad?'sap':'summoned')
+ enemy({x:0,z:(cyberRoad?.466:.462)+inset*.55,seed:6,role:cyberRoad?'slip':guildRoad?'sap':'grunt'},true)
+ pair(cyberRoad?.23:.29,(cyberRoad?.563:.544)+inset*.35,cyberRoad?'slip':guildRoad?'grunt':frozenRoad?'walker':'runner')
+ pair(.244,(cyberRoad?.684:.697)+inset*.2,cyberRoad?'split':frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.585,'lock',99,1000)
  let k=min(1,roadSize/430)
@@ -1239,6 +1243,7 @@ function weaponPickup(g){
   }
   weaponIcon(g.weapon,0,-49+sin(clock*6)*2,1)
   text(a.short,0,-18,16,a.color,ink,3,.4)
+  if(g.firewall)hackFrame(53,81,'+'+Math.ceil(g.firewall)+' HP',-117)
   const locked=g.hp>0,col=locked?'#ff6267':'#69ff9e'
   rect(-42,-100,84,27,ink,8,g.flash>0?snow:col,3)
   if(locked){
@@ -1261,9 +1266,9 @@ function effectHud(){
   items.push({icon:run.weapon,label:a.name+'  '+seconds(run.weaponTime),color:a.color,
     width:242,pct:run.weaponTime/run.weaponDuration})
  }else if(g){
-  const label=g.autoCatch?'AUTO-CATCH  •  ANY LANE':(g.hp?Math.ceil(g.hp)+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
+  const label=g.autoCatch?'AUTO-CATCH  •  ANY LANE':(g.hp?Math.ceil(g.hp+(g.firewall||0))+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
   items.push({icon:g.weapon,label,color:arsenal[g.weapon].color,fg:g.autoCatch?'#69ff9e':snow,
-    width:242,pct:g.hp?g.hp/g.max:1,meter:g.hp?'#ff6267':'#69ff9e'})
+    width:242,pct:g.hp?(g.hp+(g.firewall||0))/(g.max+(g.firewall?Math.ceil(g.max/4):0)):1,meter:g.firewall?'#73ff89':g.hp?'#ff6267':'#69ff9e'})
  }
  if(run.damageTime>0)items.push({label:'+25% DMG  '+seconds(run.damageTime),color:yellow,
    width:180,pct:run.damageTime/4,bg:'#582a09'})
@@ -1320,7 +1325,10 @@ function weaponBurst(b){
  }
 }
 function movingGate(g){
-  if(g.n<g.limit)gate(g.x,g.z,'mod',g.n,0,g.flash>0)
+  if(g.n<g.limit){
+   gate(g.x,g.z,'mod',g.n,0,g.flash>0)
+   if(run.hacked)hackOverlay(g.x,g.z,true)
+  }
   else{
    const y=floorY(g.z),x=laneX(g.x,y),w=clip(edge(y)*(fiveRoad?.185:.29),49,95)
    const cy=y-14
@@ -1998,7 +2006,7 @@ function playfield(){
  if(run.five&&!run.siege)for(const x of [-2,2]){
   const n=run.archers.filter(a=>a.x===x).length
   if(n>1){
-   const y=floorY(.29)+8,xx=laneX(x,y)+(run.guild?x*9:0)
+   const y=floorY(.29)+(run.cyber?17:8),xx=laneX(x,y)+(run.guild?x*9:0)
    rect(xx-17,y-10,34,20,'#6321aa',8,ink,3)
    text('×'+n,xx,y,15,snow,ink,2,.5)
   }
@@ -2090,7 +2098,10 @@ function hud(){
  rect(-90,y+13,180,12,ink,6,ink,2)
  rect(-88,y+15,176*min(1,run.time/56),8,yellow,4)
  for(let i=1;i<=3;i++)rect(-90+45*i,y+13,3,12,ink)
- text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
+ if(run.hackNotice>run.time){
+  rect(-89,y+32,178,26,'#072f3f',8,'#66ff90',2)
+  text('SYSTEM HACKED',0,y+45,17,'#91ff99',ink,2,.6)
+ }else text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
  if(run.permaRush)text(run.berserk?('BERSERK  '+Math.round(run.fireRate*100)+'% FIRE'):run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
  if(run.boss){
   text((run.cyber?'MECHA TITAN':run.guild?'ELDERWOOD TITAN':run.frozen?'YETI TITAN':'TITAN')+'  •  '+run.boss.hp+' HP',0,y+85,run.guild?min(20,(W-22)/16):20,'#ffdc43',ink,6,1)
@@ -2449,7 +2460,7 @@ function loop(now){
  let dt=min(.072,(now-last)/1000);last=now
  if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
- else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
+ else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe()||(mode==='lesson'&&guide?.id==='pilots50'))clock+=dt
  else if(mode==='sectors'&&!cardGesture&&cardSlide)advanceCard(dt)
  else if(handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='victory'){
@@ -2491,26 +2502,20 @@ function botArt(f,size,home){
  const titan=f.boss,hack=f.role==='hack',split=f.role==='split',pad=f.role==='slip'
  const t=home?clock:run.time,stun=!home&&run.emp&&!titan
  const pulse=stun?0:sin(t*10+(f.seed||0))
- const neon=stun?'#96abcc':hack?'#55ff86':split?'#ff57eb':pad?'#06feff':'#ff364e'
- const shell=hack?'#9351fc':split?'#dd47cb':pad?'#0794fc':titan?'#5572a2':'#ebf5ff'
- const dark='#101539',steel=titan?'#2e406e':hack?'#342376':split?'#62206b':pad?'#213ca1':'#879dd0'
- const build=clip(((f.build||0)-t)/.32,0,1)
+ if(split)return splitterArt(f,size,t,stun)
+ if(pad)return speedArt(f,size,t,stun)
+ const neon=stun?'#96abcc':hack?'#55ff86':'#ff364e'
+ const shell=hack?'#9351fc':titan?'#5572a2':'#ebf5ff'
+ const dark='#101539',steel=titan?'#2e406e':hack?'#342376':'#879dd0'
  at(0,0,size/100,()=>{
-  if(build){c.globalAlpha*=1-build*.6;c.translate(0,-28*sin(build*Math.PI))}
   if(f.slam>0)c.translate(0,-14*sin(f.slam/.24*Math.PI))
   for(const d of [-1,1])at(0,0,d,()=>{
-   if(pad){
-    poly('#67ffff',12,-21,30,-23,29,3+pulse*5,21,-6,15,2)
-    rect(6,-22,31,13,neon,5,ink,4)
-   }else{
-    const step=hack&&f.upload?0:5+5*pulse*d
-    rect(6,-23-step,24,21,steel,6,ink,5);rect(6,-15-step,28,13,shell,5,ink,4)
-   }
+   const step=hack&&f.upload?0:5+5*pulse*d
+   rect(6,-23-step,24,21,steel,6,ink,5);rect(6,-15-step,28,13,shell,5,ink,4)
   },1)
-  c.translate(0,pad?-6+pulse*3:pulse*2)
+  c.translate(0,pulse*2)
   rect(-28,-51,56,34,steel,8,dark,6)
   for(const d of [-1,1])at(0,0,d,()=>{
-   const shift=build*17
    if(titan){
     rect(26,-81,13,41,steel,3,ink,4);rect(28,-79,9,6,'#ffb12f')
     rect(22,-62,33,34,shell,6,dark,5);rect(24,-57,28,7,'#ffd037',2)
@@ -2518,25 +2523,18 @@ function botArt(f,size,home){
     rect(24,-32+d*pulse*6,35,28,steel,6,dark,5)
     for(let i=0;i<3;i++)rect(28+i*10,-28+d*pulse*6,7,13,shell,2)
    }else{
-    rect(24+shift,-44+5*pulse*d,17,23,steel,5,dark,4)
-    rect(25+shift,-43+5*pulse*d,14,12,shell,3)
+    rect(24,-44+5*pulse*d,17,23,steel,5,dark,4)
+    rect(25,-43+5*pulse*d,14,12,shell,3)
    }
    if(hack){
     line(dark,4,26,-71,34,-101);oval(34,-101,5,5,neon)
-   }else if(!split){
+   }else{
     poly(dark,17,-76,42,-98,34,-63)
     poly(shell,23,-76,38,-90,31,-69)
    }
   },1)
-  if(split){
-   for(let i=-1;i<=1;i++)for(let j=0;j<2;j++){
-    const x=i*(24+build*12)-11,y=-91+j*24-build*18
-    rect(x,y,23,23,shell,4,dark,4);rect(x+2,y+2,19,5,'#ffb3f6',2)
-   }
-  }else{
-   rect(-35,-86,70,47,shell,hack?19:12,dark,5)
-   rect(-24,-83,47,6,'#ffffff9c',3)
-  }
+  rect(-35,-86,70,47,shell,hack?19:12,dark,5)
+  rect(-24,-83,47,6,'#ffffff9c',3)
   rect(-31,-73,62,29,dark,9)
   if(hack){
    for(let i=0;i<6;i++)text((i+floor(t*5))%2,i*9-22,-58,14,neon,null,0,1)
@@ -2547,36 +2545,144 @@ function botArt(f,size,home){
   }else{
    for(const d of [-1,1])at(0,0,d,()=>{
     poly(neon,3,-59,25,-66,20,-52,10,-52)
-    if(pad)poly(neon,0,-74,10,-102,18,-82)
    },1)
    if(titan){
     oval(0,-30,19,19,dark);oval(0,-30,15,15,neon)
     oval(0,-30,9+2*pulse,9+2*pulse,'#ffec77');oval(0,-30,5,5,snow)
     if(f.hp<f.max*.5)line('#9afaff',2,-43,-54,-31,-64+pulse*7,-28,-46,-18,-58)
-   }else if(split)poly(neon,0,-45,14,-32,0,-19,-14,-32)
-   else rect(-13,-34,26,6,neon,3)
+   }else rect(-13,-34,26,6,neon,3)
   }
   if(f.upload>0){
+   c.beginPath();c.ellipse(0,-51,54,57,0,0,TAU)
+   c.fillStyle='#51ffaf27';c.fill();c.strokeStyle='#83ffbd';c.lineWidth=4;c.stroke()
    rect(-34,-120,68,11,dark,4)
    rect(-32,-118,64*clip(1-f.upload/2.5,0,1),7,neon,3)
   }
  })
 }
-function cyberFloor(){
- for(const t of run.trails){
-  c.save();c.globalAlpha*=t.left===null?1:t.left/2
-  for(let z=t.start;z<t.end;z+=.083){
-   const y=floorY(z),x=laneX(t.lane,y),s=edge(y)*(fiveRoad?.0016:.00245)
-   at(x,y,s,()=>{
-    rect(-45,-12,90,29,'#005fc9bb',6,'#54faff',2)
-    for(const h of [-9,1])line('#6bfffe',5,-29,h,0,h+9,29,h)
-   })
+// Two independent drive pods share a chassis. Each split sheds a layer of armor.
+function splitterArt(f,size,t,stun){
+ const gen=f.gen||0,bob=stun?0:sin(t*8+f.seed),gap=clip(((f.build||0)-t)/.32,0,1)
+ const navy='#170f36',hot=stun?'#939bbd':'#ff398a',power=stun?'#bdc9ed':'#fff79a'
+ at(0,-18*sin(gap*Math.PI)-(gen===2&&f.childSide===1?size*.52:0),size/100,()=>{
+  c.translate(0,bob*2)
+  if(gen===2){
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly(navy,20,-57,50,-78,40,-28,22,-15)
+    poly(hot,31,-52,45,-67,37,-32,29,-27)
+   },1)
+   poly('#52faff',-13,-25,0,1,13,-25)
+   oval(0,-53,38,38,navy);oval(0,-55,33,32,hot);oval(0,-52,26,24,navy)
+   oval(0,-52,16,16,power);oval(-6,-58,6,6,snow)
+   return
   }
-  c.restore()
+  const spread=gen?gap*13:0
+  for(const d of [-1,1])at(0,0,d,()=>{
+   const step=bob*d*4
+   line(navy,12,17,-34,19,-14+step)
+   rect(6,-18+step,31,15,navy,4);rect(10,-17+step,24,7,'#9653f7',3)
+   line(navy,10,30,-48,47,-39,47,-26+step)
+   poly(navy,37,-36+step,55,-36+step,56,-17+step,46,-10+step,48,-24+step,40,-22+step)
+   rect(39,-40+step,16,14,'#ea89fa',4,navy,4)
+  },1)
+  rect(-29,-69,58,48,navy,10)
+  // The halves open along a luminous fault as the shell takes damage.
+  const open=(f.max?1-f.hp/f.max:0)*4
+  rect(-5-open,-80,10+2*open,53,power,4)
+  for(const d of [-1,1])at((open+spread)*d,0,d,()=>{
+   poly(navy,0,-82,14,-97,36,-95,47,-75,43,-40,28,-21,2,-21,8,-51)
+   poly('#9329af',5,-81,17,-92,34,-91,42,-74,38,-41,27,-26,8,-26,13,-52)
+   poly(hot,5,-81,17,-92,34,-91,42,-74,34,-49,14,-43)
+   poly('#ffa0d9',6,-81,17,-92,34,-91,37,-85,19,-85,10,-76)
+   if(!gen){
+    oval(24,-63,17,19,navy);oval(24,-63,11,12,'#f27b20');oval(24,-63,8,9,power)
+    oval(21,-67,4,4,snow)
+   }else{
+    poly(navy,6,-73,39,-78,35,-52,11,-48)
+    poly(power,11,-65,34,-70,29,-56,14,-56)
+   }
+   poly(navy,12,-35,22,-45,22,-40,33,-40,33,-32,22,-32,22,-27)
+   poly('#ffdeff',31,-38,19,-38,19,-41,13,-36,19,-31,19,-34,31,-34)
+  },1)
+  poly('#fffce7',-1,-89,5,-64,1,-54,6,-54,-3,-22,-1,-49,-6,-49)
+ })
+}
+// A banking courier rides a twin-thruster board. Its exhaust matches the strip.
+function speedArt(f,size,t,stun){
+ const phase=stun?0:t*5+f.seed,lean=sin(phase)*.09
+ const dark='#091b4b',glow=stun?'#acbbe0':'#31ffff'
+ at(0,0,size/100,()=>{
+  c.translate(0,-4+2*sin(phase))
+  c.rotate(lean)
+  for(const d of [-1,1])at(0,0,d,()=>{
+   poly('#11acff99',23,-15,40,-55,42,-36,53,-48,42,-13)
+   poly(glow,29,-17,37,-49,40,-20)
+  },1)
+  // Swept helmet, mirrored visor and a trailing scarf.
+  poly('#ff8130',-12,-54,-48,-75,-31,-71,-42,-84,3,-70)
+  line(dark,11,-11,-49,13,-37,22,-20)
+  line(dark,11,-12,-45,-25,-32,-12,-20)
+  line('#4783de',5,-11,-49,13,-37,22,-20)
+  rect(-22,-63,35,24,'#1685df',9,dark,5)
+  line(dark,10,-12,-53,-29,-42,-42,-49)
+  line(dark,10,6,-54,22,-41,39,-45)
+  for(const d of [-1,1])oval(d*40,-46,7,6,'#e5ffff')
+  at(-6,-67,1,()=>{
+   c.rotate(-.16+lean)
+   poly(dark,-26,-5,-39,-34,-16,-26,-6,-34,22,-26,33,-9,26,12,-9,14)
+   poly('#1aadff',-21,-5,-31,-28,-15,-20,-5,-29,18,-22,27,-9,21,8,-7,9)
+   poly(snow,-23,-22,-14,-20,-5,-29,18,-22,23,-15,1,-20,-10,-12)
+   rect(-18,-13,51,25,dark,10)
+   poly('#ff9021',-12,-7,28,-8,23,4,1,5)
+   poly('#fff277',-12,-7,28,-8,26,-4,-6,-2)
+   oval(-19,-3,9,10,dark);oval(-19,-3,5,6,glow)
+  })
+  poly(dark,-55,-29,-34,-21,34,-21,55,-29,44,-6,0,2,-44,-6)
+  poly(glow,-49,-23,-31,-17,31,-17,49,-23,40,-9,0,-3,-40,-9)
+  poly('#0853b2',-31,-17,31,-17,20,-8,-20,-8)
+  for(const d of [-1,1])at(0,0,d,()=>{
+   oval(35,-18,13,12,dark);oval(35,-18,9,8,glow);oval(35,-18,5,5,snow)
+  },1)
+  line(snow,5,-13,-15,0,-9,13,-15)
+ })
+}
+function boostStrip(trail){
+ if(trail.end<=trail.start)return
+ const a=floorY(trail.start),b=floorY(trail.end),lane=trail.lane
+ const off=trail.left!==null,decay=off?1-trail.left/2:0,frame=floor(run.time*20)
+ const x=(u,y)=>laneX(lane+u,y)
+ c.save()
+ // Digital dropout opens horizontal gaps in one continuous ribbon.
+ if(off){
+  for(let y=a,i=0;y<b;y+=7,i++){
+   const hash=(i*73+frame*43+floor(i/3)*17)%101
+   if(hash<decay*decay*101)continue
+   if(hash<decay*101+12){
+    const dx=(hash%13-6)*decay*3
+    rect(x(-.42,y)+dx,y,x(.42,y)-x(-.42,y),3,hash%2?'#ff89ff':'#63ffff')
+   }
+  }
+  c.beginPath()
+  for(let y=a,i=0;y<b;y+=7,i++){
+   const hash=(i*73+frame*43+floor(i/3)*17)%101
+   if(hash>=decay*decay*101)c.rect(-W/2,y,W,hash<decay*101+12?3:7)
+  }
+  c.clip()
  }
+ const ribbon=(s,col)=>poly(col,x(-s,a),a,x(s,a),a,x(s,b),b,x(-s,b),b)
+ ribbon(.46,'#1bcdff70');ribbon(.415,'#10ceffcc');ribbon(.365,'#005adeaa')
+ for(const d of [-1,1])line('#acffff',2,x(d*.413,a),a,x(d*.413,b),b)
+ for(let z=trail.start+((run.time*.32)%.125);z<trail.end-.026;z+=.125){
+  const y=floorY(z),h=floorY(z+.025)-y
+  line('#83ffff',max(2,h*.34),x(-.22,y),y,x(0,y+h),y+h,x(.22,y),y)
+ }
+ c.restore()
+}
+function cyberFloor(){
+ if(!run.emp)for(const trail of run.trails)boostStrip(trail)
  for(const a of run.cores)stationArt(a)
  const h=run.hacker
- if(h)for(const x of [-1,1]){
+ if(h&&(run.hacked||h.upload))for(const x of [-1,1]){
   if(x>0&&(run.respawn||(!h.upload&&!run.shieldHP)))continue
   const y=floorY(h.z),end=floorY(gateDepth(x))-32
   c.save();c.setLineDash([6,6]);c.lineDashOffset=-run.time*42
@@ -2584,43 +2690,123 @@ function cyberFloor(){
   c.restore()
  }
 }
-function hackOverlay(x,depth){
- if(!run.hacker||x>0&&(run.respawn||(!run.shieldHP&&!run.hacker.upload)))return
+function hackFrame(w,h,label,top){
+ rect(-w,-h,2*w,h+4,'#41ff781c',9,'#73ff89',4)
+ for(const side of [-1,1]){
+  for(let i=0;i<4;i++){
+   const y=-h+8+(run.time*38+i*(h-10)/4)%(h-10)
+   text((floor(run.time*6)+i+(side>0?1:0))%2,side*(w-8),y,10,'#a8ffaf','#044534',2)
+  }
+ }
+ rect(-48,top-11,96,22,'#09304e',6,'#66ff90',2)
+ text(label,0,top,16,'#8cff90',ink,2,.6)
+}
+function hackOverlay(x,depth,moving=false){
+ const f=run.hacker
+ if(!f||(!run.hacked&&!f.upload))return
+ if(!moving&&x>0&&(run.respawn||(!run.shieldHP&&!f.upload)))return
  const y=floorY(depth),s=max(min(176,edge(y)*(fiveRoad?.201:.316))/130,fiveRoad?.414:.5)
  at(laneX(x,y),y,s,()=>{
-  const f=run.hacker
   if(f.upload)c.globalAlpha*=1-f.upload/2.5
-  rect(-63,-103,126,107,'#41ff7824',10,'#73ff89',4)
-  for(let i=0;i<8;i++)rect(i*15-55,-((run.time*54+i*37)%97),5,5,'#afff90')
-  rect(-50,-128,100,23,'#09304e',6,'#66ff90',2)
-  text(f.upload?'HACKING':x<0?'6 HITS':'+'+Math.ceil(run.shieldHP)+' HP',0,-117,17,'#8cff90',ink,2,.6)
+  if(moving)hackFrame(65,82,'+25% COST',-96)
+  else hackFrame(65,103,f.upload?'HACKING':x<0?'6 HITS':'+'+Math.ceil(run.shieldHP)+' HP',-117)
  })
 }
-const stationSize=y=>min(88,edge(y)*.19)
+const stationSize=y=>min(104,edge(y)*.226)
+function dronePilot(x,y,scale,phase){
+ at(x,y,scale,()=>{
+  const dark='#100d36',shell='#ffac31'
+  rect(-21,-32,42,39,'#51429c',10,dark,5)
+  rect(-16,-29,32,31,'#eeeaff',9,dark,4)
+  for(const s of [-1,1]){
+   poly(dark,s*15,-53,s*32,-68,s*27,-38,s*13,-32)
+   poly('#ff7563',s*18,-48,s*27,-59,s*23,-42)
+  }
+  rect(-24,-55,48,37,'#bb53ff',13,dark,5)
+  rect(-21,-54,42,13,'#f7c1ff',7)
+  // Wraparound VR visor, mirrored lenses and comms headset.
+  rect(-28,-49,56,28,dark,10)
+  rect(-23,-45,46,18,'#2175ed',7)
+  rect(-22,-44,44,11,'#39f8ff',6)
+  poly('#eaffff',-18,-34,-12,-44,-4,-44,-10,-34)
+  poly('#d2ffff',-5,-34,1,-44,5,-44,-1,-34)
+  for(const s of [-1,1]){
+   rect(s*26-4,-43,8,16,shell,3,dark,3)
+  }
+  // Stagger the pilots' steering and short button taps. Only the grip moves.
+  const t=clock*Math.PI+phase,turn=sin(2*t)+.25*sin(5*t)
+  const tap=max(0,cos(6*t+.6))**3,steer=sin(3*t)
+  c.save()
+  c.translate(1.5*turn,-9+1.4*sin(4*t))
+  c.rotate(turn*.125)
+  for(const s of [-1,1])oval(s*18,0,9,10,shell,dark,4)
+  rect(-18,-8,36,17,dark,7)
+  for(const s of [-1,1])line(dark,8,s*12,0,s*15,8)
+  line(snow,3,-12,0,-5,0);line(snow,3,-8.5,-4,-8.5,4)
+  oval(7,2,2.7,2.7,'#ff437c');oval(12,-2,2.7,2.7,'#64ffbc')
+  for(const s of [-1,1]){
+   const tx=s<0?-13+3*steer:15-5*tap,ty=s<0?-4+3*cos(3*t):-6+6*tap
+   line(dark,11,s*19,0,tx,ty)
+   line(shell,8,s*19,0,tx,ty)
+   oval(tx,ty,4,4,'#ffe282')
+  }
+  c.restore()
+ })
+}
 function stationArt(a){
+ const crew=run.archers.filter(f=>f.x===a.x)
+ if(!a.core&&crew[0]!==a)return
  const y=floorY(a.z),x=laneX(a.x,y),d=stationSize(y)
  at(x,y,d/100,()=>{
-  oval(0,0,49,10,'#10103988')
-  rect(-45,-34,90,33,'#564299',6,ink,5)
-  rect(-40,-21,80,9,a.core?'#63faff':'#fa7c30',3)
+  const dark='#100f37',rim='#b9caff',light=a.core?'#60ffff':run.emp?'#838faa':'#ffab24'
+  oval(0,2,48,9,'#10103988')
+  // Open flight deck with twin catapult rails and outboard turbines.
+  poly(dark,-35,-52,35,-52,50,-21,35,0,-35,0,-50,-21)
+  poly('#5551a5',-32,-48,32,-48,44,-21,31,-6,-31,-6,-44,-21)
+  for(const s of [-1,1]){
+   // Swept launch fins frame the pilot seat.
+   poly(dark,s*31,-42,s*44,-71,s*53,-65,s*50,-20)
+   poly(rim,s*36,-41,s*45,-64,s*49,-61,s*46,-33)
+   line(light,4,s*46,-57,s*43,-44)
+   line(dark,14,s*34,-44,s*43,-22)
+   line(rim,8,s*34,-44,s*43,-22)
+   line(light,4,s*34,-44,s*43,-22)
+   oval(s*43,-22,12,14,dark)
+   oval(s*43,-22,8,10,light)
+   oval(s*43,-22,4,6,dark)
+   line('#6afaff',4,s*35,-4,s*26,-4)
+  }
   if(a.core){
    const r=24+sin(run.time*6)*2
    oval(0,-52,r+6,r+6,'#43eaff55');oval(0,-52,r,r,ink)
    text('EMP',0,-52,18,'#6cffff',null,0,1)
    c.beginPath();c.arc(0,-52,r,-TAU/4,-TAU/4+TAU*(1-a.hp/a.max));c.strokeStyle='#72ffff';c.lineWidth=6;c.stroke()
   }else{
-   rect(-36,-83,72,53,'#263679',10,ink,5)
-   rect(-31,-78,62,40,'#28bbf9',7)
-   at(0,-30,.52,()=>botArt({role:'grunt'},100,false))
-   for(const side of [-1,1]){
-    rect(side*40-7,-66,14,42,'#ff9742',4,ink,4)
-    rect(side*40-11,-76,22,10,'#ffe164',3,ink,4)
+   const n=crew.length,phase=a.x<0?0:1.6
+   if(n===1)dronePilot(0,-26,1.05,phase)
+   else{
+    if(n>=3)for(let j=0;j<n-2;j++)dronePilot((j-(n-3)/2)*31,-65,n===5?.49:.56,phase+j*1.8)
+    for(const side of [-1,1])dronePilot(side*21,-26,.68,phase+side*.9)
    }
-   rect(-44,-96,88,10,ink,4)
-   rect(-42,-94,84*a.hp/a.max,6,'#ff5252',3)
-   rect(-40,-21,80*(1-clip(a.cool/8,0,1)),9,'#fff486',3)
+   poly(dark,-39,-24,39,-24,29,-3,-29,-3)
+   poly('#888de1',-32,-21,32,-21,25,-8,-25,-8)
+   const top=n===2?-87:n>2?-121:-110
+   rect(-43,top,86,11,dark,4)
+   const w=82/n
+   crew.forEach((u,j)=>rect(-41+j*w,top+2,(w-2)*u.hp/u.max,7,'#ff495b',2))
   }
  })
+ // Keep digits readable even on the narrowest road.
+ const left=run.boothSeconds(a),final=left===Infinity
+ const label=final?'∞':max(1,Math.ceil(left-1e-7))+'s'
+ const fill=a.core?(final?1:clip(left/max(.001,run.wave*14-a.exposedAt),0,1)):min(1,a.pod.charge)
+ const tint=a.core?(!final&&left<=3?'#ff775f':'#5dfaff'):run.emp?'#9caed4':'#ffb134'
+ const w=clip(d*.8,47,74),tx=x-w/2,ty=y-max(2,d*.22-8),digits=label.length>2?23:17
+ const span=w-digits-8
+ rect(tx,ty-8,w,16,'#0b1033',6)
+ rect(tx+4,ty-3,span,6,'#454779',3)
+ if(fill>0)rect(tx+4,ty-3,span*fill,6,tint,3)
+ text(label,x+w/2-digits/2-2,ty+.5,final?17:12,snow)
 }
 function droneArt(){
  if(run.emp){
@@ -2635,7 +2821,6 @@ function droneArt(){
    const q=a-i*.3
    if(q<0||q>=1.2)return
    const bx=laneX(lane,base),r=edge(base)*.089
-   poly('#ff372940',laneX(lane-.46,205),205,laneX(lane+.46,205),205,bx+r,base,bx-r,base)
    line('#ff5151',2,x,y,bx,base)
    const v=q/1.2
    oval(bx,base+4,r,11,'#f92541bb')
@@ -2656,7 +2841,7 @@ function droneArt(){
 }
 
 const cityCues={
- upload:[340,850,.09,3],hack:[1660,240,.3,2],disconnect:[870,120,.23,3],
+ weaponClear:[1840,340,.12,2],upload:[340,850,.09,3],hack:[1660,240,.3,2],disconnect:[870,120,.23,3],
  firewall:[2130,355,.21,2],divide:[280,735,.14,2],micro:[1260,2150,.08,2],
  padOn:[184,650,.36,1],padOff:[620,90,.29,1],launch:[120,1100,.42,1],
  target2:[1280,1460,.09,2],bomb:[200,35,.24,1],depart:[620,112,.28,1],
@@ -2671,6 +2856,15 @@ function cyberSound(kind,v){
  if(kind==='bomb'||kind==='emp'||kind==='mechaDown')beep(123,32,.34,.11,'sawtooth')
  function bits(x,y,col){
   for(let j=0;j<12;j++)effects.push({x,y,t:.4,dx:sin(j*2.4)*129,dy:-115+cos(j*2.4)*118,col:j%3?col:snow})
+ }
+ if(kind==='hack'){
+  for(let i=0;i<4;i++)beep(1350-i*195,960-i*130,.052,.021,'square',i*.057)
+ }
+ if(kind==='weaponClear')bits(laneX(v.x,floorY(v.z)),floorY(v.z)-32,'#62ff86')
+ if(kind==='disconnect'){
+  for(const g of run.gates)if(g.n<g.limit)bits(laneX(g.x,floorY(g.z)),floorY(g.z)-24,'#62ff86')
+  const w=run.weaponGate
+  if(w?.hp&&w.firewall)bits(laneX(w.x,floorY(w.z)),floorY(w.z)-30,'#62ff86')
  }
  if(kind==='bomb')bits(laneX(v.x,base),base,'#ff7a16')
  if(kind==='divide'||kind==='micro')bits(laneX(v.x,floorY(v.z)),floorY(v.z)-15,'#ff7ded')

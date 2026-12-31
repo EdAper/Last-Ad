@@ -46,11 +46,11 @@ const campaign=[
  ['Rhythm and Bruise','Stop the Bard behind the front line.','.....Hp..h.p...hP...H.p...hp..H..hP...H.p...Hp..'],
  ['Final Rehearsal','The whole Guild takes the bridge.','.....hP...Hp...h.p...hP...Hp...h.HP....h.p..HP..'],
  ["Robbin’ Hood","Capture towers. Break cages to rescue troops."],
- ['Access Denied','Stop the Hacker to clear both gates.','........'],
  ['Divide and Conquer','Splitterbots rebuild in smaller pairs.','..b.......b......'],
- ['Fast Track','Slipstreams lay down speed pads.','..v......b.......v.....'],
+ ['Fast Track','Hoverboy leaves a speed trail.','..v......b.......v.....'],
+ ['Access Denied','Stop the Hacker to restore every gate.','..........b......v.....'],
  ['System Overload','Pick off the bots riding the pads.','..b....v.....b....v....'],
- ['Drone Warfare','Destroy stations and overload cores.','........v......b....'],
+ ['Drone Warfare','Clear operators and overload cores.','........v......b....'],
  ['Firewall','Hackers hide behind Splitterbots.','..b..v......b......v....'],
  ['Multiplication','Clear pairs before they rebuild.','...b.b.......v....b......'],
  ['Turbo Trouble','Pad convoys accelerate together.','..v..b....v.v.........b...'],
@@ -555,7 +555,9 @@ class Run {
   addGuard(f,role){
     if(this.cyber&&role==='hack'){
       f.hp=Math.ceil(f.hp*1.65);f.walk=f.speed*.75;f.z=.075;f.speed=0
-      f.upload=2.5;this.hacker=f;this.bardWave=this.wave;this.emit('upload',f)
+      this.hacker=f;this.bardWave=this.wave
+      if(this.emp){f.upload=0;f.speed=f.walk}
+      else{f.upload=2.5;this.emit('upload',f)}
     }else if(this.cyber&&role==='split'){
       f.unitHP=this.heavyHP(f.hp);f.hp=Math.ceil(.6*f.unitHP);f.baseSpeed=f.speed
       f.speed*=.65;f.gen=0;f.cost=6
@@ -593,7 +595,7 @@ class Run {
     this.foes.push(f)
   }
   bardDelay(wave){
-    if((!this.guild&&!this.cyber)||this.sector===31||wave>=5)return Infinity
+    if((!this.guild&&!this.cyber)||(this.cyber&&this.sector<48)||this.sector===31||wave>=5)return Infinity
     // Keep the first lesson predictable. Let the Stage 33 Heavy arrive first.
     if(wave===1&&this.sector===32)return 5
     if(wave===1&&this.sector===33)return 7+Math.random()*2
@@ -661,9 +663,11 @@ class Run {
     if(this.cyber){
       this.cores=[]
       for(const x of [-2,2]){
-        if(this.archers.some(a=>a.x===x))continue
+        const crew=this.archers.filter(a=>a.x===x)
+        if(crew.length>=5)continue
+        const pod=crew[0]?.pod||{charge:x<0?.5:0}
         const hp=Math.round((144+68*(this.wave-1))*1.58*(this.sector===50?1.25:1.4))
-        this.archers.push({archer:true,station:true,x,z:.29,hp,max:hp,cool:x<0?4:8})
+        this.archers.push({archer:true,station:true,x,z:.29,hp,max:hp,pod})
       }
       return
     }
@@ -681,6 +685,7 @@ class Run {
     this.ranks()
   }
   ranks(){
+    if(this.cyber)return
     const rows={'-2':0,'2':0}
     for(const a of this.archers)a.z=.29-.083*rows[a.x]++
   }
@@ -712,7 +717,7 @@ class Run {
   // Each lane resolves from the squad toward the horizon. Backup may cover
   // another lane, but it must clear that lane's guards to reach an archer.
   targets(lane){
-    const list=this.foes.filter(f=>!f.protectedSong&&f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
+    const list=this.foes.filter(f=>!f.protectedSong&&!(f.upload>0)&&f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
     if(this.boss&&(this.siege?Math.round(this.boss.x)===lane:!lane))list.push(this.boss)
     for(const a of this.archers)if(a.x===lane)list.push(a)
     const t=this.towers?.find(t=>t.x===lane)
@@ -728,12 +733,14 @@ class Run {
   strike(list,dmg,paired=false){
     let reorder=false
     for(const f of list){
-      if(f.protectedSong)continue
+      if(f.protectedSong||f.upload>0)continue
       if(f.core){
         f.hp=Math.max(0,f.hp-dmg)
         if(!f.hp){
           this.cores=this.cores.filter(t=>t!==f)
           this.emp=3;this.drones=[];this.releaseHack()
+          for(const unit of this.foes)if(unit.z>=0)unit.empUntil=this.time+3
+          if(this.boss)this.boss.empUntil=this.time+3
           this.emit('emp',f)
         }
         break
@@ -768,14 +775,14 @@ class Run {
       if(f.hp<=0){
         this.melt(f)
         if(f.boss&&this.cyber)this.emit('mechaDown')
-        if(f.station){
-          this.cores.push({core:true,x:f.x,z:f.z,max:180,hp:180})
+        if(f.station&&!this.archers.some(a=>a.x===f.x&&a.hp>0)){
+          this.cores.push({core:true,exposedAt:this.time,x:f.x,z:f.z,max:180,hp:180})
           this.emit('expose',f)
         }
         if(f.role==='split'&&f.gen<2&&!this.emp){
           const gen=f.gen+1,hp=Math.ceil(f.unitHP*(gen===1?.2:.05))
-          for(const d of [-1,1])this.foes.push({...f,gen,hp,max:hp,flash:0,
-            x:f.x+d*(gen===1?.105:.052),seed:f.seed*2+d,cost:gen===1?3:1,
+          for(const d of [-1,1])this.foes.push({...f,gen,childSide:d,hp,max:hp,flash:0,
+            x:f.x*.78+d*(gen===1?.20:.112),seed:f.seed*2+d,cost:gen===1?3:1,
             speed:f.baseSpeed*(gen===1?.9:1.2),build:this.time+.32})
           this.emit(gen===1?'divide':'micro',f)
         }
@@ -805,12 +812,32 @@ class Run {
     this.foes=this.foes.filter(f=>f.hp>0)
     if(reorder){this.archers=this.archers.filter(a=>a.hp>0);if(!this.siege)this.ranks()}
   }
+  get hacked(){return this.cyber&&this.bars===6}
+  shieldWeapon(){
+    const g=this.weaponGate
+    if(g&&g.hp>0&&g.protectedBy!==this.hacker.seed){
+      g.protectedBy=this.hacker.seed
+      g.firewall=Math.ceil(g.max/4)
+    }
+  }
+  hitNumber(g,power){
+    const prev=g.n,step=g.step*(this.hacked?1.25:1)
+    g.hits+=power
+    while(g.hits+1e-8>=step&&g.n<g.limit){
+      g.hits=Math.max(0,g.hits-step)
+      g.n++
+    }
+    if(g.n===0)g.n=1
+    if(prev<0&&g.n>0)this.emit('flip',g)
+    if(prev<g.limit&&g.n===g.limit)this.emit('max',g)
+  }
   dropWeapon(x){
     const weapon=['laser','minigun','shotgun'][(this.weaponOffset+this.drops++)%3]
     // Freeze the cost on spawn. Rush and the damage buff still help.
     const hp=weaponGateHP(this.baseDamage,this.perks.has('weapons'))
     const autoCatch=this.finalPick==='overload'&&this.weaponMisses>=2
     this.weaponGate={x,z:0,weapon,autoCatch,hp:this.finalPick==='overload'?0:hp,max:hp,flash:0}
+    if(this.hacked)this.shieldWeapon()
   }
   updateWeapons(dt){
     this.weaponTime=Math.max(0,this.weaponTime-dt)
@@ -896,17 +923,16 @@ class Run {
           gate.hp-=damage*mult
           if(gate.hp<=1e-8)this.rescue()
         }else if(gate===lock){
-          lock.hp=Math.max(0,lock.hp-damage*mult)
+          let power=damage*mult
+          if(lock.firewall){
+            const absorbed=Math.min(power,lock.firewall)
+            power-=absorbed;lock.firewall-=absorbed
+            if(lock.firewall<1e-8){lock.firewall=0;this.emit('weaponClear',lock)}
+          }
+          lock.hp=Math.max(0,lock.hp-power)
           if(lock.hp<1e-8)lock.hp=0
           if(!lock.hp)this.emit('max',lock)
-        }else{
-          const prev=gate.n
-          gate.hits+=damage*mult
-          while(gate.hits+1e-8>=gate.step&&gate.n<gate.limit){gate.hits=Math.max(0,gate.hits-gate.step);gate.n++}
-          if(gate.n===0)gate.n=1
-          if(prev<0&&gate.n>0)this.emit('flip',gate)
-          if(gate.n===gate.limit)this.emit('max',gate)
-        }
+        }else this.hitNumber(gate,damage*mult)
         if(!pierce)break
       }
       const reachesBase=!moving.length||pierce
@@ -1030,7 +1056,7 @@ class Run {
     }
     const move=dt*(this.five?9:6)
     this.x+=Math.max(-move,Math.min(move,this.aim-this.x))
-    if(this.respawn>0){this.respawn=Math.max(0,this.respawn-dt);if(!this.respawn)this.lock=this.lockMax}
+    if(this.respawn>0){this.respawn=Math.max(0,this.respawn-dt);if(!this.respawn){this.lock=this.lockMax;if(this.hacked)this.shieldHP=350}}
     if(this.siege){
       if(this.outlaw)this.outlawTick(dt)
       else this.siegeTick(dt)
@@ -1043,12 +1069,34 @@ class Run {
   releaseHack(){
     if(!this.hacker)return
     if(this.bars===6){
-      this.bars=4;this.shieldHP=0
+      this.bars=4;this.shieldHP=0;this.hackNotice=0
+      if(this.weaponGate){this.weaponGate.firewall=0;delete this.weaponGate.protectedBy}
+      // Re-evaluate banked hits at the regular cost immediately.
+      for(const g of this.gates)if(g.n<g.limit)this.hitNumber(g,0)
       // Pay out completed four-hit groups, retaining any partial progress.
       if(this.charge>=4){this.charge-=4;if(this.count>0)this.change(this.recruits,-1,.535)}
       this.emit('disconnect',this.hacker)
     }
     this.hacker.upload=0;this.hacker.speed=this.hacker.walk
+  }
+  droneInterval(count){return [0,8,6.5,5.5,4.6,4][count]}
+  boothSeconds(a){
+    const waveLeft=this.wave===5?Infinity:Math.max(0,this.wave*14-this.time)
+    if(a.core)return waveLeft
+    // Project each launch using the current crew and the next reinforcement.
+    const ready=x=>{
+      const crew=this.archers.filter(u=>u.x===x)
+      const n=crew.length
+      if(!n)return Math.max(waveLeft,this.emp)+(x<0?4:8)
+      const remaining=1-crew[0].pod.charge,interval=this.droneInterval(n)
+      const before=Math.max(0,waveLeft-this.emp)
+      if(remaining*interval<=before)return this.emp+remaining*interval
+      return this.emp+before+(remaining-before/interval)*this.droneInterval(Math.min(5,n+1))
+    }
+    const free=this.emp+Math.max(0,...this.drones.map(d=>2-d.age))
+    const own=ready(a.x),other=ready(-a.x)
+    const otherFirst=other<own-1e-8||(Math.abs(other-own)<1e-8&&a.x>0)
+    return Math.max(own,otherFirst?Math.max(free,other)+2:free)
   }
   cyberTick(dt){
     if(this.emp>0){
@@ -1059,14 +1107,24 @@ class Run {
     const h=this.hacker
     if(h?.upload>0&&(h.upload-=dt)<=0){
       h.upload=0;this.bars=6;this.shieldHP=this.respawn?0:350;h.speed=h.walk
+      this.shieldWeapon()
+      this.hackNotice=this.time+1.25
       this.emit('hack',h)
     }
-    for(const a of this.archers){
-      a.cool-=dt
-      if(a.cool>0||this.drones.length>=2||this.drones.some(d=>d.age<2))continue
+    // Keep one launch clock per booth, including when the lead pilot dies.
+    let ready
+    for(const x of [-2,2]){
+      const crew=this.archers.filter(a=>a.x===x)
+      if(!crew.length)continue
+      const a=crew[0]
+      a.pod.charge+=dt/this.droneInterval(crew.length)
+      if(a.pod.charge>=1&&(!ready||a.pod.charge>ready.pod.charge))ready=a
+    }
+    if(ready&&!this.drones.some(d=>d.age<2)){
+      const a=ready
       const first=Math.round(this.x),other=[-2,-1,0,1,2].filter(x=>x!==first)
       const drone={x:a.x,age:0,targets:[first,other[Math.floor(Math.random()*4)]]}
-      this.drones.push(drone);a.cool=8;this.emit('launch',drone)
+      this.drones.push(drone);a.pod.charge=0;this.emit('launch',drone)
     }
     for(const d of this.drones){
       const before=d.age;d.age+=dt
@@ -1164,9 +1222,9 @@ class Run {
     let front=.905
     const recruits=[]
     for(let f of this.foes){
-      if(this.emp||f.build>this.time)continue
-      const ice=this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
-      const stride=dt*f.speed*((ice||this.empowered(f))?laneHaste:1)
+      if(f.build>this.time)continue
+      const ice=!this.emp&&this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
+      const stride=dt*f.speed*(f.empUntil>this.time?.92:1)*((ice||this.empowered(f))?laneHaste:1)
       if(f.titan){
         f.z=Math.min(front,f.z+stride)
         front=Math.max(.225,f.z-.14)
@@ -1196,7 +1254,7 @@ class Run {
     this.foes=this.foes.filter(f=>f.z<1)
     if(recruits.length)this.foes.push(...recruits)
     if(this.boss&&!this.siege){
-      let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077)*(this.emp?.4:1))
+      let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077)*(b.empUntil>this.time?.92:1))
       // Keep the Bard targetable first even if future tuning changes the timing.
       if(this.guild)for(const f of this.foes){
         if(f.role==='bard')b.z=Math.min(b.z,f.z-.04)

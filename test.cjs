@@ -1911,11 +1911,13 @@ function cityGuard(r,role){
  return r.foes.at(-1)
 }
 {
- const r=isolated(46),h=cityGuard(r,'hack')
+ const r=isolated(48),h=cityGuard(r,'hack')
  r.shot=100
  step(r,2.4);assert.equal(h.z,.075);assert.equal(r.bars,4)
+ assert(!r.targets(0).includes(h))
+ r.strike([h],900);assert.equal(h.hp,h.max)
  r.lock=459;r.charge=3
- step(r,.2);assert.equal(r.shieldHP,350);assert(h.z>.075);assert.equal(r.bars,6)
+ step(r,.2);assert.equal(r.shieldHP,350);assert(h.z>.075);assert.equal(r.bars,6);assert(r.targets(0).includes(h))
  r.x=1;r.fire();assert.equal(r.lock,459);assert(r.shieldHP<350)
  r.x=-1;r.fire();r.fire();const n=r.count
  r.strike([h],200);assert.equal(r.count,n+1);assert.equal(r.charge,1)
@@ -1925,7 +1927,7 @@ function cityGuard(r,role){
  r.strike([h2],200)
 }
 {
- const r=isolated(47),f=cityGuard(r,'split')
+ const r=isolated(46),f=cityGuard(r,'split')
  r.strike([f],999)
  assert.equal(r.foes.length,2)
  for(const m of r.foes.slice())r.strike([m],999)
@@ -1950,15 +1952,90 @@ for(const stage of [50,55]){
  r.strike(r.targets(-2),180)
  assert(r.emp===3&&!r.shieldHP&&!r.drones.length&&!r.cores.length)
  const z=h.z
- step(r,.25);assert.equal(h.z,z)
+ step(r,.25);assert(Math.abs(h.z-z-.25*h.speed*.92)<1e-7)
  r.strike([cityGuard(r,'split')],999);assert.equal(r.foes.length,1)
  step(r,3);assert(h.z>z)
- step(r,3);assert.equal(r.archers.length,2)
+ step(r,3);assert.deepEqual(r.archers.map(a=>a.x).sort(),[-2,2,2])
 }
 for(let n=46;n<=59;n++){
  const r=new Run(n);r.shot=999;r.count=100000
  const waves=[]
  r.emit=k=>{if(k==='upload')waves.push(r.wave)}
- step(r,57);assert.deepEqual(waves,[1,2,3,4]);assert(r.boss)
+ const roles=new Set()
+ for(let j=0;j<57*60;j++){
+  r.tick(1/60)
+  for(const f of r.foes)if(f.role&&f.role!=='grunt')roles.add(f.role)
+ }
+ if(n<=48)assert.deepEqual([...roles],[['split'],['slip','split'],['hack','split','slip']][n-46])
+ assert.deepEqual(waves,n<48?[]:[1,2,3,4]);assert(r.boss)
 }
 console.log('Passed Cyber City progression, hacking, split generations, pads, drone bombs, EMP and Hacker cadence.')
+{
+ const r=isolated(48),h=cityGuard(r,'hack')
+ r.dropWeapon(1)
+ const w=r.weaponGate,g={x:-1,z:.25,n:-2,limit:10,step:8,hits:5}
+ r.gates=[g];w.hp-=17;w.z=.3;r.x=1
+ r.cyberTick(2.51)
+ assert.equal(w.firewall,Math.ceil(w.max/4))
+ w.firewall=1
+ const hp=w.hp,damage=r.shotDamage
+ r.fire()
+ assert.equal(w.hp,hp-damage+1)
+ r.shieldWeapon();assert.equal(w.firewall,0)
+ r.hitNumber(g,4);assert.equal(g.n,-2)
+ const fresh={...g,n:2,hits:0}
+ r.hitNumber(fresh,10);assert.equal(fresh.n,3);assert.equal(fresh.hits,0)
+ r.dropWeapon(-1);assert(r.weaponGate.firewall)
+ r.strike([h],999)
+ assert.equal(r.weaponGate.firewall,0)
+ assert.equal(g.n,-1);assert.equal(g.hits,1)
+ r.weaponGate.hp=0;cityGuard(r,'hack');r.cyberTick(2.51)
+ assert(!r.weaponGate.firewall)
+}
+{
+ const r=isolated(50)
+ r.shot=999;r.respawn=.05;cityGuard(r,'hack');r.cyberTick(2.51)
+ step(r,.1);assert.equal(r.shieldHP,350)
+ r.dropWeapon(1);assert(r.weaponGate.firewall)
+ r.strike([r.archers[0]],999);r.strike([r.cores[0]],999)
+ assert(r.emp&&!r.hacked&&!r.weaponGate.firewall&&!r.shieldHP)
+}
+console.log('Passed Hacker gate shield, overflow, respawn, number progress and EMP checks.')
+for(const stage of [50,55]){
+ const r=isolated(stage)
+ const pod=r.archers[0].pod
+ for(let i=2;i<=5;i++){
+  r.wave=i;r.reinforce()
+  assert.equal(r.archers.length,2*i)
+  assert(r.droneInterval(i)<r.droneInterval(i-1))
+ }
+ r.reinforce();assert.equal(r.archers.length,10)
+ r.strike([r.targets(-2)[0]],5000)
+ assert(!r.cores.length&&r.targets(-2)[0].pod===pod)
+ r.strike(r.targets(-2),10000)
+ assert.equal(r.cores.length,1)
+ assert.equal(r.archers.length,5)
+ const before=cityGuard(r,'split')
+ r.boss={z:.2}
+ r.strike(r.targets(-2),180)
+ const after=cityGuard(r,'split'),h=cityGuard(r,'hack')
+ assert(h.speed>0&&!h.upload)
+ r.advance(.1)
+ assert(Math.abs(before.z-.2-.1*.92*before.speed)<1e-7)
+ assert(Math.abs(after.z-.2-.1*after.speed)<1e-7)
+ assert(Math.abs(r.boss.z-.2-.1*.071*.92)<1e-7)
+}
+console.log("Passed five-operator stacking, persistent launch clocks, single core and EMP target checks.")
+for(const stage of [50,55]){
+ const r=isolated(stage),[a,b]=r.archers
+ assert.equal(r.boothSeconds(a),4);assert.equal(r.boothSeconds(b),8)
+ a.pod.charge=b.pod.charge=.875
+ assert.equal(r.boothSeconds(a),1);assert.equal(r.boothSeconds(b),3)
+ r.strike([a],9999);r.time=11.5
+ assert.equal(r.boothSeconds(r.cores[0]),2.5)
+ r.emp=2;assert(r.boothSeconds(b)>2)
+ r.time=14;r.normalTick(0);assert.equal(r.cores.length,0)
+ r.time=56;r.normalTick(0);r.strike(r.targets(-2),99999)
+ assert.equal(r.boothSeconds(r.cores[0]),Infinity)
+}
+console.log('Passed launch spacing, EMP expiry and final-wave booth timers.')
