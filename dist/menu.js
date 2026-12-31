@@ -722,7 +722,6 @@ const enemyLessons={
 function enemyLesson(){
  if(run.cyber&&mode==='play'&&!run.over){
   if(run.cores.length&&teach('pulse50',run.cores[0]))return
-  if(run.boss&&teach('mecha46',run.boss))return
  }
  const lesson=enemyLessons[run.sector]
  if(!lesson||mode!=='play'||run.over||seenLessons.has(lesson[0]))return
@@ -735,8 +734,7 @@ const lessons={
  split46:['Splitterbot','One becomes two, then four!','Smaller bots move faster.','Clear them before they reach you.'],
  hover47:['Hoverboy','Frost Walker on a hoverboard!','His trail speeds up foes by 28%','and glitches out 2s after he falls.'],
  pilots50:['Drone Warfare','Dodge two bombs per drone.','Each wave adds an operator.','More crew means faster launches!'],
- pulse50:['EMP Core','3s EMP stops drones, hacks,','speed trails and splits. Enemies','in view move 8% slower.'],
- mecha46:['Mecha Titan','Its reactor powers heavy fists.','Focus fire before it reaches you!','Titan Who? works here too.'],
+ pulse50:['EMP Core','3s EMP stops drones, hacks,','trails and splits. Enemies and','gates in view move 8% slower.'],
  sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
@@ -831,7 +829,7 @@ function lessonPanel(){
  c.beginPath();c.rect(-W/2,0,W,H)
  if(inPlay){
   const fixed=id==='farm'||id==='lock',g=fixed?{x:id==='farm'?-1:1,z:.535}:target
-  const spotlight=!!enemyLessons[run.sector]||g.core||id==='mecha46'
+  const spotlight=!!enemyLessons[run.sector]||g.core
   const y=floorY(g.z),x=laneX(g.x,y)
   // Fit the booth and its HP bar at native size, magnifying only small screens.
   const booth=g.station?max(80,stationSize(y)):0
@@ -846,7 +844,7 @@ function lessonPanel(){
    // Paint the actual moving deck in place, then enlarge only the subject.
    road(run.time)
    const height=g.tower?towerSize(y):g.station||g.core?stationSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
-   const zoom=(g.tower?74:g.station?booth:g.archer?56:g.heavy?47:id==='mecha46'?65:49)/height
+   const zoom=(g.tower?74:g.station?booth:g.archer?56:g.heavy?47:49)/height
    c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+height*.54)
    if(g.core)stationArt(g)
    else if(g.archer)archer(g)

@@ -741,6 +741,8 @@ class Run {
           this.emp=3;this.drones=[];this.releaseHack()
           for(const unit of this.foes)if(unit.z>=0)unit.empUntil=this.time+3
           if(this.boss)this.boss.empUntil=this.time+3
+          for(const gate of this.gates)gate.empUntil=this.time+3
+          if(this.weaponGate)this.weaponGate.empUntil=this.time+3
           this.emit('emp',f)
         }
         break
@@ -849,7 +851,7 @@ class Run {
     const g=this.weaponGate
     if(!g)return
     g.flash=Math.max(0,g.flash-dt)
-    g.z+=.21*dt
+    g.z+=.21*dt*(g.empUntil>this.time?.92:1)
     if(g.z<1)return
     this.weaponGate=null
     if(g.hp>0||(!g.autoCatch&&Math.round(this.x)!==g.x)){
@@ -1208,7 +1210,7 @@ class Run {
       }
     }
     for(let g of this.gates){
-      g.z+=dt*.21
+      g.z+=dt*.21*(g.empUntil>this.time?.92:1)
       if(g.z>=1){
         const caught=Math.round(this.x)===g.x
         this.emit('arrival',{x:g.x,n:g.n,limit:g.limit,caught})

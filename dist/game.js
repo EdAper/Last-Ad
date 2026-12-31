@@ -2498,15 +2498,81 @@ function loop(now){
 function botScale(f){
  return f.role==='split'?[1.42,1,.72][f.gen||0]:f.role==='hack'||f.role==='slip'?1.27:1
 }
+// Suspended gauntlets slam independently of the hovering reactor chassis.
+function mechaTitan(f,size,t){
+ const dark='#0b0a30',steel='#5146ab',rim='#a2a3ff',gold='#ff9925',hot='#ff285e'
+ const slam=f.slam>0?sin(Math.PI*f.slam/.24):0,beat=sin(t*5),lift=beat*2.2
+ const jet=run.emp?'#b1bada':'#29fcff'
+ at(0,0,size/104,()=>{
+  oval(0,-2,29+beat*3,4,'#27e9ff48')
+  c.translate(0,lift-3-slam*4)
+  for(const s of [-1,1])at(0,0,s,()=>{
+   // Vectored thrusters and swept shoulder fins
+   const burn=3*sin(t*24+s)
+   poly('#088ffcb0',4,-30,20,-29,14,-3+burn,11,-10,7,1+burn)
+   poly(jet,6,-31,18,-30,12,-9+burn)
+   poly(snow,9,-29,15,-29,12,-16+burn)
+   poly(dark,13,-62,52,-77,48,-55,60,-59,44,-35,18,-35)
+   poly(steel,22,-60,48,-71,43,-52,53,-54,41,-40,21,-40)
+   poly(rim,22,-60,48,-71,41,-63,26,-55)
+   poly(jet,29,-52,44,-61,40,-54,29,-48)
+   poly(dark,0,-61,31,-52,20,-21,5,-15,0,-17)
+   poly(steel,0,-55,27,-50,17,-25,4,-20,0,-21)
+   poly(rim,1,-48,26,-50,19,-42,2,-37)
+  },1)
+  // Turbine with counter-rotating illuminated vanes
+  at(0,-34,1,()=>{
+   oval(0,0,15,15,dark)
+   c.rotate(t*1.6)
+   for(let i=0;i<6;i++){
+    poly(jet,9,-2,12,-5,13,2,10,4)
+    c.rotate(TAU/6)
+   }
+   oval(0,0,8,8,hot);oval(0,0,5+beat,5+beat,'#ffad35');oval(0,0,3,3,snow)
+  })
+  // Horned helmet and split faceplate
+  poly(dark,0,-92,20,-82,26,-68,19,-49,0,-41,-19,-49,-26,-68,-20,-82)
+  for(const s of [-1,1])at(0,0,s,()=>{
+   poly(steel,0,-88,17,-80,22,-70,0,-66)
+   poly(rim,0,-88,17,-80,19,-75,4,-81)
+   poly(dark,7,-73,29,-84,38,-103,38,-79,21,-62)
+   poly(gold,11,-73,31,-82,36,-94,34,-80,20,-67)
+   poly('#fff285',11,-73,32,-83,21,-72)
+   poly(steel,22,-66,18,-51,4,-46,12,-56)
+   poly(hot,2,-61,18,-67,13,-57,6,-56)
+   poly('#fff4b2',4,-61,15,-64,10,-60)
+   poly(rim,0,-54,8,-55,4,-47,0,-45)
+   // Oversized floating fists, with separate plated knuckles.
+   at(40+2*sin(t*3+s),-29+s*beat*4+13*slam,1,()=>{
+    c.rotate(.15+s*beat*.08)
+    oval(0,-6,17,18,dark);oval(0,-6,14,15,steel)
+    poly(dark,-18,-8,-10,-25,11,-24,20,-7,15,12,1,18,-16,12)
+    poly(steel,-15,-7,-8,-22,10,-20,17,-6,12,9,0,14,-13,9)
+    poly(rim,-14,-8,-8,-22,10,-20,14,-13,-6,-16)
+    poly(jet,-12,-7,-8,-12,13,-10,15,-6)
+    for(let i=-1;i<=1;i++){
+     const u=i*9,v=2-abs(i)*2
+     rect(u-5,v-5,10,15,dark,4)
+     rect(u-3.5,v-3,7,10,gold,3)
+     rect(u-3,v-3,6,4,'#ffed89',2)
+    }
+   })
+  },1)
+  poly(dark,-7,-82,0,-99,7,-82,0,-67)
+  poly(gold,-4,-81,0,-92,4,-81,0,-72)
+  if(f.hp<f.max*.5)line(jet,1.6,-24,-45,-14,-51+beat*3,-18,-40,-10,-45)
+ })
+}
 function botArt(f,size,home){
- const titan=f.boss,hack=f.role==='hack',split=f.role==='split',pad=f.role==='slip'
- const t=home?clock:run.time,stun=!home&&run.emp&&!titan
+ if(f.boss)return mechaTitan(f,size,run.time)
+ const hack=f.role==='hack',split=f.role==='split',pad=f.role==='slip'
+ const t=home?clock:run.time,stun=!home&&run.emp
  const pulse=stun?0:sin(t*10+(f.seed||0))
  if(split)return splitterArt(f,size,t,stun)
  if(pad)return speedArt(f,size,t,stun)
  const neon=stun?'#96abcc':hack?'#55ff86':'#ff364e'
- const shell=hack?'#9351fc':titan?'#5572a2':'#ebf5ff'
- const dark='#101539',steel=titan?'#2e406e':hack?'#342376':'#879dd0'
+ const shell=hack?'#9351fc':'#ebf5ff'
+ const dark='#101539',steel=hack?'#342376':'#879dd0'
  at(0,0,size/100,()=>{
   if(f.slam>0)c.translate(0,-14*sin(f.slam/.24*Math.PI))
   for(const d of [-1,1])at(0,0,d,()=>{
@@ -2516,16 +2582,8 @@ function botArt(f,size,home){
   c.translate(0,pulse*2)
   rect(-28,-51,56,34,steel,8,dark,6)
   for(const d of [-1,1])at(0,0,d,()=>{
-   if(titan){
-    rect(26,-81,13,41,steel,3,ink,4);rect(28,-79,9,6,'#ffb12f')
-    rect(22,-62,33,34,shell,6,dark,5);rect(24,-57,28,7,'#ffd037',2)
-    rect(29,-42,22,26,'#a6ccff',3,ink,4)
-    rect(24,-32+d*pulse*6,35,28,steel,6,dark,5)
-    for(let i=0;i<3;i++)rect(28+i*10,-28+d*pulse*6,7,13,shell,2)
-   }else{
-    rect(24,-44+5*pulse*d,17,23,steel,5,dark,4)
-    rect(25,-43+5*pulse*d,14,12,shell,3)
-   }
+   rect(24,-44+5*pulse*d,17,23,steel,5,dark,4)
+   rect(25,-43+5*pulse*d,14,12,shell,3)
    if(hack){
     line(dark,4,26,-71,34,-101);oval(34,-101,5,5,neon)
    }else{
@@ -2546,11 +2604,7 @@ function botArt(f,size,home){
    for(const d of [-1,1])at(0,0,d,()=>{
     poly(neon,3,-59,25,-66,20,-52,10,-52)
    },1)
-   if(titan){
-    oval(0,-30,19,19,dark);oval(0,-30,15,15,neon)
-    oval(0,-30,9+2*pulse,9+2*pulse,'#ffec77');oval(0,-30,5,5,snow)
-    if(f.hp<f.max*.5)line('#9afaff',2,-43,-54,-31,-64+pulse*7,-28,-46,-18,-58)
-   }else rect(-13,-34,26,6,neon,3)
+   rect(-13,-34,26,6,neon,3)
   }
   if(f.upload>0){
    c.beginPath();c.ellipse(0,-51,54,57,0,0,TAU)
@@ -2733,22 +2787,19 @@ function dronePilot(x,y,scale,phase){
   for(const s of [-1,1]){
    rect(s*26-4,-43,8,16,shell,3,dark,3)
   }
-  // Stagger the pilots' steering and short button taps. Only the grip moves.
+  // Each pilot tilts the controller with both round hands.
   const t=clock*Math.PI+phase,turn=sin(2*t)+.25*sin(5*t)
-  const tap=max(0,cos(6*t+.6))**3,steer=sin(3*t)
   c.save()
   c.translate(1.5*turn,-9+1.4*sin(4*t))
   c.rotate(turn*.125)
-  for(const s of [-1,1])oval(s*18,0,9,10,shell,dark,4)
   rect(-18,-8,36,17,dark,7)
   for(const s of [-1,1])line(dark,8,s*12,0,s*15,8)
   line(snow,3,-12,0,-5,0);line(snow,3,-8.5,-4,-8.5,4)
-  oval(7,2,2.7,2.7,'#ff437c');oval(12,-2,2.7,2.7,'#64ffbc')
+  oval(5,2,2.5,2.5,'#ff437c');oval(9,-2,2.5,2.5,'#64ffbc')
   for(const s of [-1,1]){
-   const tx=s<0?-13+3*steer:15-5*tap,ty=s<0?-4+3*cos(3*t):-6+6*tap
-   line(dark,11,s*19,0,tx,ty)
-   line(shell,8,s*19,0,tx,ty)
-   oval(tx,ty,4,4,'#ffe282')
+   const gripY=1+sin(3*t+s)
+   oval(s*20,gripY,8.5,8.5,dark)
+   oval(s*20,gripY,6.5,6.5,shell)
   }
   c.restore()
  })

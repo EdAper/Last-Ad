@@ -2039,3 +2039,20 @@ for(const stage of [50,55]){
  assert.equal(r.boothSeconds(r.cores[0]),Infinity)
 }
 console.log('Passed launch spacing, EMP expiry and final-wave booth timers.')
+for(const stage of [50,55]){
+ const r=isolated(stage)
+ r.shot=999;r.dropWeapon(1)
+ r.gates=[-4,3].map(n=>({x:-1,n,z:.1}))
+ r.strike(r.targets(-2),999);r.strike(r.targets(-2),180)
+ r.gates.push({x:1,n:4,z:.1})
+ step(r,1)
+ for(const g of r.gates.slice(0,2))assert(Math.abs(g.z-.1-.21*.92)<1e-6)
+ assert(Math.abs(r.weaponGate.z-.21*.92)<1e-6)
+ assert(Math.abs(r.gates[2].z-.31)<1e-6)
+ r.dropWeapon(-1);step(r,.5)
+ assert(Math.abs(r.weaponGate.z-.105)<1e-6)
+ step(r,1.6)
+ const z=r.gates[0].z;step(r,.25)
+ assert(Math.abs(r.gates[0].z-z-.0525)<1e-6)
+}
+console.log('Passed EMP slowdown for present gates, fresh gates and expiry.')
