@@ -308,7 +308,7 @@ for(const sector of [5,8])for(const x of [-1,1])for(const n of [-4,8,14])for(con
 console.log('Passed 24 gate arrival tests across both road layouts.')
 
 // Every sector page ends in one Admiral Claw. It never enters the wave loop.
-for(const sector of [15,30,45,150,1500]){
+for(const sector of [15,30,150,1500]){
  const r=new Run(sector)
  assert(r.siege&&r.boss&&r.five)
  assert.equal(r.count,24)
@@ -444,7 +444,7 @@ for(const perk of ['weaker','gates']){
 }
 console.log('Passed archer flight, reinforcement, incoming damage and sound triggers.')
 
-for(const sector of [15,30,45])for(const perk of ['weaker','gates']){
+for(const sector of [15,30])for(const perk of ['weaker','gates']){
  const r=new Run(sector)
  r.shot=999
  r.strike([r.boss],r.boss.hp/2)
@@ -850,11 +850,11 @@ for(const limit of [1,15,16,30,31,53]){
  test=load()
  test('if(mode==="celebrate"){endShow(false);changeMode("home")}openSectors()')
  assert.equal(test('mode'),limit<=15?'map':'sectors')
- assert.equal(test('previewSector'),Math.min(limit,44))
+ assert.equal(test('previewSector'),Math.min(limit,45))
  assert.equal(test('cardOpen(1)'),limit>15)
- assert.equal(test('cardOpen(2)&&mapOpen(31)'),limit>30);assert(!test('mapOpen(45)||mapOpen(0)'))
+ assert.equal(test('cardOpen(2)&&mapOpen(31)'),limit>30);assert(!test('mapOpen(46)||mapOpen(0)'))
  assert.equal(test('sectorStats(1).cleared'),Math.min(15,Math.max(0,limit-16)))
- test('start(45)')
+ test('start(46)')
  assert(test('!run'))
  assert.equal(data.get('surgeHighestUnlocked'),String(limit))
  if(limit>15){
@@ -867,7 +867,7 @@ for(const limit of [1,15,16,30,31,53]){
 data.clear();test=load()
 test('unlock(15);clearSector(15,true);clearSector(15,true)')
 assert(test("perkTokens===1&&lastTokens===0&&sectorStats(0).badges===1&&sectorStats(1).badges===0"))
-test=load();assert(test("browseLabel()==='SECTORS'&&currentStage()===16"))
+test=load();assert(test("hasSectors()&&currentStage()===16"))
 console.log('Passed stage selection, sector unlock, campaign cap, replay and legacy progress checks.')
 
 // Reload immediately after the kill, during the reveal and after acknowledging it.
@@ -1213,8 +1213,8 @@ assert(test('currentCard(2)'))
 test('changeMode("home")')
 assert(test('homeStage()===31&&homePage()===2'))
 test('unlock(44);clearSector(44);start(45)')
-assert(test('!mapOpen(45)&&currentStage()===44&&!pendingSector&&sectorStats(2).cleared===14'))
-console.log('Passed Guild attacks, buffs, tower timing, sector unlock and Stage 45 lock.')
+assert(test('mapOpen(45)&&currentStage()===45&&!pendingSector&&sectorStats(2).cleared===14'))
+console.log('Passed Guild attacks, buffs, tower timing, sector unlock and Stage 45 unlock.')
 // Peak occupancy persists per flank. Damage carries through small hits.
 for(const stage of [35,40]){
  for(let level=1;level<=5;level++){
@@ -1631,3 +1631,267 @@ const winningRuns=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 27, 
 winningRuns.forEach((j,i)=>assert(challengeRun(i+1,j),'No-perk Berserk replay failed on Stage '+(i+1)))
 console.log('Passed all 44 Berserk replays with no permanent perks or pre-stage boosts.')
 }
+
+// Stage 45 has a timed garrison, independent of the wave-based Guild towers.
+for(const weapon of [null,'laser','minigun','shotgun'])for(const pierce of [false,true]){
+ const r=new Run(45,0,()=>{},pierce?['pierce']:[])
+ const t=r.towers[0]
+ r.foes=[];r.x=r.boss.x=-1;r.weapon=weapon
+ const ranger=r.archers[0]
+ ranger.hp=1
+ r.fire()
+ assert(!r.archers.includes(ranger)&&t.hp===220)
+ const afterRanger=r.boss.hp
+ assert.equal(15000-afterRanger,weapon==='laser'?Math.round(r.shotDamage*1.15*(pierce?1.25:1)):0)
+ r.fire()
+ const hit=afterRanger-r.boss.hp
+ assert(t.hp<220)
+ assert.equal(hit,pierce||weapon==='laser'?220-t.hp:0)
+ assert.equal(r.targets(-1)[0],t)
+ t.hp=1
+ r.fire()
+ assert(t.friendly)
+ const hp=r.boss.hp
+ r.fire()
+ assert(r.boss.hp<hp&&t.hp===0)
+ if(weapon==='laser')assert.equal(hit,Math.round(r.shotDamage*1.15*(pierce?1.25:1)))
+ r.x=2;r.count=100;r.boss.phase=2;r.robbery(2)
+ assert.equal(r.count,78)
+ r.fire()
+ assert(r.cage.hp<450)
+ assert.equal(r.lock<1000,pierce||weapon==='laser')
+}
+for(const hard of [true,false])for(const first of ['gates','weaker']){
+ for(const last of ['takeover',first+'2']){
+  const r=new Run(45)
+  r.startSquad(hard);assert.equal(r.count,hard?20:24)
+  r.strike([r.boss],99999)
+  assert.equal(r.boss.hp,9000);assert(r.choosing)
+  assert(r.choosePerk(first))
+  r.count=200;r.robbery(-2)
+  assert.equal(r.cage.n,30);r.rescue()
+  assert.equal(r.count,200-Math.ceil((hard?21:14)*(first==='weaker'?.75:1)))
+  r.strike([r.boss],99999)
+  assert.equal(r.boss.hp,4500);assert(r.choosing)
+  for(const removed of ['overload','weaker','gates',first==='gates'?'weaker2':'gates2']){
+   assert(!r.choosePerk(removed)&&r.choosing&&!r.finalPick)
+  }
+  assert(r.choosePerk(last))
+  if(last==='takeover')assert(!r.archers.length&&r.towers.every(t=>t.friendly))
+  assert.equal(r.perk,first)
+  r.count=200;r.robbery(2);assert.equal(r.cage.n,last==='weaker2'?20:40)
+  const recovered=r.count+r.cage.n;assert(recovered<200)
+  r.strike([r.boss],99999)
+  assert.equal(r.over,'won');assert(!r.cage&&r.count===recovered)
+ }
+}
+{
+ const r=new Run(45)
+ r.shot=r.spawner=r.nextAttack=999;r.foes=[];r.count=100
+ r.strike(r.archers.slice(),1000)
+ assert.equal(r.archers.length,1)
+ r.strike(r.archers.slice(),1000)
+ assert.equal(r.damageGates.length,0);assert.equal(r.marks,2)
+ r.strike([r.towers[0]],220)
+ step(r,6.95);assert.equal(r.archers.length,0)
+ step(r,.1);assert.equal(r.archers.length,1)
+ step(r,3);assert.deepEqual(r.towers.map(t=>r.rangerCount(t)),[1,1])
+ assert(r.towers.every(t=>!t.friendly&&t.hp===220))
+}
+{
+ const r=new Run(45)
+ r.x=-2;r.outlawAttack()
+ const shots=r.attack.shots
+ assert.equal(shots[0].lane,-2)
+ assert.deepEqual(shots.map(s=>Math.round(s.impact*100)),[130,156,182])
+ assert.equal(new Set(shots.map(s=>s.lane)).size,3)
+ r.x=0;r.outlawAttack()
+ assert.deepEqual(r.attack.shots.map(s=>s.pct),[10,25,10])
+ assert.equal(r.attack.shots[0].impact,1.125)
+}
+console.log('Passed Robbin’s targeting, attacks, tower timers, rescues and all four upgrade paths in both modes.')
+
+// Robbin's shared reinforcements and independent towers fortify only when full. Capture always gets 10s.
+{
+ const r=new Run(45),[l,h]=r.towers
+ const crew=t=>r.archers.filter(a=>a.x===t.x)
+ const kill=t=>r.strike([crew(t)[0]],10000)
+ for(let i=0;i<4;i++)r.towerTimers(5)
+ assert.deepEqual([crew(l).length,crew(h).length,l.level],[3,2,1])
+ r.towerTimers(5);kill(h)
+ r.towerTimers(5)
+ assert.deepEqual([l.level,l.resist,l.max,h.level],[2,15,270,1])
+ r.towerTimers(5)
+ assert.equal(h.level,1);assert.equal(crew(h).length,3)
+ for(let i=0;i<6;i++)r.towerTimers(5)
+ assert.deepEqual([l.level,l.resist,l.max,crew(l).length],[5,50,460,5])
+ r.strike([r.boss],6000)
+ assert.equal(l.level,5)
+ r.choosePerk('gates')
+ for(let i=0;i<10;i++)r.towerTimers(5)
+ assert.equal(crew(l).length,5);assert.equal(crew(h).length,5)
+ r.boss.x=r.x=-1;r.foes=[];r.perks.add('pierce')
+ r.fire();assert.equal(r.boss.hp,9000)
+ r.towerTimers(5);r.towerTimers(4.9)
+ while(crew(l).length)kill(l)
+ assert.equal(l.remaining,10)
+ r.towerTimers(5);r.towerTimers(4.99);assert.equal(crew(l).length,0)
+ r.strike([l],460);assert(l.friendly)
+ r.towerTimers(5);r.towerTimers(2)
+ assert(!l.friendly&&l.level===5&&crew(l).length===1)
+ r.strike([r.boss],4500);r.choosePerk('takeover')
+ assert(r.towers.every(t=>t.remaining===12))
+ r.towerTimers(5);r.towerTimers(5);r.towerTimers(1.99)
+ assert(r.archers.length===0&&r.towers.every(t=>t.friendly))
+ r.towerTimers(.01);assert(r.archers.length===2&&r.towers.every(t=>!t.friendly))
+ r.strike([crew(l)[0]],10000);r.strike([l],l.max)
+ assert(l.remaining===12)
+}
+console.log('Passed independent Rangers, upgrade prevention, Diamond cap and protected capture timers.')
+
+{
+ const r=new Run(45),[left,right]=r.towers
+ const kill=t=>r.strike([r.archers.find(a=>a.x===t.x)],999)
+ const counts=()=>r.towers.map(t=>r.rangerCount(t))
+ r.towerTimers(5);r.towerTimers(5)
+ assert.deepEqual(counts(),[2,1])
+ r.towerTimers(5);kill(right)
+ assert.deepEqual(counts(),[2,1])
+ assert.equal(r.nextGarrison(5),right)
+ r.towerTimers(5);assert.deepEqual(counts(),[2,2])
+ r.towerTimers(5);assert.deepEqual(counts(),[3,2])
+ while(r.rangerCount(left))kill(left)
+ while(r.rangerCount(right))kill(right)
+ assert.equal(r.captureSeconds(left),10);assert.equal(r.captureSeconds(right),15)
+ r.towerTimers(5);assert.deepEqual(counts(),[0,0])
+ r.towerTimers(5);assert.deepEqual(counts(),[1,0])
+ r.towerTimers(5);assert.deepEqual(counts(),[1,1])
+ kill(left);r.strike([left],left.max)
+ r.towerTimers(5);assert.deepEqual(counts(),[0,2])
+ r.towerTimers(2);assert.deepEqual(counts(),[1,2])
+ r.towerTimers(3);assert.deepEqual(counts(),[2,2])
+}
+console.log('Passed shared reinforcement routing, ties, capture protection and allied tower exclusion.')
+for(const lane of [-1,1])for(const perk of [false,true]){
+ const r=new Run(45,0,()=>{},perk?['pierce']:[])
+ r.x=r.boss.x=lane;r.weapon='laser'
+ const t=r.towers.find(t=>t.x===lane),guard=r.foes.find(f=>f.x===lane)
+ guard.hp=1000
+ r.ranger(t)
+ for(const a of r.archers.filter(a=>a.x===lane)){
+  a.hp=1
+  r.fire()
+  assert(t.hp===220)
+ }
+ const laser=Math.round(r.shotDamage*1.15)
+ const pair=Math.round(r.shotDamage*1.15*(perk?1.25:1))
+ assert.equal(guard.hp,1000-2*laser)
+ r.fire()
+ assert.equal(guard.hp,1000-3*laser)
+ assert.equal(15000-r.boss.hp,3*pair)
+ assert.equal(220-t.hp,pair)
+ r.boss.hp=9001;t.hp=1;r.fire()
+ assert(t.friendly&&r.choosing&&r.boss.hp===9000)
+}
+{
+ const r=new Run(45),t=r.towers[0]
+ for(let i=1;i<=12;i++){
+  if(!r.rangerCount(t))r.ranger(t)
+  r.strike([r.archers.find(a=>a.x===t.x)],999)
+  assert.equal(r.damageGates.length,Math.floor(i/6))
+  assert.equal(r.marks,i%6)
+ }
+ for(const phase of [1,2,3]){
+  r.boss.phase=phase;r.attackIndex=0
+  const types=[]
+  for(let j=0;j<6;j++){
+   r.outlawAttack()
+   const {type,shots}=r.attack
+   types.push(type)
+   if(type==='burst'){
+    assert.equal(shots[0].impact,[0,1.3,.9,.6][phase])
+    assert(shots[2].warn<shots[0].impact-.42)
+   }
+  }
+  if(phase===3)assert.equal(types.join(','),'sweep,rob,sweep,blast,sweep,burst')
+ }
+}
+console.log('Passed paired Laser damage through troops, timed takeover, six-kill gates and rapid volleys.')
+for(const phase of [2,3])for(const hard of [false,true]){
+ const r=new Run(45)
+ r.startSquad(hard);r.count=100;r.boss.phase=phase
+ r.attackIndex=phase===2?0:1;r.outlawAttack()
+ assert.equal(r.attack.type,'rob')
+ assert.equal(r.attack.shots[0].impact,phase===2?1:.75)
+ r.robbery(0)
+ const damage=Math.ceil((phase===2?7:10)*(hard?1.5:1))
+ assert.equal(r.cage.n,phase===2?15:20)
+ assert.equal(r.cage.max,phase===2?450:600)
+ assert.equal(r.count,100-damage-r.cage.n)
+ r.rescue();assert.equal(r.count,100-damage)
+ r.count=1;r.robbery(0);assert.equal(r.over,'lost')
+}
+{
+ const events=[],r=new Run(45,0,key=>events.push(key)),[l,h]=r.towers
+ r.fortify(l,3);r.fortify(h,5)
+ r.strike([r.boss],6000)
+ assert.equal(l.level,4);assert.equal(r.rangerCount(h),5)
+ r.choosePerk('gates');r.breakTime=0;r.foes=[]
+ r.boss.x=r.x=h.x;r.weapon='laser'
+ const hp=r.boss.hp
+ r.fire()
+ assert.equal(r.boss.hp,hp-Math.round(r.shotDamage*1.15))
+ assert(r.archers.filter(a=>a.x===h.x).every(a=>a.hp<a.max))
+ while(r.rangerCount(h))r.strike([r.archers.find(a=>a.x===h.x)],9999)
+ r.strike([h],460);r.strike([r.boss],4500)
+ assert(h.friendly&&l.level===5)
+ assert(r.choosePerk('gates2'))
+ r.towerTimers(5);r.towerTimers(2)
+ assert.equal(r.rangerCount(h),5)
+ assert(events.includes('towerLost')&&events.includes('capture'))
+}
+console.log('Passed occupied Laser, phase fortification, timed reclaim and split theft damage.')
+for(const pierce of [true,false])for(const lane of [-1,1]){
+ const r=new Run(45,0,()=>{},pierce?['pierce']:[])
+ const t=r.towers.find(t=>t.x===lane)
+ r.foes=[];r.weapon='laser';r.x=r.boss.x=lane
+ r.fortify(t,5);r.fillDiamond(t)
+ const laser=Math.round(r.shotDamage*1.15*(pierce?1.25:1))
+ r.fire()
+ assert.equal(15000-r.boss.hp,laser)
+ for(const f of r.archers.filter(f=>f.x===lane))assert.equal(f.max-f.hp,Math.floor(laser*.5))
+ r.boss.x=0;r.fire()
+ for(const f of r.archers.filter(f=>f.x===lane))assert.equal(f.max-f.hp,Math.floor((laser+Math.round(r.shotDamage*1.15))*.5))
+}
+for(const key of ['gates','weaker']){
+ const r=new Run(45),titans=()=>r.foes.filter(f=>f.titan)
+ r.strike([r.boss],6000);r.tick(2);assert.equal(titans().length,0)
+ r.choosePerk(key);r.tick(.939);assert.equal(titans().length,0)
+ r.tick(.001);assert.equal(titans().length,1)
+ assert.equal(titans()[0].speed,r.titanSpeed)
+ r.shot=r.nextAttack=r.spawner=999;r.count=999
+ step(r,4.95);assert.equal(titans().length,1)
+ step(r,.1);assert.equal(titans().length,2)
+}
+for(const phase of [2,3]){
+ const log=[],r=new Run(45,0,(k,g)=>{if(k==='escaped'||k==='rescue')log.push(k)})
+ r.boss.phase=phase;r.count=100;r.robbery(2)
+ const g=r.cage
+ assert(g.prison)
+ r.shot=r.nextAttack=r.spawner=r.nextTitan=r.nextBard=999;r.foes=[];r.archers=[]
+ r.towers.forEach(t=>t.remaining=999)
+ const left=r.count
+ step(r,g.life-1/60);assert(r.cage)
+ step(r,1/60);assert(!r.cage);assert.equal(r.count,left)
+ assert.deepEqual(log,['escaped'])
+}
+console.log('Passed occupied No Barriers damage, phase animation boundary and cage expiry.')
+data.clear()
+test=load()
+test('unlock(45)')
+for(let n=1;n<=45;n++){
+ test('start('+n+');deploy();run.over="lost";changeMode("lost");openStages()')
+ assert(test("mode==='map'&&previewSector===run.sector&&sectorPage===floor((run.sector-1)/15)"))
+ test('leaveGrid()');assert.equal(test('mode'),'lost')
+}
+console.log('Passed stage selection from defeat in all three sectors.')

@@ -28,7 +28,7 @@ const perkCatalog=[
  ['recharge','Quick Reload','The +99 gate returns in 15s.','#dfabff'],
  ['power','Overtime','Rush 6s  •  Backup 7.5s','#91fdbb'],
  ['weapons','Arsenal','Weapon gates lose 20% HP.','#ffb769','Weapons last 8 seconds.'],
- ['pierce','Transparent Gates','Shots hit every gate in a lane.','#79f4ff','Laser +50% on stacked gates.'],
+ ['pierce','No Barriers','Pierce gates, cages and','#79f4ff','empty towers. Laser bonus!'],
  ['titan','Titan Who?','+10% damage to Titans.','#ff949c']
 ]
 let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()

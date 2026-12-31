@@ -45,7 +45,7 @@ const campaign=[
  ['The Ambush','Heavies lead pairs of Sapshooters.','....h..P..hp...H.p..hP...h..hp.....Hp...hP...hp.'],
  ['Rhythm and Bruise','Stop the Bard behind the front line.','.....Hp..h.p...hP...H.p...hp..H..hP...H.p...Hp..'],
  ['Final Rehearsal','The whole Guild takes the bridge.','.....hP...Hp...h.p...hP...Hp...h.HP....h.p..HP..'],
- ['Coming Soon','The Guild boss is coming soon.']
+ ["Robbin’ Hood","Capture towers. Break cages to rescue troops."]
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 const sapWarningTime=1,sapFirstHit=1.85,sapInterval=1.25,sapShotDamage=5
@@ -54,7 +54,8 @@ const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
-    this.guild=sector>=31&&sector<=44
+    this.guild=sector>=31&&sector<=45
+    this.outlaw=sector===45
     this.sap=[];this.bardWave=0;this.shotReady=0
     this.frozen=sector>=16&&sector<=30
     this.blizzard=sector===30
@@ -92,7 +93,11 @@ class Run {
     this.guardRow=0;this.marks=0;this.damageGates=[];this.nextArcher=5;this.archerIndex=0
     this.spawner=2.15;this.volley=3;this.choosing=false;this.perk=null
     this.siegeGuards()
-    this.siegeArcher()
+    if(this.outlaw){
+      this.towers=[-1,1].map(x=>({x,z:.32,level:1,resist:0,max:220,capture:true}))
+      for(const t of this.towers)this.ranger(t)
+      this.nextRanger=10
+    }else this.siegeArcher()
   }
   get pacePhase(){return this.finalPick==='weaker2'?2:this.boss.phase}
   get enemySpeed(){return this.boss.phase>=2?1.12:1}
@@ -102,10 +107,204 @@ class Run {
     for(const x of [-1,0,1]){
       const hp=48+8*this.boss.phase
       const role=row%2&&x===(Math.floor(row/2)+Math.floor(row/6)+this.sector/15)%3-1
-        ?['runner','heavy','summoner'][Math.floor(row/2)%3]:null
-      this.addGuard({x,z:.36,seed:this.seq++,hp,speed:.091*this.enemySpeed,cost:3},role)
+        ?(this.outlaw?['heavy','sap']:['runner','heavy','summoner'])[Math.floor(row/2)%(this.outlaw?2:3)]:null
+      // Give flank troops a clear silhouette while preserving travel time.
+      const z=this.outlaw&&x!==0 ? .51 : .36
+      this.addGuard({x,z,seed:this.seq++,hp,speed:.091*this.enemySpeed*((1-z)/.64),cost:3},role)
     }
   }
+  towerCap(t){return t.level===5?5:3}
+  fortify(t,level){
+    if(level<=t.level)return
+    t.level=level
+    t.resist=[0,0,15,30,40,50][level]
+    const hp=[0,220,270,330,390,460][level]
+    t.hp=Math.ceil(t.hp*hp/t.max);t.max=hp
+    this.emit('fortify',t)
+  }
+  get rangerInterval(){return 5}
+  rangerCount(t){return this.archers.filter(a=>a.x===t.x).length}
+  // Forecast the next eligible tower at the shared tick. Left wins ties.
+  nextGarrison(inSeconds=0){
+    let target=null,least=Infinity
+    for(const t of this.towers){
+      const n=this.rangerCount(t)
+      if(t.friendly||n>=this.towerCap(t)||(!n&&t.remaining>inSeconds+1e-8))continue
+      if(n<least){target=t;least=n}
+    }
+    return target
+  }
+  captureSeconds(t){
+    if(t.friendly)return t.remaining
+    // Round protection up to the next shared slot. Only the other empty
+    // tower can tie for that slot, and it wins the tie only on the left.
+    const slot=u=>Math.max(0,Math.ceil((u.remaining-this.nextRanger-1e-8)/this.rangerInterval))
+    const left=this.towers[0]
+    const tie=t!==left&&!left.friendly&&!this.rangerCount(left)&&slot(left)===slot(t)
+    return this.nextRanger+(slot(t)+Number(tie))*this.rangerInterval
+  }
+  towerTimers(dt){
+    this.nextRanger-=dt
+    const reclaim=[]
+    for(const t of this.towers){
+      const n=this.rangerCount(t)
+      if(n&&n<this.towerCap(t))continue
+      t.remaining=Math.max(0,t.remaining-dt)
+      if(t.remaining>1e-8)continue
+      if(t.friendly)reclaim.push(t)
+      else if(n){
+        if(t.level<5)this.fortify(t,t.level+1)
+        t.remaining=10
+      }
+    }
+    if(this.nextRanger<=1e-8){
+      const target=this.nextGarrison()
+      if(target)this.ranger(target)
+      this.nextRanger+=this.rangerInterval
+    }
+    // A returning tower starts with one Ranger, even on a reinforcement tick.
+    for(const t of reclaim){
+      this.emit('towerLost',t)
+      this.ranger(t)
+      if(t.refillOnReturn){this.fillDiamond(t);t.refillOnReturn=false}
+    }
+  }
+  fillDiamond(t){
+    while(this.rangerCount(t)<this.towerCap(t))this.ranger(t)
+  }
+  ranger(t){
+    const hp=this.archerHP
+    t.remaining=10;t.friendly=false;t.hp=t.max;t.tracer=null
+    this.archers.push({x:t.x,z:t.z,tower:true,archer:true,seed:this.seq++,hp,max:hp,cool:t.x<0?2:3})
+  }
+  get captureDuration(){return this.finalPick==='takeover'?12:7}
+  get marksNeeded(){return this.outlaw?6:3}
+  takeTower(t){
+    t.hp=0;t.friendly=true;t.remaining=this.captureDuration;t.cool=0
+    this.emit('capture',t)
+  }
+  outlawPhase(){
+    const b=this.boss
+    if(b.phase===3||b.hp>b.max*(b.phase===1?.6:.3))return
+    b.phase++
+    this.choosing=true;this.attack=null;this.arrows=[];this.attackIndex=0
+    for(const f of this.foes)if(f.role==='sap'){f.aiming=false;f.aimAt=this.time+1}
+    if(b.phase===2){this.nextTitan=5;this.nextBard=6}
+    for(const t of this.towers){
+      if(t.level<5)this.fortify(t,t.level+1)
+      else if(t.friendly)t.refillOnReturn=true
+      else this.fillDiamond(t)
+    }
+    this.emit('halfway')
+  }
+  robbery(lane){
+    if(this.cage)return
+    // Both losses use the original squad. Only direct damage goes through
+    // the difficulty multiplier and normal damage resistance.
+    const final=this.boss.phase===3,before=this.count
+    const stolen=Math.ceil(before*(final?20:15)/(this.finalPick==='weaker2'?200:100))
+    this.change(-Math.ceil(before*(final?10:7)/100),lane,1)
+    if(this.over)return
+    const n=Math.min(this.count-1,stolen)
+    if(!n)return
+    const x=this.weaponGate?-this.weaponGate.x:lane<0?-2:2
+    const hp=final?600:450
+    this.cage={prison:true,x,z:.18,hp,max:hp,n,life:final?6:7,age:0,from:lane}
+    this.count-=n;this.emit('stolen',{x:lane,n})
+  }
+  rescue(){
+    const g=this.cage
+    this.cage=null;this.change(g.n,g.x,g.z);this.emit('rescue',g)
+  }
+  outlawAttack(){
+    const phase=this.boss.phase,i=phase-1,s=this.warningScale
+    const order=[['burst','blast'],['rob','burst','blast'],['sweep','rob','sweep','blast','sweep','burst']][i]
+    let type=order[this.attackIndex++%order.length]
+    if(type==='rob'&&this.cage)type='burst'
+    const aim=Math.round(this.x),pool=[-2,-1,0,1,2],shots=[]
+    const add=(lane,warn,impact,pct)=>shots.push({lane,warn:warn*s,impact:impact*s,pct})
+    if(type==='burst'){
+      pool.splice(aim+2,1)
+      for(let j=0;j<3;j++)add(j?pool.splice(Math.floor(Math.random()*pool.length),1)[0]:aim,
+        j*[.22,.14,.075][this.pacePhase-1],[1.3,.9,.6][this.pacePhase-1]+j*[.26,.21,.18][this.pacePhase-1],15)
+    }else if(type==='blast'){
+      for(const x of pool)if(Math.abs(x-aim)<=1)add(x,0,this.chargeWarning,x===aim?25:10)
+    }else if(type==='rob')add(aim,0,this.pacePhase===3?.75:1,0)
+    else{
+      if(Math.random()<.5)pool.reverse()
+      pool.forEach((x,j)=>add(x,Math.max(0,.31*j-.31),1.0+.31*j,8))
+    }
+    this.attack={type,shots,age:0,aim}
+  }
+  outlawTick(dt){
+    const b=this.boss,lane=Math.round(this.x),speed=[0,1.08,1.34,1.65][this.pacePhase]
+    if(this.cage){
+      const g=this.cage
+      g.age+=dt;g.z=.18+.82*g.age/g.life
+      if(g.age+1e-8>=g.life){g.z=1;this.cage=null;this.emit('escaped',g)}
+    }
+    if((this.spawner-=dt)<=0){this.siegeGuards();this.spawner=2.65-.23*Math.min(2,b.phase)}
+    if(b.phase>1){
+      if((this.nextTitan-=dt)<=0){this.spawnTitan();this.nextTitan+=5}
+      if((this.nextBard-=dt)<=0&&!this.foes.some(f=>f.role==='bard')){
+        this.addGuard({x:this.patrol%2?1:-1,hp:64,cost:3,seed:this.seq++},'bard')
+        this.nextBard=23
+      }
+    }
+    this.towerTimers(dt)
+    this.towerFire(dt)
+    if(this.over||this.choosing)return
+    const target=[0,-1,1,0,1,-1][this.patrol%6],dx=target-b.x
+    b.x+=Math.sign(dx)*Math.min(Math.abs(dx),dt*2.4*speed)
+    if(b.x===target&&(this.dwell-=dt)<=0){this.patrol++;this.dwell=2.15/speed}
+    this.nextAttack-=dt
+    const firing=()=>this.foes.some(f=>f.aiming)
+    if(!this.attack&&this.nextAttack<=0&&!this.arrows.length&&!firing())this.outlawAttack()
+    const a=this.attack
+    if(a){
+      a.age+=dt
+      for(const [j,h] of a.shots.entries()){
+        if(!h.warned&&a.age>=h.warn){
+          h.warned=true
+          if(a.type!=='blast'||h.pct===25)this.emit('drawBow',j)
+        }
+        if(!h.fired&&a.age>=h.impact-.42){
+          h.fired=true;h.from=b.x
+          if(a.type!=='blast'||h.pct===25)this.emit('loose',j)
+        }
+        if(!h.done&&a.age>=h.impact){
+          h.done=true
+          if(h.lane===lane){
+            if(a.type==='rob')this.robbery(lane)
+            else this.change(-Math.ceil(this.count*h.pct/100),lane,1)
+          }
+          if(a.type==='blast'&&h.pct===25)this.emit('detonate')
+          if(this.over)return
+        }
+      }
+      if(a.age>=a.shots.at(-1).impact+.19){
+        this.attack=null
+        // Leave a support shot window on alternate final-phase attacks.
+        const gap=this.pacePhase===3?(a.type==='sweep'?1.16:.57):this.pacePhase===2?1.36:1.88
+        this.nextAttack=gap*this.warningScale
+      }
+    }
+    // Reserve the warning window for the boss. Alternate ranged support in the gaps.
+    const elapsed=this.towerSong?dt*1.25:dt
+    this.volley-=elapsed
+    for(const r of this.archers)r.cool-=elapsed
+    const ready=this.archers.filter(r=>r.cool<=0).sort((a,b)=>a.cool-b.cool)[0]
+    const sapDue=this.foes.some(f=>f.role==='sap'&&f.aimAt<=this.time)
+    if(ready&&(!sapDue||!this.lastRanger)&&!a&&!firing()&&!this.arrows.length&&this.volley<=0&&this.nextAttack>this.arrowTime){
+      const arrow={from:ready.x,z:ready.z,target:lane,p:0}
+      this.arrows.push(arrow);this.emit('arrow',arrow)
+      ready.cool=4;this.volley=2.8;this.lastRanger=true
+    }
+    this.guildTick()
+    if(this.over)return
+    this.resolveArrows(dt,lane)
+  }
+  get chargeWarning(){return 1.125*(this.pacePhase===3?.83:1)}
   siegeArcher(){
     for(let i=0;i<3;i++){
       const x=[0,-1,1][this.archerIndex++%3]
@@ -120,7 +319,7 @@ class Run {
     return this.enemySpeed*.044*factor
   }
   get reinforcementHP(){
-    const hp=Math.round(this.boss.max*.10)
+    const hp=this.outlaw?1125:Math.round(this.boss.max*.10)
     return this.finalPick==='weaker2'?Math.round(hp*.9):hp
   }
   spawnTitan(){
@@ -130,6 +329,7 @@ class Run {
     return titan
   }
   phaseBreak(){
+    if(this.outlaw)return this.outlawPhase()
     const b=this.boss
     if(this.blizzard&&b.phase===2&&b.hp<=Math.floor(b.max/4)){
       b.phase=3;this.choosing=true;this.emit('halfway')
@@ -156,10 +356,17 @@ class Run {
     this.attack=null;this.arrows=[];this.nextAttack=.55;this.volley=1
     this.emit('crack')
   }
+  // Endless Mode idea: try four choices at a milestone — the upgraded pick,
+  // Hostile Takeover, Grab & Go and the unchosen initial upgrade.
+  get finalAbility(){return this.outlaw?'takeover':'overload'}
   choosePerk(key){
-    if(this.choosing&&this.blizzard&&this.boss.phase===3){
-      if(key!=='overload'&&key!==this.perk+'2')return false
+    if(this.choosing&&(this.blizzard||this.outlaw)&&this.boss.phase===3){
+      if(key!==this.finalAbility&&key!==this.perk+'2')return false
       this.finalPick=key;this.choosing=false
+      if(key==='takeover'){
+        this.archers=[]
+        for(const t of this.towers)this.takeTower(t)
+      }
       if(key==='weaker2'){
         for(const f of this.foes)if(f.titan){
           f.speed=this.titanSpeed
@@ -185,7 +392,7 @@ class Run {
       return true
     }
     if(!this.choosing||!['gates','weaker'].includes(key))return false
-    if(this.blizzard)this.shedLayer()
+    if(this.blizzard||this.outlaw)this.shedLayer()
     this.perk=key
     this.choosing=false
     if(key==='gates'){
@@ -194,7 +401,7 @@ class Run {
       this.charge/=2
       this.lock=Math.ceil(this.lock/2)
     }else{
-      this.escort.speed=this.titanSpeed
+      for(const f of this.foes)if(f.titan)f.speed=this.titanSpeed
       this.rounding=0
       if(this.attack)this.attack.duration*=this.warningScale
     }
@@ -219,7 +426,7 @@ class Run {
       lanes.sort((a,b)=>a-b)
       center=aim
     }
-    this.attack={ram,hail,lanes,center,origin:b.x,p:0,duration:(ram?1.125:.975)*this.warningScale*(this.pacePhase===3?.83:1)}
+    this.attack={ram,hail,lanes,center,origin:b.x,p:0,duration:(ram?this.chargeWarning:.975*(this.pacePhase===3?.83:1))*this.warningScale}
     this.emit(this.blizzard?'snowshot':ram?'charge':'mortar',this.attack)
   }
   get arrowTime(){
@@ -290,6 +497,9 @@ class Run {
         archer.cool=b.phase>=2?4:6;this.volley=b.phase>=2?2:3
       }
     }
+    this.resolveArrows(dt,lane)
+  }
+  resolveArrows(dt,lane){
     for(const arrow of this.arrows){
       if((arrow.p+=dt/this.arrowTime)>=1){
         const hit=lane===arrow.target
@@ -405,8 +615,8 @@ class Run {
       if(!target)continue
       t.cool=.75
       t.tracer={x:target.x,z:target.z,at:this.time}
-      this.strike([target],40)
-      if(this.over)return
+      this.strike([target],this.outlaw?(30+t.level*10)*(this.finalPick==='takeover'?1.2:1):40)
+      if(this.over||this.choosing)return
     }
   }
   flank(x){
@@ -466,16 +676,23 @@ class Run {
     for(const a of this.archers)if(a.x===lane)list.push(a)
     const t=this.towers?.find(t=>t.x===lane)
     if(t&&!t.friendly&&!list.some(a=>a.archer))list.push(t)
+    if(this.outlaw){
+      const rank=f=>f.boss?3:f.capture?2:f.archer?1:0
+      return list.sort((a,b)=>rank(a)-rank(b)||b.z-a.z)
+    }
     return list.sort((a,b)=>b.z-a.z)
   }
   get titanBonus(){return this.perks.has('titan')?10:0}
-  strike(list,dmg){
+  strike(list,dmg,paired=false){
     let reorder=false
     for(const f of list){
       if(f.protectedSong)continue
       if(f.capture){
         f.hp=Math.max(0,f.hp-dmg)
-        if(!f.hp){f.friendly=true;this.emit('capture',f)}
+        f.hitAt=this.time
+        if(!f.hp&&this.outlaw)this.takeTower(f)
+        else if(!f.hp){f.friendly=true;this.emit('capture',f)}
+        if(paired)this.strike([this.boss],dmg)
         break
       }
       f.flash=.073
@@ -486,6 +703,7 @@ class Run {
         if(!dmg)break
       }
       // A high damage volley cannot skip either snowman choice.
+      if(f.boss&&this.outlaw&&f.phase<3)dmg=Math.min(dmg,f.hp-f.max*(f.phase===1?.6:.3))
       if(f.boss&&this.blizzard&&f.phase<3)
         dmg=Math.min(dmg,f.hp-Math.floor(f.max/(f.phase===1?2:4)))
       // Carry hundredths on this Titan only. Overflow spends unmodified damage.
@@ -500,16 +718,26 @@ class Run {
         this.melt(f)
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
-        if(f.boss){this.over='won';this.score+=5*this.count;break}
+        if(f.boss){
+          if(this.outlaw){
+            if(this.cage){this.freed=this.cage.n;this.rescue()}
+            this.archers=[];this.attack=null
+            for(const t of this.towers){t.friendly=true;t.hp=0}
+          }
+          this.over='won';this.score+=5*this.count;break}
         if(f.archer){
+          if(this.outlaw&&!this.archers.some(a=>a.x===f.x&&a.hp>0)){
+            // Always grant the whole capture window, even just before a refill.
+            this.towers.find(t=>t.x===f.x).remaining=10
+          }
           if(!this.siege&&!this.berserk)this.change(2,f.x,f.z)
           reorder=true
-          if(this.siege&&++this.marks===3){
+          if(this.siege&&++this.marks===this.marksNeeded){
             this.marks=0;this.damageGates.push({z:.24})
           }
         }
       }
-      if(!dmg)break
+      if(!dmg||this.choosing||(this.outlaw&&f.archer))break
     }
     this.foes=this.foes.filter(f=>f.hp>0)
     if(reorder){this.archers=this.archers.filter(a=>a.hp>0);if(!this.siege)this.ranks()}
@@ -525,7 +753,7 @@ class Run {
     this.weaponTime=Math.max(0,this.weaponTime-dt)
     if(this.weaponTime<1e-8){this.weaponTime=0;this.weapon=null}
     if(this.siege&&!this.weaponGate&&this.time>=this.nextDrop){
-      this.dropWeapon(this.drops%2?2:-2)
+      this.dropWeapon(this.cage?-this.cage.x:this.drops%2?2:-2)
       this.nextDrop=this.finalPick==='overload'?this.time+16:this.nextDrop+21
     }
     const g=this.weaponGate
@@ -549,20 +777,35 @@ class Run {
     return w==='minigun'?2.4:w==='shotgun'?.5:1
   }
   volleyDamage(list,damage,weapon){
+    // Snapshot the overlap before any Ranger dies, including on a killing shot.
+    let paired=false,occupied=false
+    if(this.outlaw&&list.includes(this.boss)){
+      const ranger=list.findIndex(f=>f.archer)
+      if(ranger>=0){
+        if(weapon==='laser')occupied=true
+        else list.length=ranger+1
+      }
+      else if(list.some(f=>f.capture)){
+        list.pop() // the capture hit handles both targets exactly once
+        paired=weapon==='laser'||this.perks.has('pierce')
+      }
+    }
     if(weapon==='laser'){
       // Pierce every target in the lane once, including a shielded back line.
       for(const f of list){
-        this.strike([f],Math.round(damage*1.15))
+        const overlap=(paired&&f.capture)||(occupied&&(f.tower||f.boss))
+        const bonus=overlap&&this.perks.has('pierce')?1.25:1
+        this.strike([f],Math.round(damage*1.15*bonus),paired)
         if(this.over||this.choosing)break
       }
     }else if(weapon==='shotgun'){
       // A focused blast plus a fan of pellets into the next three ranks.
       for(const [i,f] of list.slice(0,4).entries()){
         const close=Math.max(0,Math.min(1,(f.z-.24)/.54))
-        this.strike([f],Math.round(damage*(i===0?2.1+2.1*close:1+close)))
+        this.strike([f],Math.round(damage*(i===0?2.1+2.1*close:1+close)),paired)
         if(this.over||this.choosing)break
       }
-    }else this.strike(list,weapon==='minigun'?Math.round(damage*.72):damage)
+    }else this.strike(list,weapon==='minigun'?Math.round(damage*.72):damage,paired)
   }
   fire(){
     if(this.choosing)return
@@ -572,9 +815,10 @@ class Run {
     if(this.siege?Math.abs(lane)<2:!lane||Math.abs(lane)===2){
       const list=this.targets(lane)
       t=list[0];kind='enemy'
-      this.volleyDamage(list,damage,weapon)
+      if(list.length&&!this.choosing&&!this.over)this.volleyDamage(list,damage,weapon)
     }else{
       const moving=this.gates.filter(g=>g.x===lane&&g.z>.02&&g.n<g.limit)
+      if(this.cage?.x===lane)moving.push(this.cage)
       const lock=this.weaponGate
       if(lock&&lock.x===lane&&lock.z>.02&&lock.hp>0)moving.push(lock)
       moving.sort((a,b)=>b.z-a.z)
@@ -585,7 +829,10 @@ class Run {
       const pierce=laser||transparent
       for(const gate of moving){
         t=gate;kind='gate';gate.flash=.08
-        if(gate===lock){
+        if(gate===this.cage){
+          gate.hp-=damage*mult
+          if(gate.hp<=1e-8)this.rescue()
+        }else if(gate===lock){
           lock.hp=Math.max(0,lock.hp-damage*mult)
           if(lock.hp<1e-8)lock.hp=0
           if(!lock.hp)this.emit('max',lock)
@@ -683,17 +930,24 @@ class Run {
       }
     }
     // Give the longest-waiting shooter the next warning slot.
-    if(readySap&&this.time+1e-8>=this.shotReady&&!this.arrows.length){
+    if((!this.outlaw||(!this.attack&&this.nextAttack>sapWarningTime))&&readySap&&this.time+1e-8>=this.shotReady&&!this.arrows.length){
       readySap.target=Math.round(this.x);readySap.fireAt=this.time+sapWarningTime;readySap.aiming=true
       this.shotReady=this.time+sapInterval
-      this.emit('sapAim',readySap)
+      this.lastRanger=false;this.emit('sapAim',readySap)
     }
   }
   get chillPercent(){return this.chills.length*(this.finalPick==='weaker2'?5:10)}
   get fireRate(){return (this.berserk ? this.berserkRate : 1)+(this.permaRush ? .25 : 0)+(this.rush ? .25 : 0)-this.chillPercent/100-this.sap.length*.1}
   tick(dt){
     if(this.over||this.choosing)return
-    if(this.breakTime>0){this.breakTime=Math.max(0,this.breakTime-dt);return}
+    if(this.breakTime>0){
+      this.breakTime=Math.max(0,this.breakTime-dt)
+      if(this.breakTime<1e-8){
+        this.breakTime=0
+        if(this.outlaw&&this.boss.phase===2)this.spawnTitan()
+      }
+      return
+    }
     while(this.chills.length&&this.time+dt>=this.chills[0]-1e-8)this.chills.shift()
     if(this.trails.length)this.trails=this.trails.filter(t=>t.left===null||(t.left-=dt)>0)
     this.damageTime=Math.max(0,this.damageTime-dt)
@@ -709,8 +963,9 @@ class Run {
     this.x+=Math.max(-move,Math.min(move,this.aim-this.x))
     if(this.respawn>0){this.respawn=Math.max(0,this.respawn-dt);if(!this.respawn)this.lock=this.lockMax}
     if(this.siege){
-      this.siegeTick(dt)
-      if(this.over)return
+      if(this.outlaw)this.outlawTick(dt)
+      else this.siegeTick(dt)
+      if(this.over||this.choosing)return
     }else this.normalTick(dt)
     if(this.over)return
     this.updateWeapons(dt)
