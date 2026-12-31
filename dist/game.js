@@ -82,18 +82,17 @@ function squadTag(n,x,y,k){
 function logo(y,k){
  at(0,y,k,()=>{
  c.transform(1,-.04,-.12,1,0,0)
- for(let j of [-1,1])at(0,0,j,()=>{
-  for(let i=0;i<3;i++){
-   const x=172-i*14,h=-18+i*16
-   poly(ink,90,h-5,x+9,h-5,x-8,h+13,90,h+13)
-   poly(frozenRoad?['#e9ffff','#61f6ff','#319eff'][i]:i===0?'#fff693':'#ffac13',90,h,x,h,x-9,h+9,90,h+9)
-   if(frozenRoad&&i===0){
-    poly('#89eaff',105,h+2,114,h+19,119,h,149,h,154,h+13,158,h)
-    for(const px of [103,123,142,158])oval(px,h-5,14,5,snow)
-   }
-  }
- },1)
+ // Each stripe spans the entire badge beneath the lettering.
+ for(let i=0;i<3;i++){
+  const x=172-i*14,h=-18+i*16
+  poly(ink,-x-9,h-5,x+9,h-5,x-8,h+13,-x+8,h+13)
+  poly(frozenRoad?['#e9ffff','#61f6ff','#319eff'][i]:i===0?'#fff693':'#ffac13',-x,h,x,h,x-9,h+9,-x+9,h+9)
+ }
  if(frozenRoad){
+  for(const j of [-1,1])at(0,-18,j,()=>{
+   poly('#89eaff',105,2,114,19,119,0,149,0,154,13,158,0)
+   for(const px of [103,123,142,158])oval(px,-5,14,5,snow)
+  },1)
   for(const x of [-76,-10,52]){oval(x,-54,15,5,snow);oval(x+9,-54,9,7,snow)}
   sparkle(-93,-45,10,'#abfdff');sparkle(101,26,9,snow)
  }

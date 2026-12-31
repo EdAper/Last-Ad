@@ -467,11 +467,22 @@ function guildTower(x,y,k){
 function guildVista(){
  rect(-150,-225,300,230,grad(-225,230,'#45d0f5','#fffaa2','#0fc297'))
  oval(65,-166,30,30,'#fffbc2')
- for(let i=-4;i<=4;i++)guildTree(i*42,-82,1+.26*sin(i*3),1)
- rect(-150,-85,300,88,grad(-85,88,'#3bffe1','#086477'))
- for(let d of [-1,1]){
-  guildTree(d*129,-50,1.6);guildTree(d*95,-45,1.1)
-  guildTower(d*57,-79,.8)
+ for(let i=-4;i<=4;i++)guildTree(i*42,-103,.77+.16*sin(i*3),1)
+ rect(-150,-105,300,108,grad(-105,108,'#3bffe1','#086477'))
+ oval(0,-100,170,17,'#459951')
+ oval(0,-101,170,13,'#98d944')
+ for(const d of [-1,1]){
+  // Grassy banks meet the bridge, with the tree line behind the sentries.
+  const x=d*124
+  oval(x,-61,99,24,'#76eed4')
+  oval(x,-65,97,25,'#166958')
+  oval(x,-71,96,25,'#3da443')
+  oval(x,-77,96,25,'#92d940')
+  oval(x,-84,90,17,'#b3e951')
+  oval(d*129,-73,31,7,'#4caa36')
+  guildTree(d*141,-75,1.35);guildTree(d*110,-74,.86)
+  oval(d*59,-70,23,5,'#579e36')
+  guildTower(d*59,-70,.8)
  }
  poly('#714439',-20,-86,20,-86,96,4,-96,4)
  for(let i=0;i<9;i++){let y=-84+i*10,w=20+i*8;poly('#d48742',-w,y,w,y,w+6,y+8,-w-6,y+8)}
