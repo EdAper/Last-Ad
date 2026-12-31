@@ -2362,7 +2362,7 @@ function start(sector=1,score=0,retryBerserk=false){
  enteredPage=null
  rememberPage(floor((sector-1)/pageSize))
  carryStage=null
- portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild,sector===15);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:retryBerserk}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush

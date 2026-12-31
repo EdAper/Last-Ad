@@ -1141,10 +1141,10 @@ function line(color,w,...a){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.le
 function at(x,y,k,fn,sy=k){c.save();c.translate(x,y);c.scale(k,sy);fn();c.restore()}
 const edge=y=>roadSize*(fiveRoad?.4+.6*(y-155)/490:.244+.756*(y-155)/490)
 const floorY=z=>186+(base-186)*(.70*z+.30*z*z)
-let guildRoad=false,fiveRoad=false,frozenRoad=false
+let clawRoad=false,guildRoad=false,fiveRoad=false,frozenRoad=false
 const laneX=(x,y)=>edge(y)*(fiveRoad?.193:.322)*x
-function setRoad(special,frozen=false,guild=false){
- if(fiveRoad!==special||frozenRoad!==frozen||guildRoad!==guild){guildRoad=guild;fiveRoad=special;frozenRoad=frozen;handle='';resize()}
+function setRoad(special,frozen=false,guild=false,claw=false){
+ if(fiveRoad!==special||frozenRoad!==frozen||guildRoad!==guild||clawRoad!==claw){clawRoad=claw;guildRoad=guild;fiveRoad=special;frozenRoad=frozen;handle='';resize()}
 }
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -1202,6 +1202,100 @@ function island(x,y,s,k,tower=false){
   }
  },s)
 }
+// Imp Island. The village and the sector postcard share the same silhouette.
+function impPennant(x,y,s){
+ at(x,y,s,()=>{
+  line('#62333d',4,0,0,0,-48)
+  poly('#b42343',0,-46,19,-49,39,-43,30,-36,39,-27,19,-31,0,-27)
+  poly('#ff4935',0,-46,19,-49,39,-43,15,-44,0,-39)
+  poly('#ffe785',5,-41,15,-38,13,-34,7,-36)
+  poly('#ffe785',26,-43,16,-38,18,-35,24,-37)
+  oval(0,-48,3,3,'#ffcc43')
+ })
+}
+function impHorns(x,y,s){
+ at(x,y,s,()=>{
+  for(const d of [-1,1])at(0,0,d,()=>{
+   poly('#702c40',20,4,31,-1,47,-12,57,-36,58,-11,52,4,38,15,23,16)
+   poly('#fcb85a',23,5,47,-9,56,-29,55,-9,49,3,37,12,23,13)
+   poly('#fff6be',25,4,46,-11,56,-30,51,-8,38,4,28,8)
+  },1)
+ })
+}
+function impHut(x,y,s){
+ at(x,y,s,()=>{
+  rect(-27,-35,54,36,'#8c4240',6,'#522f46',4)
+  rect(-23,-22,46,19,'#ef9543',3)
+  rect(-10,-23,20,24,'#43273d',7)
+  for(const d of [-1,1])rect(d*18-3,-17,6,9,'#fff492',2)
+  poly('#80233e',-39,-23,-20,-52,0,-61,20,-52,39,-23,27,-18,17,-22,6,-18,-6,-21,-24,-17)
+  poly('#f63d31',-37,-26,-16,-54,0,-61,17,-51,36,-26,21,-23,12,-27,-9,-23,-18,-26)
+  poly('#ff9450',-36,-26,-16,-54,0,-61,-11,-50,-21,-29)
+  impHorns(0,-54,.43)
+  rect(-8,-66,16,8,'#ffc645',3)
+ })
+}
+function impFort(){
+ at(-25,-90,-1,()=>impPennant(0,0,.94),1)
+ for(const d of [-1,1])at(0,0,d,()=>{
+  poly('#42436b',22,0,29,-66,55,-79,70,-13,84,0)
+  poly('#757697',40,-49,55,-79,58,-25,68,-11,43,-4)
+  rect(42,-41,10,16,'#342742',4)
+  rect(44,-39,5,11,'#ffb729',2)
+ },1)
+ impHorns(0,-80,1.08)
+ poly('#692645',-43,-75,-30,-99,0,-108,30,-99,43,-75,38,-30,26,-18,-26,-18,-38,-30)
+ poly('#de2f3a',-39,-75,-28,-96,0,-104,28,-96,39,-75,32,-40,0,-26,-32,-40)
+ poly('#ff6242',-38,-76,-28,-96,0,-104,28,-96,4,-94,-22,-86)
+ rect(-35,-80,70,38,'#301f40',13)
+ for(const d of [-1,1])at(0,0,d,()=>{
+  poly('#ffbe17',4,-60,29,-71,24,-54,14,-52)
+  poly('#fff685',4,-60,29,-71,22,-61,12,-57)
+  poly('#fff9ca',19,-48,30,-48,24,-34)
+ },1)
+ rect(-34,-32,68,34,'#63343b',4)
+ rect(-24,-36,48,38,'#281e39',6,'#ffae38',4)
+ for(let j=-2;j<=2;j++)poly('#987063',j*9-3,-34,j*9+3,-34,j*9+3,-23,j*9,-17,j*9-3,-23)
+}
+function impPort(x,y,s,dir,fort){
+ at(x,y,s*dir,()=>{
+  oval(0,6,128,27,'#65e7ea');oval(0,3,122,24,'#ecffff')
+  oval(0,0,116,22,'#f5a057');oval(0,-5,114,21,'#ffe58d')
+  palm(-78,-14,.84,-1);palm(74,-16,.67,1)
+  if(fort){
+   at(0,-6,1,impFort)
+   impHut(69,-1,.74);impHut(-66,-3,.62)
+  }else{
+   impPennant(8,-30,1.18);impHut(38,-6,.75);impHut(-25,0,1.04)
+  }
+  for(const d of [-1,1])for(let j=0;j<3;j++){
+   const xx=d*(61+j*16),yy=2-j*6
+   oval(xx,yy,16,9,'#00866a');oval(xx-2,yy-4,13,8,'#74c934');oval(xx-4,yy-7,7,4,'#b4eb44')
+  }
+  for(let i=0;i<5;i++)rect(-17-i*1.5,3+i*6,34+i*3,6,'#ed9550',1,'#844037',2)
+  for(const d of [-1,1])for(let j=0;j<2;j++){
+   const xx=d*(18+j*6),yy=1+22*j
+   rect(xx-4,yy,8,15,'#743b34',2);oval(xx,yy,4,2,'#ffe090')
+  }
+ },s)
+}
+function clawShip(x,y,s){
+ at(x,y,s,()=>{
+  oval(0,0,114,10,'#cbffff')
+  line('#573047',6,0,-14,0,-133)
+  impPennant(0,-118,.74)
+  poly('#fff7ca',-49,-118,43,-118,58,-47,-63,-47,-45,-76)
+  poly('#ee453e',-49,-118,43,-118,45,-107,-47,-107)
+  poly('#ee453e',-60,-53,56,-57,58,-47,-63,-47)
+  for(const d of [-1,1])at(0,-77,d,()=>{
+   poly('#ba2342',0,15,12,5,8,-5,13,-20,20,-8,29,-20,32,-5,26,5,17,9,9,19)
+  },1)
+  poly('#5c2e40',-106,-49,37,-44,51,-62,94,-62,81,-10,58,2,-65,2)
+  poly('#a14b35',-92,-40,82,-40,74,-17,-70,-17)
+  line('#ffc540',6,-104,-48,38,-44,52,-61,96,-61)
+  for(let j=-2;j<=2;j++){oval(j*28,-28,9,9,'#ffc165');oval(j*28,-28,6,6,'#27213c')}
+ })
+}
 function coast(){
  let seed=871530
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -1228,13 +1322,15 @@ function coast(){
   }
  }
  let sp=min(1,W/820)
- island(-min(W*.424,421),254,.74*sp,1,true)
- island(min(W*.46,495),237,.56*sp,-1)
+ const portX=min(W*.387,424)
+ impPort(-portX,253,.75*sp,1,true)
+ if(clawRoad)clawShip(portX,244,.81*sp)
+ else impPort(portX,242,.73*sp,-1,false)
  island(-min(W*.54,643),527,1.28*sp,1)
  island(min(W*.546,587),688,1.68*sp,-1,true)
  if(W>1080){island(W*.481,373,.83,-1);island(-W*.47,839,1.8,1)}
  for(let side of [-1,1]){
-  const xx=side*min(W*.413,406),yy=side===1?392:335
+  const xx=side*min(W*.413,406),yy=side===1?392:335+max(0,sp*130-81)
   at(xx,yy,sp*side,()=>{
    oval(0,1,46,6,'#cdffff');poly('#174f83',-34,-7,30,-7,19,4,-24,4)
    poly('#ffffff',-30,-12,37,-12,27,-5,-32,-5)
@@ -1639,7 +1735,7 @@ function pill(label,x,y,width,actionFn,compact=false){
  action(label,x,y,width,h+9,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
-const sectorNames=['Tropical Shores','Frozen Front',"Rangers’ Guild"]
+const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild"]
 const stageLimit=45
 const hasSectors=()=>unlocked>pageSize
 const currentStage=()=>min(stageLimit,unlocked)
@@ -1844,12 +1940,7 @@ function sectorVista(i){
   }
   for(let j=0;j<44;j++)oval((j*107)%296-148,-208+(j*61)%171,1+j%2,1+j%2,'#fff9')
  }else{
-  island(-58,-49,.7,1,true);island(109,-33,.55,1)
-  for(const [x,y] of [[34,-52],[-115,-22]]){
-   poly('#173f76',x-16,y-1,x+17,y-1,x+10,y+5,x-10,y+5)
-   poly(snow,x-2,y-36,x-14,y-4,x-2,y-4)
-   poly('#ff6c25',x+1,y-29,x+12,y-4,x+1,y-4)
-  }
+  impPort(0,-62,1.04,1,true)
  }
  rect(-150,-48,300,56,grad(-48,56,'#102e6200','#102e62'))
 }
@@ -5382,7 +5473,7 @@ function start(sector=1,score=0,retryBerserk=false){
  enteredPage=null
  rememberPage(floor((sector-1)/pageSize))
  carryStage=null
- portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild,sector===15);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:retryBerserk}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush

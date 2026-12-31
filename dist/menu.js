@@ -48,7 +48,7 @@ function pill(label,x,y,width,actionFn,compact=false){
  action(label,x,y,width,h+9,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
-const sectorNames=['Tropical Shores','Frozen Front',"Rangers’ Guild"]
+const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild"]
 const stageLimit=45
 const hasSectors=()=>unlocked>pageSize
 const currentStage=()=>min(stageLimit,unlocked)
@@ -253,12 +253,7 @@ function sectorVista(i){
   }
   for(let j=0;j<44;j++)oval((j*107)%296-148,-208+(j*61)%171,1+j%2,1+j%2,'#fff9')
  }else{
-  island(-58,-49,.7,1,true);island(109,-33,.55,1)
-  for(const [x,y] of [[34,-52],[-115,-22]]){
-   poly('#173f76',x-16,y-1,x+17,y-1,x+10,y+5,x-10,y+5)
-   poly(snow,x-2,y-36,x-14,y-4,x-2,y-4)
-   poly('#ff6c25',x+1,y-29,x+12,y-4,x+1,y-4)
-  }
+  impPort(0,-62,1.04,1,true)
  }
  rect(-150,-48,300,56,grad(-48,56,'#102e6200','#102e62'))
 }
