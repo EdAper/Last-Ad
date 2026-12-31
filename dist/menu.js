@@ -48,8 +48,8 @@ function pill(label,x,y,width,actionFn,compact=false){
  action(label,x,y,width,h+9,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
-const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild"]
-const stageLimit=45
+const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild","Cyber City"]
+const stageLimit=59
 const hasSectors=()=>unlocked>pageSize
 const currentStage=()=>min(stageLimit,unlocked)
 // Browsing a previous sector must never lower the campaign unlock record.
@@ -217,6 +217,7 @@ document.addEventListener('click',e=>{
  if(ignoreCardClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();ignoreCardClick=false}
 },true)
 function sectorVista(i){
+ if(i===3)return cyberVista()
  if(i===2)return guildVista()
  const ice=i===1,hidden=i>=sectorNames.length
  rect(-150,-220,300,226,grad(-220,226,...(hidden?['#18173d','#755aa0','#ed94a7']:ice?['#3159dc','#61d6fe','#fde1fa']:['#0091fc','#3de5ff','#fffba9'])))
@@ -336,7 +337,7 @@ function sectorBrowser(){
 }
 function goHome(){
  carryStage=null
- setRoad(false,homePage()===1,homePage()===2);changeMode('home')
+ setRoad(false,homePage()===1,homePage()===2,false,homePage()===3);changeMode('home')
 }
 function panelBase(height){
  rect(-180,-height/2+5,360,height,'#0a244b',27,ink,6)
@@ -424,7 +425,7 @@ function sectorSelect(){
    }else if(!open)lockIcon(x,y+17,.73,snow)
    action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
-  text(sectorPage===2?'Red = Watchtowers  •  Gold = Sector Boss':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
+  text(sectorPage===3?'Red = Drone Warfare  •  Boss coming soon':sectorPage===2?'Red = Watchtowers  •  Gold = Sector Boss':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
   text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
   pill('Back',-102,209,104,leaveGrid)
   if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
@@ -445,7 +446,9 @@ function instructions(){
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
    ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
    ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
-   (pausedFrom==='home'?homePage()===2:run?.guild)
+   (pausedFrom==='home'?homePage()===3:run?.cyber)
+    ?['5 LANES','Dodge both drone bombs.','Shoot exposed cores for EMP.']
+    :(pausedFrom==='home'?homePage()===2:run?.guild)
     ?(pausedFrom!=='home'&&run?.outlaw)?['BOSS',run.marksNeeded+' Rangers give a DMG gate.','Claim towers for '+run.captureDuration+'s.']:['5 LANES','Rangers: +2 normal, 0 Berserk.','Shoot to claim empty towers.']
     :(pausedFrom==='home'?homePage()===1:run?.frozen)
     ?['5 LANES','Snowmen: +2 normal, 0 Berserk.','Snowballs stack Chill for 5s.']
@@ -709,6 +712,7 @@ function rememberLesson(id){
  try{localStorage.setItem(lessonKey,JSON.stringify([...seenLessons]))}catch{}
 }
 const enemyLessons={
+ 46:['hack46','hack'],47:['split47','split'],48:['slip48','slip'],50:['drone50','archer'],
  31:['sapIntro','sap'],32:['bard32Song','bard'],33:['armor33','heavy'],35:['towerCapture','archer'],
  16:['shieldedRunner','shard'],
  17:['frostWalker','walker'],
@@ -716,6 +720,10 @@ const enemyLessons={
  20:['snowArcher','archer']
 }
 function enemyLesson(){
+ if(run.cyber&&mode==='play'&&!run.over){
+  if(run.cores.length&&teach('core50',run.cores[0]))return
+  if(run.boss&&teach('mecha46',run.boss))return
+ }
  const lesson=enemyLessons[run.sector]
  if(!lesson||mode!=='play'||run.over||seenLessons.has(lesson[0]))return
  const [id,role]=lesson
@@ -723,6 +731,12 @@ function enemyLesson(){
  if(target&&teach(id,target))banner=0
 }
 const lessons={
+ hack46:['Hacker','After 2.5s, +1 takes 6 hits and','+99 gets a 350 HP shield.','Destroy the Hacker to clear both!'],
+ split47:['Splitterbot','One becomes two, then four!','Smaller bots move faster.','Clear them before they reach you.'],
+ slip48:['Slipstream','The Frost Walker is back!','Its speed pads boost foes by 28%','and fade 2s after it falls.'],
+ drone50:['Drone Warfare','Dodge two bombs per drone.','Destroy a station, then shoot','its core for a 3-second EMP!'],
+ core50:['EMP Core','Shoot the core before next wave.','EMP stops bots, hacks and splits,','clears drones and slows Titans.'],
+ mecha46:['Mecha Titan','Its reactor powers heavy fists.','Focus fire before it reaches you!','Titan Who? works here too.'],
  sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
@@ -817,8 +831,8 @@ function lessonPanel(){
  c.beginPath();c.rect(-W/2,0,W,H)
  if(inPlay){
   const fixed=id==='farm'||id==='lock',g=fixed?{x:id==='farm'?-1:1,z:.535}:target
-  const spotlight=!!enemyLessons[run.sector]
-  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower?54:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
+  const spotlight=!!enemyLessons[run.sector]||g.core||id==='mecha46'
+  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower||g.station?54:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
   const yy=y-(spotlight?(g.tower?towerSize(y)*.52:22):fixed?38:id==='weapon'?28:id==='number'?22:15)
   c.moveTo(x+r,yy);c.arc(x,yy,r,0,TAU)
   c.fillStyle='#03183699';c.fill('evenodd')
@@ -828,10 +842,11 @@ function lessonPanel(){
    c.beginPath();c.arc(x,yy,r-2,0,TAU);c.clip()
    // Paint the actual moving deck in place, then enlarge only the subject.
    road(run.time)
-   const height=g.tower?towerSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
-   const zoom=(g.tower?74:g.archer?56:g.heavy?47:49)/height
+   const height=g.tower?towerSize(y):g.station||g.core?stationSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
+   const zoom=(g.tower?74:g.archer?56:g.heavy?47:id==='mecha46'?65:49)/height
    c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+height*.54)
-   if(g.archer)archer(g)
+   if(g.core)stationArt(g)
+   else if(g.archer)archer(g)
    else enemy(g)
    c.restore()
   }

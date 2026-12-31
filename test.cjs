@@ -850,11 +850,11 @@ for(const limit of [1,15,16,30,31,53]){
  test=load()
  test('if(mode==="celebrate"){endShow(false);changeMode("home")}openSectors()')
  assert.equal(test('mode'),limit<=15?'map':'sectors')
- assert.equal(test('previewSector'),Math.min(limit,45))
+ assert.equal(test('previewSector'),Math.min(limit,59))
  assert.equal(test('cardOpen(1)'),limit>15)
- assert.equal(test('cardOpen(2)&&mapOpen(31)'),limit>30);assert(!test('mapOpen(46)||mapOpen(0)'))
+ assert.equal(test('cardOpen(2)&&mapOpen(31)'),limit>30);assert.equal(test('mapOpen(46)'),limit>45);assert(!test('mapOpen(60)||mapOpen(0)'))
  assert.equal(test('sectorStats(1).cleared'),Math.min(15,Math.max(0,limit-16)))
- test('start(46)')
+ test('start(60)')
  assert(test('!run'))
  assert.equal(data.get('surgeHighestUnlocked'),String(limit))
  if(limit>15){
@@ -1430,12 +1430,12 @@ console.log('Passed first impact at 1.85s and repeat impacts every 1.25s.')
  const ui=load()
  ui("mode='sectors';innerHeight=874;W=390;topGap=45;botGap=22;cardPage=cardPosition=1")
  ui("const dragEvent=(fraction)=>({pointerId:7,clientX:250-fraction*311*cardScale()*innerHeight/H,clientY:300})")
- for(const [distance,end] of [[.48,1],[.51,2],[-.62,1],[-2,0],[4,3]]){
+ for(const [distance,end] of [[.48,1],[.51,2],[-.62,1],[-2,0],[5,4]]){
   ui('startCardGesture(dragEvent(0));dragCard(dragEvent('+distance+'))')
   const raw=ui('cardPage')+distance
   const pos=ui('cardPosition')
   if(raw<0)assert(pos<0&&pos>-.5)
-  else if(raw>3)assert(pos>3&&pos<3.5)
+  else if(raw>4)assert(pos>4&&pos<4.5)
   else assert(Math.abs(pos-raw)<1e-6)
   ui('finishCardGesture(dragEvent('+distance+'))')
   assert.equal(ui('cardPage'),end)
@@ -1456,7 +1456,7 @@ console.log('Passed first impact at 1.85s and repeat impacts every 1.25s.')
  }
  ui('startCardGesture(flick(0,400));dragCard(flick(-.18,425));finishCardGesture({...flick(-.18,430),type:"pointercancel"});advanceCard(1)')
  assert(ui('cardPage===2&&cardPosition===2'))
- for(const [edge,dir] of [[0,-1],[3,1]]){
+ for(const [edge,dir] of [[0,-1],[4,1]]){
   for(const fps of [30,60,120]){
    ui('cardPosition=cardPage='+edge+';startCardGesture(flick(0,0))')
    const pull=(x,t)=>ui('dragCard(flick('+x*dir+','+t+'));cardPosition')
@@ -1895,3 +1895,70 @@ for(let n=1;n<=45;n++){
  test('leaveGrid()');assert.equal(test('mode'),'lost')
 }
 console.log('Passed stage selection from defeat in all three sectors.')
+
+// Cyber City progression, including the unfinished boss slot.
+data.clear();test=load()
+test('unlock(45);clearSector(45);beginShow();advanceShow(3);continueToken()')
+assert(test('cardOpen(3)&&mapOpen(46)&&receipt.read&&showTime===2.5&&receipt.i===2'))
+test('advanceShow(9);endShow(false);visitSector(3)')
+assert(test('homePage()===3&&homeStage()===46&&perkTokens===1'))
+test('for(let n=46;n<=59;n++)clearSector(n,true)')
+assert(test('!mapOpen(60)&&currentStage()===59&&sectorStats(3).cleared===14&&perkTokens===1'))
+test=load()
+assert(test('!mapOpen(60)&&sectorStats(3).badges===14'))
+function cityGuard(r,role){
+ r.addGuard({hp:45,x:0,z:.2,speed:.17,cost:3,seed:12},role)
+ return r.foes.at(-1)
+}
+{
+ const r=isolated(46),h=cityGuard(r,'hack')
+ r.shot=100
+ step(r,2.4);assert.equal(h.z,.075);assert.equal(r.bars,4)
+ r.lock=459;r.charge=3
+ step(r,.2);assert.equal(r.shieldHP,350);assert(h.z>.075);assert.equal(r.bars,6)
+ r.x=1;r.fire();assert.equal(r.lock,459);assert(r.shieldHP<350)
+ r.x=-1;r.fire();r.fire();const n=r.count
+ r.strike([h],200);assert.equal(r.count,n+1);assert.equal(r.charge,1)
+ assert(!r.hacker&&!r.shieldHP&&r.bars===4&&r.lock===459)
+ const h2=cityGuard(r,'hack')
+ r.respawn=7;step(r,2.6);assert.equal(r.shieldHP,0)
+ r.strike([h2],200)
+}
+{
+ const r=isolated(47),f=cityGuard(r,'split')
+ r.strike([f],999)
+ assert.equal(r.foes.length,2)
+ for(const m of r.foes.slice())r.strike([m],999)
+ assert.equal(r.foes.length,4)
+ assert(r.foes.every(m=>m.gen===2&&r.laneOf(m)===0&&m.cost===1))
+ r.strike(r.foes.slice(),999);assert.equal(r.foes.length,0)
+ const pad=cityGuard(r,'heavy'),g=cityGuard(r,'grunt')
+ r.shot=100;step(r,.7);g.z=.21;r.advance(.01)
+ assert(Math.abs(g.z-.21-.01*.17*1.28)<1e-6)
+ r.strike([pad],500);step(r,2.1);assert.equal(r.trails.length,0)
+}
+for(const stage of [50,55]){
+ const r=isolated(stage)
+ r.shot=r.flankTimer=500;r.count=100
+ step(r,4.1);assert.equal(r.drones.length,1)
+ assert.equal(new Set(r.drones[0].targets).size,2)
+ step(r,1.6);assert.equal(r.count,90)
+ const h=cityGuard(r,'hack')
+ step(r,2.6);assert(r.shieldHP&&r.drones.length)
+ r.strike(r.targets(-2),999)
+ assert(r.cores.length===1&&r.targets(-2)[0].core)
+ r.strike(r.targets(-2),180)
+ assert(r.emp===3&&!r.shieldHP&&!r.drones.length&&!r.cores.length)
+ const z=h.z
+ step(r,.25);assert.equal(h.z,z)
+ r.strike([cityGuard(r,'split')],999);assert.equal(r.foes.length,1)
+ step(r,3);assert(h.z>z)
+ step(r,3);assert.equal(r.archers.length,2)
+}
+for(let n=46;n<=59;n++){
+ const r=new Run(n);r.shot=999;r.count=100000
+ const waves=[]
+ r.emit=k=>{if(k==='upload')waves.push(r.wave)}
+ step(r,57);assert.deepEqual(waves,[1,2,3,4]);assert(r.boss)
+}
+console.log('Passed Cyber City progression, hacking, split generations, pads, drone bombs, EMP and Hacker cadence.')

@@ -73,7 +73,22 @@ const campaign=[
  ['The Ambush','Heavies lead pairs of Sapshooters.','....h..P..hp...H.p..hP...h..hp.....Hp...hP...hp.'],
  ['Rhythm and Bruise','Stop the Bard behind the front line.','.....Hp..h.p...hP...H.p...hp..H..hP...H.p...Hp..'],
  ['Final Rehearsal','The whole Guild takes the bridge.','.....hP...Hp...h.p...hP...Hp...h.HP....h.p..HP..'],
- ["Robbin’ Hood","Capture towers. Break cages to rescue troops."]
+ ["Robbin’ Hood","Capture towers. Break cages to rescue troops."],
+ ['Access Denied','Stop the Hacker to clear both gates.','........'],
+ ['Divide and Conquer','Splitterbots rebuild in smaller pairs.','..b.......b......'],
+ ['Fast Track','Slipstreams lay down speed pads.','..v......b.......v.....'],
+ ['System Overload','Pick off the bots riding the pads.','..b....v.....b....v....'],
+ ['Drone Warfare','Destroy stations and overload cores.','........v......b....'],
+ ['Firewall','Hackers hide behind Splitterbots.','..b..v......b......v....'],
+ ['Multiplication','Clear pairs before they rebuild.','...b.b.......v....b......'],
+ ['Turbo Trouble','Pad convoys accelerate together.','..v..b....v.v.........b...'],
+ ['Code Red','Watch for a shielded rush.','...v....B.......b.....v....'],
+ ['Drone Warfare II','Time an EMP to stop a bombing run.','.......b.....v..b.......'],
+ ['Short Circuit','Cut through the escort first.','...b......v...b....v....'],
+ ['Assembly Required','Paired bots split into a swarm.','.....v.....B.......b.......'],
+ ['Maximum Overdrive','Clear the pads before the next rush.','...b.....v.......B.....v....'],
+ ['Final Shift','Break the last line of defense.','...v......b...V........B.......'],
+ ['Coming Soon','Cyber City’s boss is in development.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 const sapWarningTime=1,sapFirstHit=1.85,sapInterval=1.25,sapShotDamage=5
@@ -82,6 +97,8 @@ const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
+    this.cyber=sector>=46&&sector<=59
+    if(this.cyber)Object.assign(this,{drones:[],cores:[],emp:0,shieldHP:0,hacker:null})
     this.guild=sector>=31&&sector<=45
     this.outlaw=sector===45
     this.sap=[];this.bardWave=0;this.shotReady=0
@@ -100,6 +117,7 @@ class Run {
     if(this.frozen&&sector<30)this.scale=1.61+.014*(sector-16)
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
     if(this.guild)this.scale=1.72+.008*(sector-31)
+    if(this.cyber)this.scale=1.65+.006*(sector-46)
     this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null;this.weaponMisses=0
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
@@ -553,6 +571,8 @@ class Run {
   }
   laneOf(f){return Math.round(f.x)||0}
   melt(f){
+    if(this.hacker===f){this.releaseHack();this.hacker=null}
+    if(f.role==='slip')this.emit('padOff',f)
     if(f.trail){f.trail.end=f.z;f.trail.left=2;delete f.trail}
   }
   // Sector 2 reuses formation slots with a different specialist roster.
@@ -561,7 +581,13 @@ class Run {
     return 2*(this.siege?Math.ceil(base*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale))
   }
   addGuard(f,role){
-    if(this.guild&&role==='sap'){
+    if(this.cyber&&role==='hack'){
+      f.hp=Math.ceil(f.hp*1.65);f.walk=f.speed*.75;f.z=.075;f.speed=0
+      f.upload=2.5;this.hacker=f;this.bardWave=this.wave;this.emit('upload',f)
+    }else if(this.cyber&&role==='split'){
+      f.unitHP=this.heavyHP(f.hp);f.hp=Math.ceil(.6*f.unitHP);f.baseSpeed=f.speed
+      f.speed*=.65;f.gen=0;f.cost=6
+    }else if(this.guild&&role==='sap'){
       f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
       if(this.sector===31&&this.seq===6)f.z=.07
       f.shotCost=sapShotDamage;f.aimAt=this.time+(sapFirstHit-sapWarningTime)
@@ -574,10 +600,11 @@ class Run {
     }else if(this.frozen&&role==='runner'){
       role='shard';f.maxShield=f.shield=Math.ceil(f.hp*1.45)
       f.hp=Math.ceil(f.hp*shardRatio);f.cost=2;f.speed*=.78
-    }else if(this.frozen&&role==='heavy'){
-      role='walker';f.hp=Math.ceil(this.heavyHP(f.hp)*walkerRatio);f.speed*=.78
+    }else if((this.frozen||this.cyber)&&role==='heavy'){
+      role=this.cyber?'slip':'walker';f.hp=Math.ceil(this.heavyHP(f.hp)*walkerRatio);f.speed*=.78
       f.trail={lane:this.laneOf(f),start:Math.max(0,f.z),end:f.z,left:null}
       this.trails.push(f.trail)
+      if(this.cyber)this.emit('padOn',f)
     }else if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
     }else if(role==='heavy'){
@@ -594,7 +621,7 @@ class Run {
     this.foes.push(f)
   }
   bardDelay(wave){
-    if(!this.guild||this.sector===31||wave>=5)return Infinity
+    if((!this.guild&&!this.cyber)||this.sector===31||wave>=5)return Infinity
     // Keep the first lesson predictable. Let the Stage 33 Heavy arrive first.
     if(wave===1&&this.sector===32)return 5
     if(wave===1&&this.sector===33)return 7+Math.random()*2
@@ -612,10 +639,10 @@ class Run {
     const slot=index<9?(index===0?0:1+(index-1+(this.five?0:(this.sector-1)%4))%8):(index+this.sector*2)%9
     const route=campaign[this.sector]?.[2]
     const mark=route&&index>=0?route[index%route.length]:''
-    const roles={p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
+    const roles={v:['heavy'],b:['split'],B:['split','split'],V:['heavy','split'],p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
     const row=roles[mark]
     // Paired specialists share the front rank. The third unit trails them.
-    const paired=row?.length===2&&((this.frozen&&this.sector>20)||(this.guild&&this.sector>35))
+    const paired=row?.length===2&&(this.cyber||(this.frozen&&this.sector>20)||(this.guild&&this.sector>35))
     if(row)num=Math.max(num,row.length)
     if(this.sector===13&&index>=0&&index%4===0)num=3
     for(let i=0;i<num;i++){
@@ -626,6 +653,11 @@ class Run {
         // Replace a grunt, keeping the other specials and row size intact.
         if(!role&&wave<5&&this.bardWave!==wave&&this.time>=this.bardAt)role='bard'
         if(role==='sap'&&this.foes.filter(a=>a.role==='sap').length>=2)role=null
+      }
+      if(this.cyber){
+        if(this.time<3)role=null
+        if(role&&this.seq===5&&this.sector<=48)z=.07
+        if(!role&&wave<5&&!this.hacker&&this.bardWave!==wave&&this.time>=this.bardAt)role='hack'
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
@@ -654,6 +686,15 @@ class Run {
   }
   // Fortification remembers peak occupancy, even through player captures.
   reinforce(){
+    if(this.cyber){
+      this.cores=[]
+      for(const x of [-2,2]){
+        if(this.archers.some(a=>a.x===x))continue
+        const hp=Math.round((144+68*(this.wave-1))*1.58*(this.sector===50?1.25:1.4))
+        this.archers.push({archer:true,station:true,x,z:.29,hp,max:hp,cool:x<0?4:8})
+      }
+      return
+    }
     for(const x of [-2,2]){
       const base=Math.round((144+68*(this.wave-1))*Math.min(1.58,this.scale))
       const hp=this.guild?Math.round(base*(this.sector===40?1.35:1.12)):base
@@ -704,6 +745,7 @@ class Run {
     for(const a of this.archers)if(a.x===lane)list.push(a)
     const t=this.towers?.find(t=>t.x===lane)
     if(t&&!t.friendly&&!list.some(a=>a.archer))list.push(t)
+    if(this.cyber)for(const core of this.cores)if(core.x===lane)list.push(core)
     if(this.outlaw){
       const rank=f=>f.boss?3:f.capture?2:f.archer?1:0
       return list.sort((a,b)=>rank(a)-rank(b)||b.z-a.z)
@@ -715,6 +757,15 @@ class Run {
     let reorder=false
     for(const f of list){
       if(f.protectedSong)continue
+      if(f.core){
+        f.hp=Math.max(0,f.hp-dmg)
+        if(!f.hp){
+          this.cores=this.cores.filter(t=>t!==f)
+          this.emp=3;this.drones=[];this.releaseHack()
+          this.emit('emp',f)
+        }
+        break
+      }
       if(f.capture){
         f.hp=Math.max(0,f.hp-dmg)
         f.hitAt=this.time
@@ -744,6 +795,18 @@ class Run {
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.melt(f)
+        if(f.boss&&this.cyber)this.emit('mechaDown')
+        if(f.station){
+          this.cores.push({core:true,x:f.x,z:f.z,max:180,hp:180})
+          this.emit('expose',f)
+        }
+        if(f.role==='split'&&f.gen<2&&!this.emp){
+          const gen=f.gen+1,hp=Math.ceil(f.unitHP*(gen===1?.2:.05))
+          for(const d of [-1,1])this.foes.push({...f,gen,hp,max:hp,flash:0,
+            x:f.x+d*(gen===1?.105:.052),seed:f.seed*2+d,cost:gen===1?3:1,
+            speed:f.baseSpeed*(gen===1?.9:1.2),build:this.time+.32})
+          this.emit(gen===1?'divide':'micro',f)
+        }
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){
@@ -880,7 +943,13 @@ class Run {
         while(this.charge+1e-8>=this.bars){this.charge=Math.max(0,this.charge-this.bars);this.change(this.recruits,lane,t.z)}
       }else if(reachesBase&&!this.respawn){
         t={x:lane,z:.535};kind='lock'
-        this.lock=Math.max(0,this.lock-damage*mult)
+        let power=damage*mult
+        if(this.shieldHP){
+          const absorbed=Math.min(power,this.shieldHP)
+          this.shieldHP-=absorbed;power-=absorbed
+          if(this.shieldHP<1e-8){this.shieldHP=0;this.emit('firewall',this.hacker)}
+        }
+        this.lock=Math.max(0,this.lock-power)
         if(this.lock<1e-8)this.lock=0
         if(!this.lock){
           this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?15:20)-(this.finalPick==='gates2'?5:0)
@@ -999,12 +1068,57 @@ class Run {
     this.updateWeapons(dt)
     this.advance(dt)
   }
+  releaseHack(){
+    if(!this.hacker)return
+    if(this.bars===6){
+      this.bars=4;this.shieldHP=0
+      // Pay out completed four-hit groups, retaining any partial progress.
+      if(this.charge>=4){this.charge-=4;if(this.count>0)this.change(this.recruits,-1,.535)}
+      this.emit('disconnect',this.hacker)
+    }
+    this.hacker.upload=0;this.hacker.speed=this.hacker.walk
+  }
+  cyberTick(dt){
+    if(this.emp>0){
+      this.emp=Math.max(0,this.emp-dt)
+      if(!this.emp)this.emit('resumeGrid')
+      return
+    }
+    const h=this.hacker
+    if(h?.upload>0&&(h.upload-=dt)<=0){
+      h.upload=0;this.bars=6;this.shieldHP=this.respawn?0:350;h.speed=h.walk
+      this.emit('hack',h)
+    }
+    for(const a of this.archers){
+      a.cool-=dt
+      if(a.cool>0||this.drones.length>=2||this.drones.some(d=>d.age<2))continue
+      const first=Math.round(this.x),other=[-2,-1,0,1,2].filter(x=>x!==first)
+      const drone={x:a.x,age:0,targets:[first,other[Math.floor(Math.random()*4)]]}
+      this.drones.push(drone);a.cool=8;this.emit('launch',drone)
+    }
+    for(const d of this.drones){
+      const before=d.age;d.age+=dt
+      if(before<.3&&d.age>=.3)this.emit('target2',d)
+      for(const [i,x] of d.targets.entries()){
+        const impact=1.2+.3*i
+        if(before<impact&&d.age>=impact){
+          const hit=Math.round(this.x)===x
+          this.emit('bomb',{x,hit})
+          if(hit)this.change(-Math.max(1,Math.round(this.count*.10)),x,1)
+          if(this.over)return
+        }
+      }
+      if(before<1.55&&d.age>=1.55)this.emit('depart',d)
+    }
+    this.drones=this.drones.filter(d=>d.age<2.1)
+  }
   normalTick(dt){
     const w=Math.min(5,Math.floor(this.time/14)+1)
     if(w!==this.wave){
       this.wave=w
       this.bardAt=(w-1)*14+this.bardDelay(w)
       if(w===5){
+        if(this.cyber)this.emit('reactor')
         const hp=this.titanHP
         this.boss={x:0,z:.035,hp,max:hp,boss:true,cool:.6}
       }
@@ -1028,37 +1142,40 @@ class Run {
       else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
       this.nextGate=7
     }
+    if(this.cyber)this.cyberTick(dt)
     if(this.guild)this.guildTick()
     if(this.over)return
     if(this.five){
       if(w<5&&(this.flankTimer-=dt)<=0){
         this.flank(-2);this.flank(2);this.flankTimer=4.7
       }
-      // Stagger stacked archers so a whole volley can't hit in one frame.
-      if(this.guild)this.towerFire(dt)
-      if(this.over)return
-      const elapsed=this.towerSong?dt*1.25:dt
-      this.volley-=elapsed
-      let next
-      for(const a of this.archers){
-        a.cool-=elapsed
-        if(a.cool<=0&&(!next||a.cool<next.cool))next=a
-      }
-      if(next&&this.volley<=0){
-        const arrow={from:next.x,z:next.z,target:Math.round(this.x),p:0}
-        this.arrows.push(arrow)
-        next.cool=4.4;this.volley=.88;this.emit('arrow',arrow)
-      }
-      for(const a of this.arrows){
-        a.p+=dt/this.arrowTime
-        if(a.p>=1){
-          const hit=Math.round(this.x)===a.target
-          this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
-          if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)}
-          if(this.over)return
+      if(!this.cyber){
+        // Stagger stacked archers so a whole volley can't hit in one frame.
+        if(this.guild)this.towerFire(dt)
+        if(this.over)return
+        const elapsed=this.towerSong?dt*1.25:dt
+        this.volley-=elapsed
+        let next
+        for(const a of this.archers){
+          a.cool-=elapsed
+          if(a.cool<=0&&(!next||a.cool<next.cool))next=a
         }
+        if(next&&this.volley<=0){
+          const arrow={from:next.x,z:next.z,target:Math.round(this.x),p:0}
+          this.arrows.push(arrow)
+          next.cool=4.4;this.volley=.88;this.emit('arrow',arrow)
+        }
+        for(const a of this.arrows){
+          a.p+=dt/this.arrowTime
+          if(a.p>=1){
+            const hit=Math.round(this.x)===a.target
+            this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
+            if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)}
+            if(this.over)return
+          }
+        }
+        this.arrows=this.arrows.filter(a=>a.p<1)
       }
-      this.arrows=this.arrows.filter(a=>a.p<1)
     }
     for(let g of this.gates){
       g.z+=dt*.21
@@ -1075,6 +1192,7 @@ class Run {
     let front=.905
     const recruits=[]
     for(let f of this.foes){
+      if(this.emp||f.build>this.time)continue
       const ice=this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
       const stride=dt*f.speed*((ice||this.empowered(f))?laneHaste:1)
       if(f.titan){
@@ -1106,7 +1224,7 @@ class Run {
     this.foes=this.foes.filter(f=>f.z<1)
     if(recruits.length)this.foes.push(...recruits)
     if(this.boss&&!this.siege){
-      let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077))
+      let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077)*(this.emp?.4:1))
       // Keep the Bard targetable first even if future tuning changes the timing.
       if(this.guild)for(const f of this.foes){
         if(f.role==='bard')b.z=Math.min(b.z,f.z-.04)
@@ -1141,10 +1259,10 @@ function line(color,w,...a){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.le
 function at(x,y,k,fn,sy=k){c.save();c.translate(x,y);c.scale(k,sy);fn();c.restore()}
 const edge=y=>roadSize*(fiveRoad?.4+.6*(y-155)/490:.244+.756*(y-155)/490)
 const floorY=z=>186+(base-186)*(.70*z+.30*z*z)
-let clawRoad=false,guildRoad=false,fiveRoad=false,frozenRoad=false
+let cyberRoad=false,clawRoad=false,guildRoad=false,fiveRoad=false,frozenRoad=false
 const laneX=(x,y)=>edge(y)*(fiveRoad?.193:.322)*x
-function setRoad(special,frozen=false,guild=false,claw=false){
- if(fiveRoad!==special||frozenRoad!==frozen||guildRoad!==guild||clawRoad!==claw){clawRoad=claw;guildRoad=guild;fiveRoad=special;frozenRoad=frozen;handle='';resize()}
+function setRoad(special,frozen=false,guild=false,claw=false,cyber=false){
+ if(fiveRoad!==special||frozenRoad!==frozen||guildRoad!==guild||clawRoad!==claw||cyberRoad!==cyber){cyberRoad=cyber;clawRoad=claw;guildRoad=guild;fiveRoad=special;frozenRoad=frozen;handle='';resize()}
 }
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -1154,7 +1272,7 @@ function resize(){
  topGap=parseFloat(s.paddingTop)*H/h;botGap=parseFloat(s.paddingBottom)*H/h
  roadSize=min(W*.946,715)
  c=bg.getContext('2d');c.setTransform(D,0,0,D,W/2*D,0);c.lineJoin='round'
- if(guildRoad)guildForest();else if(frozenRoad)frostCoast();else coast()
+ if(cyberRoad)cyberCity();else if(guildRoad)guildForest();else if(frozenRoad)frostCoast();else coast()
  c=ctx;c.setTransform(D,0,0,D,W/2*D,0);c.lineJoin='round'
 }
 function palm(x,y,s,k){
@@ -1365,6 +1483,7 @@ function coast(){
 }
 function road(t){
  c.drawImage(bg,-W/2,0,W,H)
+ if(cyberRoad)return cyberDeck(t)
  if(guildRoad)return guildBridge(t)
  if(frozenRoad)snowfall(clock)
  const phase=t*.87%1
@@ -1693,6 +1812,93 @@ function guildBridge(t){
  }
 }
 
+// Cyber City. Static layers are baked only when the viewport or sector changes.
+function skyline(w,h){
+ rect(-w/2,0,w,h,grad(0,h,'#291577','#7141ed','#ff8bc6','#57d9ff','#303dba'))
+ oval(w*.24,h*.38,h*.26,h*.26,'#ffaaff33')
+ oval(w*.24,h*.38,h*.21,h*.21,grad(h*.17,h*.42,'#fffabc','#ff87bd'))
+ for(let i=0;i<w/5;i++)oval((i*127.1%w)-w/2,i*71%(h*.55),i%4?.8:1.6,1,'#fff9')
+ for(let j=0;j<2;j++)for(let i=0;i<w/32+2;i++){
+  const x=-w/2+i*32+j*16,y=h*(.41+j*.17+.16*sin(i*8+j))
+  rect(x,y,34,h-y,j?'#4443ad':'#8963dd',4)
+  rect(x+4,y-7,14,10,j?'#4443ad':'#8963dd',2)
+  for(let n=0;n<5;n++)rect(x+6,y+7+n*10,17,3,n%2?'#91eaff99':'#eab3ff99')
+ }
+}
+function neonBlock(x,y,k,sign,billboard=true){
+ at(x,y,k,()=>{
+  const neon=sign?'#ff70ef':'#57fdff'
+  line('#3839a9',4,0,-40,0,0);oval(0,-41,5,5,snow);oval(0,-41,10,10,'#f8caff55')
+  rect(-22,-18,44,40,'#3d42a6',6)
+  rect(-46,0,92,450,grad(0,388,'#171854','#464cc9','#1a1664'),8,'#545bf0',4)
+  rect(21,3,22,420,'#201761',5)
+  rect(27,9,5,340,neon,2)
+  for(let i=0;i<22;i++)for(let j=0;j<4;j++)rect(-37+j*14,13+i*17,9,7,(i+j)%3?'#667aff':neon,2)
+  if(!billboard){
+   for(let j=0;j<3;j++)rect(-44,27+j*50,64,6,neon,2)
+   return
+  }
+  rect(-53,36,85,72,'#21195e',10,neon,4)
+  at(-10,72,.8,()=>{
+   for(let d of [-1,1])at(0,0,d,()=>{
+    poly(neon,12,-16,35,-34,30,-6,23,0)
+    poly(neon,3,2,26,-7,21,9,9,11)
+   },1)
+   rect(-10,19,20,4,neon,2)
+  })
+ },abs(k))
+}
+function cyberVista(){
+ at(0,-220,1,()=>{
+  skyline(300,225)
+  neonBlock(-106,61,.82,true);neonBlock(110,38,-.87,false)
+  poly('#0cf',-19,127,19,127,128,225,-128,225)
+  poly('#302f80',-16,127,16,127,115,225,-115,225)
+  for(let d of [-1,1])line('#a1faff',3,d*6,129,d*39,225)
+  hoverCar(-44,127,.84)
+  rect(-150,166,300,60,grad(166,60,'#14176200','#101d60'))
+ })
+}
+function cyberCity(){
+ rect(-W/2,0,W,H,grad(0,H,'#834bea','#2088ee','#38227d'))
+ skyline(W,298)
+ for(const d of [-1,1]){
+  for(let i=0;i<W/245;i++){
+   neonBlock(d*(W*.43-i*141),240+74*sin(5*i+d),-d*.98,i%2,false)
+   neonBlock(d*(W*.51-i*155),468+68*cos(i*5+d),-d*1.42,i%2,i%3===1)
+  }
+  neonBlock(d*min(.423*W,360),d>0?185:172,-d*min(W/545,1.38),d>0)
+ }
+}
+function hoverCar(x,y,k){
+ at(x,y,k,()=>{
+  line('#9affff90',5,-72,2,-15,2)
+  poly('#1b2058',-28,-8,-10,-10,0,-18,13,-18,24,-7,36,-3,32,6,-23,6)
+  poly('#72ffff',-7,-8,2,-15,11,-15,20,-8)
+  rect(-27,-6,60,7,'#fff3a1',3);rect(-21,5,47,3,'#60fdff',2)
+ },abs(k))
+}
+function cyberDeck(t){
+ for(let i=0;i<5;i++)hoverCar(((clock*(64+i*11)+i*203)%(W+160)-W/2-80)*(i%2?1:-1),197+i*94,(i%2?1:-1)*(.45+i*.19))
+ const strip=(a,b,y,z,col)=>poly(col,a*edge(y),y,b*edge(y),y,b*edge(z),z,a*edge(z),z)
+ strip(-.535,.535,155,860,'#151950')
+ strip(-.489,.489,155,860,grad(155,640,'#565499','#323975','#171e55'))
+ for(const d of [-1,1]){
+  strip(d*.491,d*.501,155,861,'#4df7ff')
+  strip(d*.523,d*.533,155,861,'#fa61ee')
+ }
+ for(let j=-1;j<15;j++){
+  const q=(j+t*.85%1)/13
+  if(q<0)continue
+  const y=155+710*q*q,z=y+7+29*q
+  strip(-.49,.49,y,y+1+q,'#19194e')
+  for(const d of [-1,1]){
+   strip(.504*d,.52*d,y,z,'#aafcff')
+   for(const a of fiveRoad?[.096,.289]:[.161])strip((a-.004)*d,(a+.004)*d,y,z,'#9beaff')
+  }
+ }
+}
+
 </script>
 <script>
 // menu.js
@@ -1746,8 +1952,8 @@ function pill(label,x,y,width,actionFn,compact=false){
  action(label,x,y,width,h+9,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
-const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild"]
-const stageLimit=45
+const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild","Cyber City"]
+const stageLimit=59
 const hasSectors=()=>unlocked>pageSize
 const currentStage=()=>min(stageLimit,unlocked)
 // Browsing a previous sector must never lower the campaign unlock record.
@@ -1915,6 +2121,7 @@ document.addEventListener('click',e=>{
  if(ignoreCardClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();ignoreCardClick=false}
 },true)
 function sectorVista(i){
+ if(i===3)return cyberVista()
  if(i===2)return guildVista()
  const ice=i===1,hidden=i>=sectorNames.length
  rect(-150,-220,300,226,grad(-220,226,...(hidden?['#18173d','#755aa0','#ed94a7']:ice?['#3159dc','#61d6fe','#fde1fa']:['#0091fc','#3de5ff','#fffba9'])))
@@ -2034,7 +2241,7 @@ function sectorBrowser(){
 }
 function goHome(){
  carryStage=null
- setRoad(false,homePage()===1,homePage()===2);changeMode('home')
+ setRoad(false,homePage()===1,homePage()===2,false,homePage()===3);changeMode('home')
 }
 function panelBase(height){
  rect(-180,-height/2+5,360,height,'#0a244b',27,ink,6)
@@ -2122,7 +2329,7 @@ function sectorSelect(){
    }else if(!open)lockIcon(x,y+17,.73,snow)
    action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
-  text(sectorPage===2?'Red = Watchtowers  •  Gold = Sector Boss':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
+  text(sectorPage===3?'Red = Drone Warfare  •  Boss coming soon':sectorPage===2?'Red = Watchtowers  •  Gold = Sector Boss':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
   text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
   pill('Back',-102,209,104,leaveGrid)
   if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
@@ -2143,7 +2350,9 @@ function instructions(){
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
    ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
    ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
-   (pausedFrom==='home'?homePage()===2:run?.guild)
+   (pausedFrom==='home'?homePage()===3:run?.cyber)
+    ?['5 LANES','Dodge both drone bombs.','Shoot exposed cores for EMP.']
+    :(pausedFrom==='home'?homePage()===2:run?.guild)
     ?(pausedFrom!=='home'&&run?.outlaw)?['BOSS',run.marksNeeded+' Rangers give a DMG gate.','Claim towers for '+run.captureDuration+'s.']:['5 LANES','Rangers: +2 normal, 0 Berserk.','Shoot to claim empty towers.']
     :(pausedFrom==='home'?homePage()===1:run?.frozen)
     ?['5 LANES','Snowmen: +2 normal, 0 Berserk.','Snowballs stack Chill for 5s.']
@@ -2407,6 +2616,7 @@ function rememberLesson(id){
  try{localStorage.setItem(lessonKey,JSON.stringify([...seenLessons]))}catch{}
 }
 const enemyLessons={
+ 46:['hack46','hack'],47:['split47','split'],48:['slip48','slip'],50:['drone50','archer'],
  31:['sapIntro','sap'],32:['bard32Song','bard'],33:['armor33','heavy'],35:['towerCapture','archer'],
  16:['shieldedRunner','shard'],
  17:['frostWalker','walker'],
@@ -2414,6 +2624,10 @@ const enemyLessons={
  20:['snowArcher','archer']
 }
 function enemyLesson(){
+ if(run.cyber&&mode==='play'&&!run.over){
+  if(run.cores.length&&teach('core50',run.cores[0]))return
+  if(run.boss&&teach('mecha46',run.boss))return
+ }
  const lesson=enemyLessons[run.sector]
  if(!lesson||mode!=='play'||run.over||seenLessons.has(lesson[0]))return
  const [id,role]=lesson
@@ -2421,6 +2635,12 @@ function enemyLesson(){
  if(target&&teach(id,target))banner=0
 }
 const lessons={
+ hack46:['Hacker','After 2.5s, +1 takes 6 hits and','+99 gets a 350 HP shield.','Destroy the Hacker to clear both!'],
+ split47:['Splitterbot','One becomes two, then four!','Smaller bots move faster.','Clear them before they reach you.'],
+ slip48:['Slipstream','The Frost Walker is back!','Its speed pads boost foes by 28%','and fade 2s after it falls.'],
+ drone50:['Drone Warfare','Dodge two bombs per drone.','Destroy a station, then shoot','its core for a 3-second EMP!'],
+ core50:['EMP Core','Shoot the core before next wave.','EMP stops bots, hacks and splits,','clears drones and slows Titans.'],
+ mecha46:['Mecha Titan','Its reactor powers heavy fists.','Focus fire before it reaches you!','Titan Who? works here too.'],
  sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
@@ -2515,8 +2735,8 @@ function lessonPanel(){
  c.beginPath();c.rect(-W/2,0,W,H)
  if(inPlay){
   const fixed=id==='farm'||id==='lock',g=fixed?{x:id==='farm'?-1:1,z:.535}:target
-  const spotlight=!!enemyLessons[run.sector]
-  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower?54:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
+  const spotlight=!!enemyLessons[run.sector]||g.core||id==='mecha46'
+  const y=floorY(g.z),x=laneX(g.x,y),r=spotlight?(g.tower||g.station?54:43):fixed?min(79,edge(y)*.22):id==='number'||id==='weapon'?51:32
   const yy=y-(spotlight?(g.tower?towerSize(y)*.52:22):fixed?38:id==='weapon'?28:id==='number'?22:15)
   c.moveTo(x+r,yy);c.arc(x,yy,r,0,TAU)
   c.fillStyle='#03183699';c.fill('evenodd')
@@ -2526,10 +2746,11 @@ function lessonPanel(){
    c.beginPath();c.arc(x,yy,r-2,0,TAU);c.clip()
    // Paint the actual moving deck in place, then enlarge only the subject.
    road(run.time)
-   const height=g.tower?towerSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
-   const zoom=(g.tower?74:g.archer?56:g.heavy?47:49)/height
+   const height=g.tower?towerSize(y):g.station||g.core?stationSize(y):g.archer?min(64,edge(y)*.212):enemySize(g)
+   const zoom=(g.tower?74:g.archer?56:g.heavy?47:id==='mecha46'?65:49)/height
    c.translate(x,yy);c.scale(zoom,zoom);c.translate(-x,-y+height*.54)
-   if(g.archer)archer(g)
+   if(g.core)stationArt(g)
+   else if(g.archer)archer(g)
    else enemy(g)
    c.restore()
   }
@@ -3779,13 +4000,14 @@ function enemySize(f,home=false){
 }
 function enemy(f,home=false){
  const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
- const size=enemySize(f,home)
+ const size=enemySize(f,home)*(cyberRoad?botScale(f):1)
  let k=floor(clock*(b?7:f.role==="runner"||f.role==="shard"&&!f.shield?22:12)+(f.seed||0))%8
  const hit=f.flash>0
  oval(x+size*.06,y-size*.02,size*.39,size*.12,'#18264655')
  if(b&&f.slam>0){oval(x,y,size*.54,size*.17,'#ff583c77')}
  at(x,y,hit?1.045:1,()=>{
-  if(guildRoad&&b)oakTitan(f,size)
+  if(cyberRoad)botArt(f,size,home)
+  else if(guildRoad&&b)oakTitan(f,size)
   else if(guildRoad)ranger(f,k,size,home)
   else if(f.role==='shard'||f.role==='walker')frostUnit(f,k,size)
   else if(f.summoned)summonedGuard(f,k,size)
@@ -3912,11 +4134,11 @@ function attract(){
  gate(-1,.26+inset,'mod',showcaseNumber)
  const hp=weaponGateHP(9,activePerks.has('weapons'))
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
- enemy({x:0,z:.296+inset,role:guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
- pair(.252,.389+inset*.72,guildRoad?'sap':'summoned')
- enemy({x:0,z:.462+inset*.55,seed:6,role:guildRoad?'sap':'grunt'},true)
- pair(.29,.544+inset*.35,guildRoad?'grunt':frozenRoad?'walker':'runner')
- pair(.244,.697+inset*.2,frozenRoad?'shard':'heavy')
+ enemy({x:0,z:.296+inset,role:cyberRoad?'hack':guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
+ pair(.252,.389+inset*.72,cyberRoad?'grunt':guildRoad?'sap':'summoned')
+ enemy({x:0,z:.462+inset*.55,seed:6,role:cyberRoad?'slip':guildRoad?'sap':'grunt'},true)
+ pair(.29,.544+inset*.35,cyberRoad?'grunt':guildRoad?'grunt':frozenRoad?'walker':'runner')
+ pair(.244,.697+inset*.2,cyberRoad?'split':frozenRoad?'shard':'heavy')
  gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
  gate(1,.585,'lock',99,1000)
  let k=min(1,roadSize/430)
@@ -3959,6 +4181,7 @@ function shatterSound(volume){
  }
 }
 function emit(kind,v){
+ if(cyberSound(kind,v))return
  if(kind==='fortify'){
   beep(165,65,.14,.066,'triangle');beep(1240,660,.2,.037,'sine',.06);return
  }
@@ -4268,6 +4491,7 @@ function watchtower(x,y,d,crew){
  if(!crew.length)towerStatus(t,x,y,d)
 }
 function archer(a){
+ if(a.station)return stationArt(a)
  const y=floorY(a.tower&&!run.outlaw?.29:a.z),x=laneX(a.x,y)
  if(a.tower&&run.archers.find(f=>f.x===a.x)!==a)return
  const d=a.tower?towerSize(y):min(64,edge(y)*.212)
@@ -5029,7 +5253,8 @@ function playfield(){
   c.globalAlpha=1-t*t*(3-2*t)
   c.translate(0,20*t*t)
  }
- if(run.trails.length)iceRoad()
+ if(run.cyber)cyberFloor()
+ else if(run.trails.length)iceRoad()
  if(run.siege){
   if(run.attack&&!fading)run.outlaw?hoodWarning(run.attack,false):dangerRoad(run.attack)
   if(!fading&&run.boss.z<=.15)siegeRig()
@@ -5055,12 +5280,26 @@ function playfield(){
     const y=floorY(depth)
     text(Math.ceil(run.respawn)+'s',laneX(x,y),y-20,21,'#e5c7ff',ink,5)
    }
+   if(run.cyber)hackOverlay(x,depth)
    c.globalAlpha=fading?1-t*t*(3-2*t):1
   }
  for(const g of run.gates)movingGate(g)
  if(run.cage)prisonerCart(run.cage)
  if(run.weaponGate)weaponPickup(run.weaponGate)
- if(run.boss&&!run.siege)enemy(run.boss)
+ if(run.boss&&!run.siege){
+  enemy(run.boss)
+  if(run.cyber&&fading){
+   const y=floorY(run.boss.z)-enemySize(run.boss)*.3
+   for(let j=0;j<22;j++){
+    const a=j*2.4,r=t*(80+12*(j%7))
+    at(cos(a)*r,y+sin(a)*r+130*t*t,t<.08?t*12:1,()=>{
+     c.rotate(a+7*t)
+     rect(-6,-6,12,12,['#72f7ff','#ff8439','#a3baff'][j%3],2,ink,2)
+    })
+   }
+   oval(0,y,60*sin(t*Math.PI),60*sin(t*Math.PI),'#ffdd8866')
+  }
+ }
  if(fallenTitan){
   const f=clip((clock-fallenTitan.at)/.72,0,1)
   c.save();c.globalAlpha*=1-f;c.translate(0,14*f);enemy(fallenTitan);c.restore()
@@ -5096,6 +5335,7 @@ function playfield(){
   arrivals=arrivals.filter(g=>run.time-g.at<=.56)
   for(const g of arrivals)arrivalFx(g)
  }
+ if(run.cyber&&!fading)droneArt()
  if(run.guild)for(const f of run.foes)if(f.aiming)sapWarning(f)
  for(const a of run.arrows)incoming(a,run.arrows.find(b=>b.target===a.target)===a)
  if(run.five&&!run.siege)for(const x of [-2,2]){
@@ -5196,16 +5436,17 @@ function hud(){
  text(String(run.score).padStart(5,'0'),0,y+45,21,snow,ink,4,.6)
  if(run.permaRush)text(run.berserk?('BERSERK  '+Math.round(run.fireRate*100)+'% FIRE'):run.rush?'RUSH STACK  +50%':'PERMA-RUSH  +25%',0,y+65,14,yellow,ink,3,.35)
  if(run.boss){
-  text((run.guild?'ELDERWOOD TITAN':run.frozen?'YETI TITAN':'TITAN')+'  •  '+run.boss.hp+' HP',0,y+85,run.guild?min(20,(W-22)/16):20,'#ffdc43',ink,6,1)
+  text((run.cyber?'MECHA TITAN':run.guild?'ELDERWOOD TITAN':run.frozen?'YETI TITAN':'TITAN')+'  •  '+run.boss.hp+' HP',0,y+85,run.guild?min(20,(W-22)/16):20,'#ffdc43',ink,6,1)
   rect(-137,y+104,274,17,ink,9)
   rect(-134,y+107,268*run.boss.hp/run.boss.max,11,grad(y+107,11,'#ff8352','#fa204b'),6)
  }
  if(banner>0&&mode!=='lesson'){
   c.globalAlpha=min(1,banner*3)
   if(run.wave===1&&chapter){
-   text(chapter[0],0,253,run.guild?min(29,(W-18)/(chapter[0].length*.63)):29,yellow,ink,6,1)
+   text(chapter[0],0,253,run.guild||run.cyber?min(29,(W-18)/(chapter[0].length*.63)):29,yellow,ink,6,1)
    text(chapter[1],0,282,min(16,W/26),snow,ink,4)
-  }else if(run.wave===5&&run.guild)text('ELDERWOOD TITAN INBOUND',0,276,min(32,(W-24)/15.5),yellow,ink,8,2)
+  }else if(run.wave===5&&run.cyber)text('MECHA TITAN INBOUND',0,276,min(32,(W-24)/14),yellow,ink,8,2)
+  else if(run.wave===5&&run.guild)text('ELDERWOOD TITAN INBOUND',0,276,min(32,(W-24)/15.5),yellow,ink,8,2)
   else if(run.wave===5&&run.frozen)text('YETI TITAN INBOUND',0,276,min(32,(W-26)/11.5),yellow,ink,8,2)
   else text(run.wave===5?'TITAN INBOUND':'WAVE '+run.wave,0,276,32,yellow,ink,8,2)
   c.globalAlpha=1
@@ -5440,7 +5681,7 @@ function paint(){
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
- if(home)setRoad(false,homePage()===1,homePage()===2)
+ if(home)setRoad(false,homePage()===1,homePage()===2,false,homePage()===3)
  base=home?602-botGap*.88:641-botGap*.97
  c.save()
  if(shake>0)c.translate((Math.random()-.5)*7,(Math.random()-.5)*8)
@@ -5483,7 +5724,7 @@ function start(sector=1,score=0,retryBerserk=false){
  enteredPage=null
  rememberPage(floor((sector-1)/pageSize))
  carryStage=null
- portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild,sector===15);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild,sector===15,run.cyber);effects=[];bursts=[];flash=shake=red=banner=0
  selection={rush:false,troops:false,berserk:retryBerserk}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush
@@ -5585,10 +5826,208 @@ function loop(now){
  }
  paint();lastPaint=mode;requestAnimationFrame(loop)
 }
+// Cyber City combat art. All combat animation clocks freeze with the simulation.
+function botScale(f){
+ return f.role==='split'?[1.42,1,.72][f.gen||0]:f.role==='hack'||f.role==='slip'?1.27:1
+}
+function botArt(f,size,home){
+ const titan=f.boss,hack=f.role==='hack',split=f.role==='split',pad=f.role==='slip'
+ const t=home?clock:run.time,stun=!home&&run.emp&&!titan
+ const pulse=stun?0:sin(t*10+(f.seed||0))
+ const neon=stun?'#96abcc':hack?'#55ff86':split?'#ff57eb':pad?'#06feff':'#ff364e'
+ const shell=hack?'#9351fc':split?'#dd47cb':pad?'#0794fc':titan?'#5572a2':'#ebf5ff'
+ const dark='#101539',steel=titan?'#2e406e':hack?'#342376':split?'#62206b':pad?'#213ca1':'#879dd0'
+ const build=clip(((f.build||0)-t)/.32,0,1)
+ at(0,0,size/100,()=>{
+  if(build){c.globalAlpha*=1-build*.6;c.translate(0,-28*sin(build*Math.PI))}
+  if(f.slam>0)c.translate(0,-14*sin(f.slam/.24*Math.PI))
+  for(const d of [-1,1])at(0,0,d,()=>{
+   if(pad){
+    poly('#67ffff',12,-21,30,-23,29,3+pulse*5,21,-6,15,2)
+    rect(6,-22,31,13,neon,5,ink,4)
+   }else{
+    const step=hack&&f.upload?0:5+5*pulse*d
+    rect(6,-23-step,24,21,steel,6,ink,5);rect(6,-15-step,28,13,shell,5,ink,4)
+   }
+  },1)
+  c.translate(0,pad?-6+pulse*3:pulse*2)
+  rect(-28,-51,56,34,steel,8,dark,6)
+  for(const d of [-1,1])at(0,0,d,()=>{
+   const shift=build*17
+   if(titan){
+    rect(26,-81,13,41,steel,3,ink,4);rect(28,-79,9,6,'#ffb12f')
+    rect(22,-62,33,34,shell,6,dark,5);rect(24,-57,28,7,'#ffd037',2)
+    rect(29,-42,22,26,'#a6ccff',3,ink,4)
+    rect(24,-32+d*pulse*6,35,28,steel,6,dark,5)
+    for(let i=0;i<3;i++)rect(28+i*10,-28+d*pulse*6,7,13,shell,2)
+   }else{
+    rect(24+shift,-44+5*pulse*d,17,23,steel,5,dark,4)
+    rect(25+shift,-43+5*pulse*d,14,12,shell,3)
+   }
+   if(hack){
+    line(dark,4,26,-71,34,-101);oval(34,-101,5,5,neon)
+   }else if(!split){
+    poly(dark,17,-76,42,-98,34,-63)
+    poly(shell,23,-76,38,-90,31,-69)
+   }
+  },1)
+  if(split){
+   for(let i=-1;i<=1;i++)for(let j=0;j<2;j++){
+    const x=i*(24+build*12)-11,y=-91+j*24-build*18
+    rect(x,y,23,23,shell,4,dark,4);rect(x+2,y+2,19,5,'#ffb3f6',2)
+   }
+  }else{
+   rect(-35,-86,70,47,shell,hack?19:12,dark,5)
+   rect(-24,-83,47,6,'#ffffff9c',3)
+  }
+  rect(-31,-73,62,29,dark,9)
+  if(hack){
+   for(let i=0;i<6;i++)text((i+floor(t*5))%2,i*9-22,-58,14,neon,null,0,1)
+   poly(ink,-41,-35,41,-35,32,-9,-32,-9)
+   poly('#2d785c',-36,-32,36,-32,29,-13,-29,-13)
+   for(let i=0;i<7;i++)for(let j=0;j<2;j++)rect(i*8-26,j*8-30,5,5,(i+j+floor(t*7))%3?neon:snow)
+   for(const d of [-1,1])oval(d*21,-32+pulse*5*d,7,6,'#b391ff')
+  }else{
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly(neon,3,-59,25,-66,20,-52,10,-52)
+    if(pad)poly(neon,0,-74,10,-102,18,-82)
+   },1)
+   if(titan){
+    oval(0,-30,19,19,dark);oval(0,-30,15,15,neon)
+    oval(0,-30,9+2*pulse,9+2*pulse,'#ffec77');oval(0,-30,5,5,snow)
+    if(f.hp<f.max*.5)line('#9afaff',2,-43,-54,-31,-64+pulse*7,-28,-46,-18,-58)
+   }else if(split)poly(neon,0,-45,14,-32,0,-19,-14,-32)
+   else rect(-13,-34,26,6,neon,3)
+  }
+  if(f.upload>0){
+   rect(-34,-120,68,11,dark,4)
+   rect(-32,-118,64*clip(1-f.upload/2.5,0,1),7,neon,3)
+  }
+ })
+}
+function cyberFloor(){
+ for(const t of run.trails){
+  c.save();c.globalAlpha*=t.left===null?1:t.left/2
+  for(let z=t.start;z<t.end;z+=.083){
+   const y=floorY(z),x=laneX(t.lane,y),s=edge(y)*(fiveRoad?.0016:.00245)
+   at(x,y,s,()=>{
+    rect(-45,-12,90,29,'#005fc9bb',6,'#54faff',2)
+    for(const h of [-9,1])line('#6bfffe',5,-29,h,0,h+9,29,h)
+   })
+  }
+  c.restore()
+ }
+ for(const a of run.cores)stationArt(a)
+ const h=run.hacker
+ if(h)for(const x of [-1,1]){
+  if(x>0&&(run.respawn||(!h.upload&&!run.shieldHP)))continue
+  const y=floorY(h.z),end=floorY(gateDepth(x))-32
+  c.save();c.setLineDash([6,6]);c.lineDashOffset=-run.time*42
+  line(h.upload?'#9aff9a99':'#6fff83',2,laneX(h.x,y),y-12,laneX(x,end+32),end)
+  c.restore()
+ }
+}
+function hackOverlay(x,depth){
+ if(!run.hacker||x>0&&(run.respawn||(!run.shieldHP&&!run.hacker.upload)))return
+ const y=floorY(depth),s=max(min(176,edge(y)*(fiveRoad?.201:.316))/130,fiveRoad?.414:.5)
+ at(laneX(x,y),y,s,()=>{
+  const f=run.hacker
+  if(f.upload)c.globalAlpha*=1-f.upload/2.5
+  rect(-63,-103,126,107,'#41ff7824',10,'#73ff89',4)
+  for(let i=0;i<8;i++)rect(i*15-55,-((run.time*54+i*37)%97),5,5,'#afff90')
+  rect(-50,-128,100,23,'#09304e',6,'#66ff90',2)
+  text(f.upload?'HACKING':x<0?'6 HITS':'+'+Math.ceil(run.shieldHP)+' HP',0,-117,17,'#8cff90',ink,2,.6)
+ })
+}
+const stationSize=y=>min(88,edge(y)*.19)
+function stationArt(a){
+ const y=floorY(a.z),x=laneX(a.x,y),d=stationSize(y)
+ at(x,y,d/100,()=>{
+  oval(0,0,49,10,'#10103988')
+  rect(-45,-34,90,33,'#564299',6,ink,5)
+  rect(-40,-21,80,9,a.core?'#63faff':'#fa7c30',3)
+  if(a.core){
+   const r=24+sin(run.time*6)*2
+   oval(0,-52,r+6,r+6,'#43eaff55');oval(0,-52,r,r,ink)
+   text('EMP',0,-52,18,'#6cffff',null,0,1)
+   c.beginPath();c.arc(0,-52,r,-TAU/4,-TAU/4+TAU*(1-a.hp/a.max));c.strokeStyle='#72ffff';c.lineWidth=6;c.stroke()
+  }else{
+   rect(-36,-83,72,53,'#263679',10,ink,5)
+   rect(-31,-78,62,40,'#28bbf9',7)
+   at(0,-30,.52,()=>botArt({role:'grunt'},100,false))
+   for(const side of [-1,1]){
+    rect(side*40-7,-66,14,42,'#ff9742',4,ink,4)
+    rect(side*40-11,-76,22,10,'#ffe164',3,ink,4)
+   }
+   rect(-44,-96,88,10,ink,4)
+   rect(-42,-94,84*a.hp/a.max,6,'#ff5252',3)
+   rect(-40,-21,80*(1-clip(a.cool/8,0,1)),9,'#fff486',3)
+  }
+ })
+}
+function droneArt(){
+ if(run.emp){
+  const r=(3-run.emp)*900
+  c.beginPath();c.arc(0,base-210,r,0,TAU);c.strokeStyle='#85ffff99';c.lineWidth=9;c.stroke()
+  text('EMP  '+run.emp.toFixed(1)+'s',0,base-115,18,'#77ffff',ink,5,.7)
+ }
+ for(const d of run.drones){
+  const a=d.age,p=clip(a/.36,0,1),exit=clip((a-1.55)/.55,0,1)
+  const y=floorY(.29)-35-p*71-exit*115,x=laneX(d.x,floorY(.29))*(1-p*.42+exit*3)
+  d.targets.forEach((lane,i)=>{
+   const q=a-i*.3
+   if(q<0||q>=1.2)return
+   const bx=laneX(lane,base),r=edge(base)*.089
+   poly('#ff372940',laneX(lane-.46,205),205,laneX(lane+.46,205),205,bx+r,base,bx-r,base)
+   line('#ff5151',2,x,y,bx,base)
+   const v=q/1.2
+   oval(bx,base+4,r,11,'#f92541bb')
+   rect(bx-r,base+13,r*2,7,ink,3);rect(bx-r,base+13,r*2*v,7,'#ff7034',3)
+   text('!',bx,base+34,22,'#fff473',ink,4,1)
+   at(x+(bx-x)*v,y+(base-y)*v,.68+v*.56,()=>{
+    oval(0,0,9,12,ink);rect(-8,-2,16,5,'#ff4535',2);oval(-3,-6,3,2,snow)
+   })
+  })
+  at(x,y,.7,()=>{
+   for(const side of [-1,1]){
+    line(ink,5,0,0,side*23,-8)
+    oval(side*24,-10,15,4,'#88ffff');oval(side*24,-10,13*abs(cos(a*50)),2,ink)
+   }
+   rect(-17,-11,34,23,'#ff9f24',7,ink,4);rect(-11,-6,22,11,ink,4);oval(0,0,4,4,'#ff3322')
+  })
+ }
+}
+
+const cityCues={
+ upload:[340,850,.09,3],hack:[1660,240,.3,2],disconnect:[870,120,.23,3],
+ firewall:[2130,355,.21,2],divide:[280,735,.14,2],micro:[1260,2150,.08,2],
+ padOn:[184,650,.36,1],padOff:[620,90,.29,1],launch:[120,1100,.42,1],
+ target2:[1280,1460,.09,2],bomb:[200,35,.24,1],depart:[620,112,.28,1],
+ expose:[880,1680,.16,2],emp:[1810,48,.55,2],resumeGrid:[320,740,.18,2],
+ reactor:[62,285,.52,3],mechaDown:[540,34,.68,3]
+}
+function cyberSound(kind,v){
+ const cue=cityCues[kind]
+ if(!cue)return false
+ const [from,to,len,reps]=cue
+ for(let i=0;i<reps;i++)beep(from*(1+i*.21),to,len,.048,i?'sine':'triangle',i*.085)
+ if(kind==='bomb'||kind==='emp'||kind==='mechaDown')beep(123,32,.34,.11,'sawtooth')
+ function bits(x,y,col){
+  for(let j=0;j<12;j++)effects.push({x,y,t:.4,dx:sin(j*2.4)*129,dy:-115+cos(j*2.4)*118,col:j%3?col:snow})
+ }
+ if(kind==='bomb')bits(laneX(v.x,base),base,'#ff7a16')
+ if(kind==='divide'||kind==='micro')bits(laneX(v.x,floorY(v.z)),floorY(v.z)-15,'#ff7ded')
+ if(kind==='firewall'||kind==='disconnect'){
+  for(const x of kind==='firewall'?[1]:[-1,1])if(x<0||!run.respawn)bits(laneX(x,floorY(.535)),floorY(.535)-30,'#62ff86')
+ }
+ return true
+}
+
 if(pendingSector)beginShow(true)
 Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
  resize();document.querySelector('#loading').remove();requestAnimationFrame(loop)
 }).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Last Ad';loading.onclick=()=>location.reload()})
+
 
 </script>
 

@@ -45,7 +45,22 @@ const campaign=[
  ['The Ambush','Heavies lead pairs of Sapshooters.','....h..P..hp...H.p..hP...h..hp.....Hp...hP...hp.'],
  ['Rhythm and Bruise','Stop the Bard behind the front line.','.....Hp..h.p...hP...H.p...hp..H..hP...H.p...Hp..'],
  ['Final Rehearsal','The whole Guild takes the bridge.','.....hP...Hp...h.p...hP...Hp...h.HP....h.p..HP..'],
- ["Robbin’ Hood","Capture towers. Break cages to rescue troops."]
+ ["Robbin’ Hood","Capture towers. Break cages to rescue troops."],
+ ['Access Denied','Stop the Hacker to clear both gates.','........'],
+ ['Divide and Conquer','Splitterbots rebuild in smaller pairs.','..b.......b......'],
+ ['Fast Track','Slipstreams lay down speed pads.','..v......b.......v.....'],
+ ['System Overload','Pick off the bots riding the pads.','..b....v.....b....v....'],
+ ['Drone Warfare','Destroy stations and overload cores.','........v......b....'],
+ ['Firewall','Hackers hide behind Splitterbots.','..b..v......b......v....'],
+ ['Multiplication','Clear pairs before they rebuild.','...b.b.......v....b......'],
+ ['Turbo Trouble','Pad convoys accelerate together.','..v..b....v.v.........b...'],
+ ['Code Red','Watch for a shielded rush.','...v....B.......b.....v....'],
+ ['Drone Warfare II','Time an EMP to stop a bombing run.','.......b.....v..b.......'],
+ ['Short Circuit','Cut through the escort first.','...b......v...b....v....'],
+ ['Assembly Required','Paired bots split into a swarm.','.....v.....B.......b.......'],
+ ['Maximum Overdrive','Clear the pads before the next rush.','...b.....v.......B.....v....'],
+ ['Final Shift','Break the last line of defense.','...v......b...V........B.......'],
+ ['Coming Soon','Cyber City’s boss is in development.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 const sapWarningTime=1,sapFirstHit=1.85,sapInterval=1.25,sapShotDamage=5
@@ -54,6 +69,8 @@ const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
+    this.cyber=sector>=46&&sector<=59
+    if(this.cyber)Object.assign(this,{drones:[],cores:[],emp:0,shieldHP:0,hacker:null})
     this.guild=sector>=31&&sector<=45
     this.outlaw=sector===45
     this.sap=[];this.bardWave=0;this.shotReady=0
@@ -72,6 +89,7 @@ class Run {
     if(this.frozen&&sector<30)this.scale=1.61+.014*(sector-16)
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
     if(this.guild)this.scale=1.72+.008*(sector-31)
+    if(this.cyber)this.scale=1.65+.006*(sector-46)
     this.berserk=false
     this.weapon=null;this.weaponTime=0;this.weaponGate=null;this.weaponMisses=0
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
@@ -525,6 +543,8 @@ class Run {
   }
   laneOf(f){return Math.round(f.x)||0}
   melt(f){
+    if(this.hacker===f){this.releaseHack();this.hacker=null}
+    if(f.role==='slip')this.emit('padOff',f)
     if(f.trail){f.trail.end=f.z;f.trail.left=2;delete f.trail}
   }
   // Sector 2 reuses formation slots with a different specialist roster.
@@ -533,7 +553,13 @@ class Run {
     return 2*(this.siege?Math.ceil(base*1.75):Math.ceil((this.wave===1?48:this.five?67:82)*this.scale))
   }
   addGuard(f,role){
-    if(this.guild&&role==='sap'){
+    if(this.cyber&&role==='hack'){
+      f.hp=Math.ceil(f.hp*1.65);f.walk=f.speed*.75;f.z=.075;f.speed=0
+      f.upload=2.5;this.hacker=f;this.bardWave=this.wave;this.emit('upload',f)
+    }else if(this.cyber&&role==='split'){
+      f.unitHP=this.heavyHP(f.hp);f.hp=Math.ceil(.6*f.unitHP);f.baseSpeed=f.speed
+      f.speed*=.65;f.gen=0;f.cost=6
+    }else if(this.guild&&role==='sap'){
       f.hp=Math.ceil(f.hp*1.25);f.walk=f.speed;f.speed*=.60
       if(this.sector===31&&this.seq===6)f.z=.07
       f.shotCost=sapShotDamage;f.aimAt=this.time+(sapFirstHit-sapWarningTime)
@@ -546,10 +572,11 @@ class Run {
     }else if(this.frozen&&role==='runner'){
       role='shard';f.maxShield=f.shield=Math.ceil(f.hp*1.45)
       f.hp=Math.ceil(f.hp*shardRatio);f.cost=2;f.speed*=.78
-    }else if(this.frozen&&role==='heavy'){
-      role='walker';f.hp=Math.ceil(this.heavyHP(f.hp)*walkerRatio);f.speed*=.78
+    }else if((this.frozen||this.cyber)&&role==='heavy'){
+      role=this.cyber?'slip':'walker';f.hp=Math.ceil(this.heavyHP(f.hp)*walkerRatio);f.speed*=.78
       f.trail={lane:this.laneOf(f),start:Math.max(0,f.z),end:f.z,left:null}
       this.trails.push(f.trail)
+      if(this.cyber)this.emit('padOn',f)
     }else if(role==='runner'){
       f.hp=Math.round(f.hp*.70);f.speed*=2;f.cost=2
     }else if(role==='heavy'){
@@ -566,7 +593,7 @@ class Run {
     this.foes.push(f)
   }
   bardDelay(wave){
-    if(!this.guild||this.sector===31||wave>=5)return Infinity
+    if((!this.guild&&!this.cyber)||this.sector===31||wave>=5)return Infinity
     // Keep the first lesson predictable. Let the Stage 33 Heavy arrive first.
     if(wave===1&&this.sector===32)return 5
     if(wave===1&&this.sector===33)return 7+Math.random()*2
@@ -584,10 +611,10 @@ class Run {
     const slot=index<9?(index===0?0:1+(index-1+(this.five?0:(this.sector-1)%4))%8):(index+this.sector*2)%9
     const route=campaign[this.sector]?.[2]
     const mark=route&&index>=0?route[index%route.length]:''
-    const roles={p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
+    const roles={v:['heavy'],b:['split'],B:['split','split'],V:['heavy','split'],p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
     const row=roles[mark]
     // Paired specialists share the front rank. The third unit trails them.
-    const paired=row?.length===2&&((this.frozen&&this.sector>20)||(this.guild&&this.sector>35))
+    const paired=row?.length===2&&(this.cyber||(this.frozen&&this.sector>20)||(this.guild&&this.sector>35))
     if(row)num=Math.max(num,row.length)
     if(this.sector===13&&index>=0&&index%4===0)num=3
     for(let i=0;i<num;i++){
@@ -598,6 +625,11 @@ class Run {
         // Replace a grunt, keeping the other specials and row size intact.
         if(!role&&wave<5&&this.bardWave!==wave&&this.time>=this.bardAt)role='bard'
         if(role==='sap'&&this.foes.filter(a=>a.role==='sap').length>=2)role=null
+      }
+      if(this.cyber){
+        if(this.time<3)role=null
+        if(role&&this.seq===5&&this.sector<=48)z=.07
+        if(!role&&wave<5&&!this.hacker&&this.bardWave!==wave&&this.time>=this.bardAt)role='hack'
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
@@ -626,6 +658,15 @@ class Run {
   }
   // Fortification remembers peak occupancy, even through player captures.
   reinforce(){
+    if(this.cyber){
+      this.cores=[]
+      for(const x of [-2,2]){
+        if(this.archers.some(a=>a.x===x))continue
+        const hp=Math.round((144+68*(this.wave-1))*1.58*(this.sector===50?1.25:1.4))
+        this.archers.push({archer:true,station:true,x,z:.29,hp,max:hp,cool:x<0?4:8})
+      }
+      return
+    }
     for(const x of [-2,2]){
       const base=Math.round((144+68*(this.wave-1))*Math.min(1.58,this.scale))
       const hp=this.guild?Math.round(base*(this.sector===40?1.35:1.12)):base
@@ -676,6 +717,7 @@ class Run {
     for(const a of this.archers)if(a.x===lane)list.push(a)
     const t=this.towers?.find(t=>t.x===lane)
     if(t&&!t.friendly&&!list.some(a=>a.archer))list.push(t)
+    if(this.cyber)for(const core of this.cores)if(core.x===lane)list.push(core)
     if(this.outlaw){
       const rank=f=>f.boss?3:f.capture?2:f.archer?1:0
       return list.sort((a,b)=>rank(a)-rank(b)||b.z-a.z)
@@ -687,6 +729,15 @@ class Run {
     let reorder=false
     for(const f of list){
       if(f.protectedSong)continue
+      if(f.core){
+        f.hp=Math.max(0,f.hp-dmg)
+        if(!f.hp){
+          this.cores=this.cores.filter(t=>t!==f)
+          this.emp=3;this.drones=[];this.releaseHack()
+          this.emit('emp',f)
+        }
+        break
+      }
       if(f.capture){
         f.hp=Math.max(0,f.hp-dmg)
         f.hitAt=this.time
@@ -716,6 +767,18 @@ class Run {
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.melt(f)
+        if(f.boss&&this.cyber)this.emit('mechaDown')
+        if(f.station){
+          this.cores.push({core:true,x:f.x,z:f.z,max:180,hp:180})
+          this.emit('expose',f)
+        }
+        if(f.role==='split'&&f.gen<2&&!this.emp){
+          const gen=f.gen+1,hp=Math.ceil(f.unitHP*(gen===1?.2:.05))
+          for(const d of [-1,1])this.foes.push({...f,gen,hp,max:hp,flash:0,
+            x:f.x+d*(gen===1?.105:.052),seed:f.seed*2+d,cost:gen===1?3:1,
+            speed:f.baseSpeed*(gen===1?.9:1.2),build:this.time+.32})
+          this.emit(gen===1?'divide':'micro',f)
+        }
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){
@@ -852,7 +915,13 @@ class Run {
         while(this.charge+1e-8>=this.bars){this.charge=Math.max(0,this.charge-this.bars);this.change(this.recruits,lane,t.z)}
       }else if(reachesBase&&!this.respawn){
         t={x:lane,z:.535};kind='lock'
-        this.lock=Math.max(0,this.lock-damage*mult)
+        let power=damage*mult
+        if(this.shieldHP){
+          const absorbed=Math.min(power,this.shieldHP)
+          this.shieldHP-=absorbed;power-=absorbed
+          if(this.shieldHP<1e-8){this.shieldHP=0;this.emit('firewall',this.hacker)}
+        }
+        this.lock=Math.max(0,this.lock-power)
         if(this.lock<1e-8)this.lock=0
         if(!this.lock){
           this.change(99,lane,t.z);this.score+=500;this.respawn=(this.perks.has('recharge')?15:20)-(this.finalPick==='gates2'?5:0)
@@ -971,12 +1040,57 @@ class Run {
     this.updateWeapons(dt)
     this.advance(dt)
   }
+  releaseHack(){
+    if(!this.hacker)return
+    if(this.bars===6){
+      this.bars=4;this.shieldHP=0
+      // Pay out completed four-hit groups, retaining any partial progress.
+      if(this.charge>=4){this.charge-=4;if(this.count>0)this.change(this.recruits,-1,.535)}
+      this.emit('disconnect',this.hacker)
+    }
+    this.hacker.upload=0;this.hacker.speed=this.hacker.walk
+  }
+  cyberTick(dt){
+    if(this.emp>0){
+      this.emp=Math.max(0,this.emp-dt)
+      if(!this.emp)this.emit('resumeGrid')
+      return
+    }
+    const h=this.hacker
+    if(h?.upload>0&&(h.upload-=dt)<=0){
+      h.upload=0;this.bars=6;this.shieldHP=this.respawn?0:350;h.speed=h.walk
+      this.emit('hack',h)
+    }
+    for(const a of this.archers){
+      a.cool-=dt
+      if(a.cool>0||this.drones.length>=2||this.drones.some(d=>d.age<2))continue
+      const first=Math.round(this.x),other=[-2,-1,0,1,2].filter(x=>x!==first)
+      const drone={x:a.x,age:0,targets:[first,other[Math.floor(Math.random()*4)]]}
+      this.drones.push(drone);a.cool=8;this.emit('launch',drone)
+    }
+    for(const d of this.drones){
+      const before=d.age;d.age+=dt
+      if(before<.3&&d.age>=.3)this.emit('target2',d)
+      for(const [i,x] of d.targets.entries()){
+        const impact=1.2+.3*i
+        if(before<impact&&d.age>=impact){
+          const hit=Math.round(this.x)===x
+          this.emit('bomb',{x,hit})
+          if(hit)this.change(-Math.max(1,Math.round(this.count*.10)),x,1)
+          if(this.over)return
+        }
+      }
+      if(before<1.55&&d.age>=1.55)this.emit('depart',d)
+    }
+    this.drones=this.drones.filter(d=>d.age<2.1)
+  }
   normalTick(dt){
     const w=Math.min(5,Math.floor(this.time/14)+1)
     if(w!==this.wave){
       this.wave=w
       this.bardAt=(w-1)*14+this.bardDelay(w)
       if(w===5){
+        if(this.cyber)this.emit('reactor')
         const hp=this.titanHP
         this.boss={x:0,z:.035,hp,max:hp,boss:true,cool:.6}
       }
@@ -1000,37 +1114,40 @@ class Run {
       else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
       this.nextGate=7
     }
+    if(this.cyber)this.cyberTick(dt)
     if(this.guild)this.guildTick()
     if(this.over)return
     if(this.five){
       if(w<5&&(this.flankTimer-=dt)<=0){
         this.flank(-2);this.flank(2);this.flankTimer=4.7
       }
-      // Stagger stacked archers so a whole volley can't hit in one frame.
-      if(this.guild)this.towerFire(dt)
-      if(this.over)return
-      const elapsed=this.towerSong?dt*1.25:dt
-      this.volley-=elapsed
-      let next
-      for(const a of this.archers){
-        a.cool-=elapsed
-        if(a.cool<=0&&(!next||a.cool<next.cool))next=a
-      }
-      if(next&&this.volley<=0){
-        const arrow={from:next.x,z:next.z,target:Math.round(this.x),p:0}
-        this.arrows.push(arrow)
-        next.cool=4.4;this.volley=.88;this.emit('arrow',arrow)
-      }
-      for(const a of this.arrows){
-        a.p+=dt/this.arrowTime
-        if(a.p>=1){
-          const hit=Math.round(this.x)===a.target
-          this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
-          if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)}
-          if(this.over)return
+      if(!this.cyber){
+        // Stagger stacked archers so a whole volley can't hit in one frame.
+        if(this.guild)this.towerFire(dt)
+        if(this.over)return
+        const elapsed=this.towerSong?dt*1.25:dt
+        this.volley-=elapsed
+        let next
+        for(const a of this.archers){
+          a.cool-=elapsed
+          if(a.cool<=0&&(!next||a.cool<next.cool))next=a
         }
+        if(next&&this.volley<=0){
+          const arrow={from:next.x,z:next.z,target:Math.round(this.x),p:0}
+          this.arrows.push(arrow)
+          next.cool=4.4;this.volley=.88;this.emit('arrow',arrow)
+        }
+        for(const a of this.arrows){
+          a.p+=dt/this.arrowTime
+          if(a.p>=1){
+            const hit=Math.round(this.x)===a.target
+            this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
+            if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)}
+            if(this.over)return
+          }
+        }
+        this.arrows=this.arrows.filter(a=>a.p<1)
       }
-      this.arrows=this.arrows.filter(a=>a.p<1)
     }
     for(let g of this.gates){
       g.z+=dt*.21
@@ -1047,6 +1164,7 @@ class Run {
     let front=.905
     const recruits=[]
     for(let f of this.foes){
+      if(this.emp||f.build>this.time)continue
       const ice=this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
       const stride=dt*f.speed*((ice||this.empowered(f))?laneHaste:1)
       if(f.titan){
@@ -1078,7 +1196,7 @@ class Run {
     this.foes=this.foes.filter(f=>f.z<1)
     if(recruits.length)this.foes.push(...recruits)
     if(this.boss&&!this.siege){
-      let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077))
+      let b=this.boss;b.z=Math.min(.91,b.z+dt*(this.five?.071:.077)*(this.emp?.4:1))
       // Keep the Bard targetable first even if future tuning changes the timing.
       if(this.guild)for(const f of this.foes){
         if(f.role==='bard')b.z=Math.min(b.z,f.z-.04)
