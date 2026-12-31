@@ -1451,22 +1451,58 @@ function leaveGrid(){
  changeMode(returnMode)
 }
 // Distances are measured in card widths and velocities in cards per second.
+// Keep the end card within half a card width of center. The inverse lets
+// a new drag pick up a returning card exactly where the finger caught it.
+function edgePosition(x,inverse=false){
+ const edge=clip(x,0,sectorNames.length),extra=x-edge
+ return edge+extra/(1+(inverse?-2:2)*abs(extra))
+}
+function springCard(edge,speed){
+ cardPage=edge
+ const start=cardPosition-edge,sign=edge===0?-1:1
+ const omega=20
+ // Critical damping returns to center without oscillating or crossing the edge.
+ const velocity=sign*clip(sign*speed,-omega*abs(start),omega*(.5-abs(start)))
+ cardSlide={spring:true,start,velocity,omega,elapsed:0}
+ handle=''
+}
 function glideCard(target,speed=0){
+ const last=sectorNames.length
+ if(cardPosition<0||cardPosition>last){
+  const edge=clip(cardPosition,0,last)
+  if(clip(round(target),0,last)===edge)return springCard(edge,speed)
+ }
  cardPage=clip(round(target),0,sectorNames.length)
  const distance=cardPage-cardPosition
  // A cubic glide carries the release velocity into the first frame and
  // arrives at rest. Bound the tangent to avoid overshooting the end cards.
  const duration=clip(.19+.16*abs(distance),.19,.52)
- const tangent=distance*Math.max(0,min(3,speed*duration/(distance||1)))
- cardSlide=distance?{start:cardPosition,distance,duration,tangent,elapsed:0}:null
+ // A fling that reaches the boundary can coast a little beyond it.
+ const excess=target-clip(target,0,last)
+ const exitSpeed=excess*speed>0?Math.sign(speed)*min(4,abs(excess)*5,abs(speed)*.55):0
+ if(!distance&&exitSpeed)return springCard(cardPage,exitSpeed)
+ const end=distance*Math.max(0,min(1.5,exitSpeed*duration/(distance||1)))
+ const tangent=distance*Math.max(0,min(3-end/(distance||1),speed*duration/(distance||1)))
+ cardSlide=distance?{start:cardPosition,distance,duration,tangent,end,elapsed:0}:null
  handle=''
 }
 function advanceCard(dt){
  const slide=cardSlide
  if(!slide)return
- const t=min(1,(slide.elapsed+=dt)/slide.duration)
- cardPosition=slide.start+slide.distance*t*t*(3-2*t)+slide.tangent*t*(1-t)*(1-t)
- if(t===1){cardPosition=cardPage;cardSlide=null}
+ slide.elapsed+=dt
+ if(slide.spring){
+  const {start,velocity,omega,elapsed}=slide
+  const offset=(start+(velocity+omega*start)*elapsed)*Math.exp(-omega*elapsed)
+  cardPosition=cardPage+offset
+  if(elapsed>.05&&abs(offset)<.0005){cardPosition=cardPage;cardSlide=null}
+  return
+ }
+ const t=min(1,slide.elapsed/slide.duration)
+ cardPosition=slide.start+slide.distance*t*t*(3-2*t)+slide.tangent*t*(1-t)*(1-t)-slide.end*t*t*(1-t)
+ if(t===1){
+  cardPosition=cardPage;cardSlide=null
+  if(slide.end)springCard(cardPage,slide.end/slide.duration)
+ }
 }
 function stepCard(dir){
  if(!cardGesture)glideCard(cardPage+dir)
@@ -1477,7 +1513,7 @@ function startCardGesture(e){
  if(e.isPrimary===false)return
  ignoreCardClick=false
  if(mode!=='sectors'||e.button===2)return
- cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId,origin:cardPosition,
+ cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId,origin:edgePosition(cardPosition,true),
   stride:311*cardScale()*innerHeight/H,samples:[[e.timeStamp,cardPosition]]}
 }
 function dragCard(e){
@@ -1488,7 +1524,7 @@ function dragCard(e){
  if(!g.dragging&&canvas.setPointerCapture&&e.type==='pointermove')canvas.setPointerCapture(e.pointerId)
  g.dragging=ignoreCardClick=true
  cardSlide=null
- cardPosition=clip(g.origin-dx/g.stride,0,sectorNames.length)
+ cardPosition=edgePosition(g.origin-dx/g.stride)
  g.samples.push([e.timeStamp,cardPosition])
  // Ignore the stationary part of a press when the player flicks after holding.
  while(g.samples.length>2&&e.timeStamp-g.samples[0][0]>90)g.samples.shift()
@@ -1617,7 +1653,7 @@ function sectorBrowser(){
  at(0,cy,k,()=>{
   text('SECTORS',0,-280,38,yellow,ink,7,1.5)
   for(let i=0;i<=sectorNames.length;i++){
-   const d=i-cardPosition,q=min(1,abs(d))
+   const d=i-cardPosition,q=min(1,abs(i-clip(cardPosition,0,sectorNames.length)))
    if(abs(d)*311>W/(2*k)+154)continue
    at(d*311,0,1-.13*q,()=>{
     sectorCard(i)

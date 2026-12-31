@@ -1432,7 +1432,11 @@ console.log('Passed first impact at 1.85s and repeat impacts every 1.25s.')
  ui("const dragEvent=(fraction)=>({pointerId:7,clientX:250-fraction*311*cardScale()*innerHeight/H,clientY:300})")
  for(const [distance,end] of [[.48,1],[.51,2],[-.62,1],[-2,0],[4,3]]){
   ui('startCardGesture(dragEvent(0));dragCard(dragEvent('+distance+'))')
-  assert(ui('Math.abs(cardPosition-clip(cardPage+'+distance+',0,3))<1e-6'))
+  const raw=ui('cardPage')+distance
+  const pos=ui('cardPosition')
+  if(raw<0)assert(pos<0&&pos>-.5)
+  else if(raw>3)assert(pos>3&&pos<3.5)
+  else assert(Math.abs(pos-raw)<1e-6)
   ui('finishCardGesture(dragEvent('+distance+'))')
   assert.equal(ui('cardPage'),end)
   ui('cardPosition=cardPage')
@@ -1452,6 +1456,31 @@ console.log('Passed first impact at 1.85s and repeat impacts every 1.25s.')
  }
  ui('startCardGesture(flick(0,400));dragCard(flick(-.18,425));finishCardGesture({...flick(-.18,430),type:"pointercancel"});advanceCard(1)')
  assert(ui('cardPage===2&&cardPosition===2'))
+ for(const [edge,dir] of [[0,-1],[3,1]]){
+  for(const fps of [30,60,120]){
+   ui('cardPosition=cardPage='+edge+';startCardGesture(flick(0,0))')
+   const pull=(x,t)=>ui('dragCard(flick('+x*dir+','+t+'));cardPosition')
+   const near=absDiff(pull(.25,30)),far=absDiff(pull(.5,60)),limit=absDiff(pull(5,90))
+   function absDiff(value){return Math.abs(value-edge)}
+   assert(near>0&&far>near&&far-near<near&&limit>far&&limit<.5)
+   ui('finishCardGesture(flick('+5*dir+',100));advanceCard(.07)')
+   const caught=ui('cardPosition')
+   assert(absDiff(caught)<limit&&absDiff(caught)>0)
+   ui('startCardGesture(flick(0,175))')
+   assert(Math.abs(pull(.025,195)-caught)<.025)
+   ui('finishCardGesture(flick('+dir*.025+',310))')
+   let prev=absDiff(ui('cardPosition'))
+   for(let i=0;i<fps;i++){
+    const next=absDiff(ui('advanceCard(1/'+fps+');cardPosition'))
+    assert(next<=prev+1e-8);prev=next
+   }
+   assert(ui('cardPosition==='+edge+'&&!cardSlide'))
+   ui('cardPosition='+ (edge-dir)+';glideCard('+(edge+dir)+','+(9*dir)+')')
+   let coast=0
+   for(let i=0;i<fps;i++)coast=Math.max(coast,dir*(ui('advanceCard(1/'+fps+');cardPosition')-edge))
+   assert(coast>0&&coast<.5&&ui('cardPosition==='+edge+'&&!cardSlide'))
+  }
+ }
  ui('startCardGesture(dragEvent(0));finishCardGesture(dragEvent(0))')
  assert(ui('!ignoreCardClick&&!cardGesture'))
 }
