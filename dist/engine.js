@@ -444,6 +444,8 @@ class Run {
     return true
   }
   change(amount,x,z,fromGate=false){
+    // Round incoming enemy damage up before applying Weaker Boss. Gates keep their printed value.
+    if(this.berserk&&!fromGate&&amount<0)amount=-Math.ceil(-amount*1.5)
     // Carry hundredths of a soldier between hits and across the phase change.
     if(amount<0&&this.perk==='weaker'){
       const loss=-amount*(this.finalPick==='weaker2'?60:75)+this.rounding
@@ -635,7 +637,7 @@ class Run {
     return this.damageTime>0?Math.round(base*1.25):base
   }
   get berserkSquad(){return Math.ceil(this.count*(this.five ? .8 : .75))}
-  get berserkRate(){return this.five&&!this.siege ? 1 : .9}
+  get berserkRate(){return this.five&&!this.siege ? .95 : .9}
   startingCount(berserk,extra=0){
     return (berserk?this.berserkSquad:this.count)*(this.perks.has('squad')?2:1)+extra
   }

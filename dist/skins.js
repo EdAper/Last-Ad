@@ -17,6 +17,8 @@ const gallery=[0,1,2,3,4,5,6,7,8,11,9,10]
 const suitSheets=[0,1,2,3,4,5,6,7,8,9,10,12]
 let owned=[0],equipped=0,preview=0,lockerFrom='home',revealAt=0,award=false,lockerSaved=true
 const refunds=[0,10,20,40,100,500],prices=[0,30,60,120,300,1500]
+// Track the badge rules separately from the wallet format and lifetime payouts.
+const berserkSeason=2
 let berserkWins=new Set(),newBadge=false
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
 const perkCatalog=[
@@ -159,12 +161,20 @@ function readSuits(){
    if(!pendingSector)pendingSector={legacy:true,i:lastMastered,clears:0,fires:0}
    pendingSector.masteryTokens=credited
   }
-  if(credited||state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
+  // Complete legacy wallet credits before retiring badges from the previous rules.
+  const resetBadges=state.berserkSeason!==berserkSeason
+  if(resetBadges){
+   berserkWins.clear()
+   if(pendingSector&&!pendingSector.legacy&&(pendingSector.fires||pendingSector.masteryTokens)){
+    pendingSector=pendingSector.clears?{...pendingSector,fires:0,masteryTokens:0}:null
+   }
+  }
+  if(resetBadges||credited||state.version!==11||state.perkTokens===undefined||!state.rewarded)writeSuits()
  }catch{lockerSaved=false}
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,berserkSeason,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }

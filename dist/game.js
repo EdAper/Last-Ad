@@ -1740,7 +1740,10 @@ function primary(label,y,cb,small=false,x=0,w=small?210:248){
   if(label.startsWith('PLAY')){
    poly(ink,-91,-15,-91,15,-68,0)
    text(label,18,0,label.length>10?26:30,ink,null,0,1.5)
-  }else if(label==='SECTORS'||label==='TRY AGAIN'){
+  }else if(label.startsWith('STAGE ')){
+   text(label,-11,0,21,ink,null,0,1)
+   poly(ink,57,-10,57,10,72,0)
+  }else if(label==='TRY AGAIN'){
    navIcon(label,-w/2+24,0,.93)
    text(label,13,0,21,ink,null,0,1)
   }else text(label,0,0,w===178?21:small?24:label.includes('COINS')?23:27,ink,null,0,1)
@@ -1821,7 +1824,10 @@ function endShow(shop){
  goHome()
  if(shop){visitSkins();changeMode('perks');return}
  openSectors()
- if(!r.legacy&&r.clears&&r.n<stageLimit)carryStage={n:r.n+1,score:r.score}
+ if(!r.legacy&&r.clears&&r.n<stageLimit){
+  carryStage={n:r.n+1,score:r.score}
+  freshSector=r.i+1
+ }
  cardPage=cardPosition=sectorPage=min(sectorNames.length-1,r.i+Number(!!r.clears))
  previewSector=min(currentStage(),(sectorPage+1)*pageSize)
 }
@@ -2067,6 +2073,7 @@ function changeMode(newMode){
  mode=newMode;key=0;pointer=null;handle=''}
 function start(sector=1,score=0,retryBerserk=false){
  if(!mapOpen(sector))return
+ enteredPage=null
  rememberPage(floor((sector-1)/pageSize))
  carryStage=null
  portals=[];fallenTitan=null;victoryTime=0;arrivals=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild);effects=[];bursts=[];flash=shake=red=banner=0
@@ -2107,7 +2114,7 @@ window.addEventListener('keydown',e=>{
   if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
   e.preventDefault()
   if(e.key.startsWith('Arrow'))stepCard(e.key==='ArrowRight'?1:-1)
-  else visitSector(cardPage)
+  else if(!currentCard(cardPage)&&!cardSlide&&!cardGesture)visitSector(cardPage)
   return
  }
  if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
@@ -2138,11 +2145,7 @@ function loop(now){
  if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
  else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
- else if(mode==='sectors'&&!cardGesture?.dragging&&cardPosition!==cardPage){
-  const delta=cardPage-cardPosition
-  cardPosition+=Math.sign(delta)*min(abs(delta),dt*5)
-  if(abs(cardPosition-cardPage)<.001)cardPosition=cardPage
- }
+ else if(mode==='sectors'&&!cardGesture&&cardSlide)advanceCard(dt)
  else if(handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='victory'){
   if(run.siege)wreckSounds(victoryTime,victoryTime+dt)

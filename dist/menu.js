@@ -64,14 +64,20 @@ function rememberPage(i){
  preferredPage=i
  try{localStorage.setItem('lastAdHomeSector',String(i))}catch{}
 }
-const homeStage=()=>min(currentStage(),(homePage()+1)*pageSize)
+// An explicit sector visit begins at its opening stage. Resume the frontier
+// normally after playing, while completed sectors always offer their opener.
+let enteredPage=null
+function homeStage(){
+ const page=homePage()
+ return enteredPage===page||currentStage()>(page+1)*pageSize?page*pageSize+1:currentStage()
+}
 function playHome(){
  const n=homeStage()
  start(n,carryStage?.n===n?carryStage.score:0)
 }
 function visitSector(i){
  if(!cardOpen(i))return
- if(returnMode==='won'&&run.sector+1===min(currentStage(),(i+1)*pageSize))carryStage={n:run.sector+1,score:run.score}
+ enteredPage=i
  rememberPage(i)
  changeMode('home')
 }
@@ -86,10 +92,10 @@ function sectorStats(page){
  for(let i=1;i<=pageSize;i++)if(berserkWins.has(start+i))badges++
  return {cleared:clip(min(unlocked-1,stageLimit)-start,0,pageSize),badges}
 }
-let carryStage=null
-let cardPage=0,cardPosition=0,cardGesture=null
+let carryStage=null,freshSector=null
+let cardPage=0,cardPosition=0,cardGesture=null,cardSlide=null
 function openSectors(){
- cardGesture=null
+ freshSector=cardGesture=cardSlide=null
  readProgress();refreshWallet();returnMode=mode
  const n=mode==='home'?homeStage():min(stageLimit,run.sector+Number(mode==='won'))
  previewSector=n
@@ -108,16 +114,35 @@ function showGrid(i){
 function leaveGrid(){
  changeMode(returnMode)
 }
-function stepCard(dir){
- cardPage=clip(cardPage+dir,0,sectorNames.length)
+// Distances are measured in card widths and velocities in cards per second.
+function glideCard(target,speed=0){
+ cardPage=clip(round(target),0,sectorNames.length)
+ const distance=cardPage-cardPosition
+ // A cubic glide carries the release velocity into the first frame and
+ // arrives at rest. Bound the tangent to avoid overshooting the end cards.
+ const duration=clip(.19+.16*abs(distance),.19,.52)
+ const tangent=distance*Math.max(0,min(3,speed*duration/(distance||1)))
+ cardSlide=distance?{start:cardPosition,distance,duration,tangent,elapsed:0}:null
  handle=''
+}
+function advanceCard(dt){
+ const slide=cardSlide
+ if(!slide)return
+ const t=min(1,(slide.elapsed+=dt)/slide.duration)
+ cardPosition=slide.start+slide.distance*t*t*(3-2*t)+slide.tangent*t*(1-t)*(1-t)
+ if(t===1){cardPosition=cardPage;cardSlide=null}
+}
+function stepCard(dir){
+ if(!cardGesture)glideCard(cardPage+dir)
 }
 const cardScale=()=>min(W/407,(H-topGap-botGap-16)/664,1.18)
 let ignoreCardClick=false
 function startCardGesture(e){
  if(e.isPrimary===false)return
  ignoreCardClick=false
- if(mode==='sectors'&&e.button!==2)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId,origin:cardPosition,stride:311*cardScale()*innerHeight/H}
+ if(mode!=='sectors'||e.button===2)return
+ cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId,origin:cardPosition,
+  stride:311*cardScale()*innerHeight/H,samples:[[e.timeStamp,cardPosition]]}
 }
 function dragCard(e){
  const g=cardGesture
@@ -126,7 +151,11 @@ function dragCard(e){
  if(!g.dragging&&(abs(dx)<5||abs(dx)<abs(e.clientY-g.y)))return
  if(!g.dragging&&canvas.setPointerCapture&&e.type==='pointermove')canvas.setPointerCapture(e.pointerId)
  g.dragging=ignoreCardClick=true
+ cardSlide=null
  cardPosition=clip(g.origin-dx/g.stride,0,sectorNames.length)
+ g.samples.push([e.timeStamp,cardPosition])
+ // Ignore the stationary part of a press when the player flicks after holding.
+ while(g.samples.length>2&&e.timeStamp-g.samples[0][0]>90)g.samples.shift()
  paint()
 }
 function finishCardGesture(e){
@@ -134,9 +163,14 @@ function finishCardGesture(e){
  if(!g||e.pointerId!==g.id)return
  if(e.type!=='pointercancel')dragCard(e)
  cardGesture=null
- if(mode==='sectors'&&g.dragging){
-  cardPage=round(cardPosition)
-  handle=''
+ if(mode!=='sectors')return
+ if(g.dragging){
+  const [time,position]=g.samples[0]
+  const ms=e.timeStamp-time
+  const idle=e.timeStamp-g.samples[g.samples.length-2][0]
+  const speed=e.type!=='pointercancel'&&ms>0&&idle<90
+   ?clip((cardPosition-position)*1000/max(ms,16),-10,10):0
+  glideCard(cardPosition+(abs(speed)>.65?speed*.19:0),speed)
   paint()
  }
 }
@@ -193,6 +227,10 @@ function sectorVista(i){
  }
  rect(-150,-48,300,56,grad(-48,56,'#102e6200','#102e62'))
 }
+// A freshly unlocked sector still needs its first Enter action.
+function currentCard(i){
+ return i===homePage()&&i!==freshSector
+}
 function sectorCard(i){
  const hidden=i===sectorNames.length,ice=i===1
  const {cleared,badges}=sectorStats(i)
@@ -223,9 +261,15 @@ function sectorCard(i){
   return
  }
  at(0,171,.94,()=>{
+  if(currentCard(i)){
+   rect(-116,-22,232,50,'#263f62',15,ink,5)
+   rect(-116,-24,232,46,grad(-24,46,'#7994ae','#455d7a'),15,'#9cb6ce',3)
+   text('CURRENT SECTOR',0,0,19,'#ecf5ff',ink,3,.4)
+   return
+  }
   rect(-116,-22,232,50,'#be5c0b',15,ink,5)
   rect(-116,-24,232,46,grad(-24,46,'#fff97e','#ffbc0b'),15,'#ffec82',3)
-  text(cleared===pageSize?'REVISIT':'ENTER SECTOR',0,0,21,ink,null,0,.8)
+  text('ENTER SECTOR',0,0,21,ink,null,0,.8)
  })
 }
 function sectorBrowser(){
@@ -244,16 +288,17 @@ function sectorBrowser(){
     if(q){c.globalAlpha=.4*q;rect(-150,-219,300,444,'#061843',26)}
    })
   }
-  if(cardOpen(cardPage)&&cardPosition===cardPage)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>visitSector(cardPage))
+  if(cardOpen(cardPage)&&!currentCard(cardPage)&&cardPosition===cardPage&&!cardGesture?.dragging)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>visitSector(cardPage))
+  const nearest=round(cardPosition)
   for(const sign of [-1,1]){
-   const i=cardPage+sign,x=sign*116
+   const i=nearest+sign,x=sign*116
    if(i<0||i>sectorNames.length)continue
    oval(x,269,23,23,'#1659ac','#86eaff',3)
    line(snow,5,x-4*sign,260,x+5*sign,269,x-4*sign,278)
    action(sign>0?'Next sector':'Previous sector',x,269,54,54,()=>stepCard(sign))
-   action('Preview sector '+(i+1),sign*311,0,304,390,()=>stepCard(sign))
+   if(!cardSlide&&!cardGesture?.dragging)action('Preview sector '+(i+1),sign*311,0,304,390,()=>stepCard(sign))
   }
-  for(let i=0;i<=sectorNames.length;i++)oval((i-sectorNames.length/2)*22,254,6,6,i===cardPage?yellow:'#5889c7',ink,2)
+  for(let i=0;i<=sectorNames.length;i++)oval((i-sectorNames.length/2)*22,254,6,6,i===nearest?yellow:'#5889c7',ink,2)
   pill('Back',0,303,133,()=>changeMode(returnMode))
  })
  for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
@@ -267,13 +312,14 @@ function panelBase(height){
  rect(-180,-height/2+5,360,height,'#0a244b',27,ink,6)
  rect(-180,-height/2,360,height,grad(-height/2,height,'#2161b3','#10366e'),27,'#86e0ff',4)
 }
-function modal(draw){
+function modal(draw,offset=0){
  controls=[]
  rect(-W/2,0,W,H,'#051838aa')
  const k=min(1.14,(W-26)/360)
- at(0,425,k,draw)
+ const center=425+offset*k
+ at(0,center,k,draw)
  for(const a of controls){
-  a.x*=k;a.y=425+a.y*k;a.w*=k;a.h*=k
+  a.x*=k;a.y=center+a.y*k;a.w*=k;a.h*=k
  }
 }
 function flameBadge(x,y,k,master=false){
@@ -294,7 +340,8 @@ function challengeRow(n,bonus){
  rect(87,-215,62,26,on?'#ffe381':'#131a39',13,ink,2)
  oval(on?135:101,-202,10,10,on?'#952a16':'#899ab4')
  text(on?'ON':'OFF',on?107:129,-202,13,on?ink:snow)
- text((run.five?'80%':'75%')+' starting soldiers  •  '+(run.berserkRate===1?'Full fire rate':'10% slower fire'),0,-175,14,'#ffe8c5')
+ text((run.five?'80%':'75%')+' starting soldiers  •  '+(100-round(run.berserkRate*100))+'% slower fire',0,-181,13,'#ffe8c5')
+ text('1.5× enemy damage',0,-163,14,'#fff394',ink,2)
  action((on?'Disable':'Enable')+' Berserk',0,-185,322,75,()=>{selection.berserk=!on;handle=''})
  text(count+' soldiers   •   '+speed+'% fire rate',0,74,16,'#cbf6ff',ink,3,.2)
 }
@@ -323,6 +370,7 @@ function sectorSelect(){
   text(hint,0,-195,13,snow,ink,2)
   flameBadge(-133,-166,.78)
   text('Berserk  '+stats.badges+'/15',-69,-166,14,'#ffe09b')
+  if(rewarded.has('fire'+sectorPage)&&stats.badges<pageSize)text('Mastery rewards already claimed',0,-146,12,'#ffe09b',ink,2)
   text(saveOK?'Cleared  '+stats.cleared+'/15':'Session only',80,-166,14,'#a2ebff')
   for(let j=0;j<pageSize;j++){
    const n=first+j,open=mapOpen(n),boss=n%15===0,red=n%5===0&&!boss
@@ -448,7 +496,8 @@ function panel(){
  if(mode==='boosts')return boostPanel()
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
-  panelBase(422)
+  const compact=paused||won
+  at(0,compact?-24:0,1,()=>panelBase(compact?374:422))
   const title=paused?'PAUSED':won?(run.blizzard?'MELTED!':run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
   if(won&&lastTokens)text('SECTOR '+(run.sector/pageSize)+' COMPLETE!',0,-167,25,yellow,ink,6,.8)
   else text(title,0,-167,33,yellow,ink,7,1.6)
@@ -463,19 +512,22 @@ function panel(){
   const finish=won&&run.sector===stageLimit
 
   const retry=()=>start(run.sector,initialScore,run.berserk)
-  if(won){
-   primary(finish?'SECTORS':'NEXT STAGE',57,finish?openSectors:()=>start(run.sector+1,run.score),true,70,178)
-   pill('Replay',-96,57,124,retry)
-  }else primary(paused?'RESUME':'TRY AGAIN',55,paused?()=>changeMode('play'):retry,true)
-  if(won&&hasSectors()&&!finish){
-   pill('STAGES',-80,124,148,openStages)
-   pill('SECTORS',80,124,148,openSectors)
-  }else if(won)pill('STAGES',0,124,186,openStages)
-  else pill(browseLabel(),0,124,186,openSectors)
-  if(won&&award)pill(lastCases===2?'2 Cases':'Soldier Case',-80,178,148,()=>visitSkins(true),true)
-  else pill(paused?'Restart':won?'Shop':'How to play',-80,178,148,paused?retry:won?()=>visitSkins():showHelp,true)
+  if(won||paused){
+   if(paused)primary('RESUME',56,()=>changeMode('play'),true)
+   else if(finish)primary('REPLAY',56,retry,true)
+   else{
+    primary('STAGE '+(run.sector+1),56,()=>start(run.sector+1,run.score),true,70,178)
+    pill('Replay',-96,56,124,retry)
+   }
+   pill(paused?'Restart':'STAGES',-80,124,148,paused?retry:openStages)
+   pill('Home',80,124,148,goHome)
+   return
+  }
+  primary('TRY AGAIN',55,retry,true)
+  pill(browseLabel(),0,124,186,openSectors)
+  pill('How to play',-80,178,148,showHelp,true)
   pill('Home',80,178,142,goHome,true)
- })
+ },paused||won?24:0)
 }
 function powerHud(){
  const y=795-botGap*.94,k=min(1.23,(W-20)/360)
@@ -699,9 +751,9 @@ function boostLesson(id){
   'Reinforcements add 5 soldiers.',
   'Perma-Rush is free this time!'
  ]:[
-  'Berserk is optional. Earn 2x coins!',
-  'First clear on every 5th stage?',
-  'Berserk earns 2 Soldier Cases!'
+  'Enemies deal 1.5× damage!',
+  'Earn 2× coins. First clear on',
+  'every 5th stage gives 2 cases!'
  ]
  at(x,y,k,()=>{
   rect(-169,-128,338,first?260:222,'#051733',20,ink,5)
