@@ -19,12 +19,33 @@ readProgress()
 window.addEventListener('storage',e=>{
  if(e.key===progressKey){readProgress();handle=''}
 })
-function pill(label,x,y,width,actionFn,grid=false){
- rect(x-width/2,y-20,width,45,'#052d79',13,ink,5)
- rect(x-width/2,y-21,width,40,grad(y-21,40,'#319efc','#114fbc'),13,'#85eaff',2)
- if(grid)for(let i=0;i<4;i++)rect(x-60+i%2*10,y-10+floor(i/2)*10,8,8,snow,2)
- text(label,x+(grid?13:0),y-1,width<116?min(16,width/6.25):18,snow,ink,2,.5)
- action(label,x,y,width,49,actionFn)
+function navIcon(name,x,y,k){
+ at(x,y,k,()=>{
+  if(name==='STAGES'){
+   for(let i=0;i<4;i++)rect(-9+i%2*10,-9+floor(i/2)*10,8,8,snow,2)
+  }else if(name==='SECTORS'){
+   for(const j of [5,0,-5])poly(j===5?'#47cfff':j?'#94faff':snow,-12,j,0,j-6,12,j,0,j+6)
+   for(const j of [0,-5])line('#10569f',1.8,-12,j,0,j+6,12,j)
+  }else if(name==='Home'){
+   poly(snow,-12,0,0,-11,12,0,8,0,8,9,2,9,2,2,-2,2,-2,9,-8,9,-8,0)
+  }else if(name==='Replay'||name==='Restart'||name==='TRY AGAIN'){
+   c.beginPath();c.arc(0,0,8,-2.2,2.85);c.strokeStyle=snow;c.lineWidth=3.5;c.stroke()
+   poly(snow,-10,-10,-10,0,0,-2)
+  }else if(name==='Shop'||name.includes('Case'))crate(0,0,27)
+  else if(name==='How to play'){oval(0,0,10,10,snow);text('?',0,0,16,ink)}
+  else line(snow,3,2,-8,-6,0,2,8)
+ })
+}
+function pill(label,x,y,width,actionFn,compact=false){
+ const shop=label==='Shop'||label.includes('Case'),h=compact?34:40
+ const icon=shop||['STAGES','SECTORS','Replay','Home','Restart','How to play','Back','Back to skins'].includes(label)
+ const k=min(1,width/135,compact?.85:1)
+ rect(x-width/2,y-h/2,width,h+5,shop?'#481777':'#052d79',13,ink,5)
+ rect(x-width/2,y-h/2-1,width,h,grad(y-h/2,h,...(shop?['#b160fc','#6525bb']:['#319efc','#114fbc'])),13,shop?'#efd0ff':'#85eaff',2)
+ if(icon)navIcon(label,x-width/2+22*k,y-1,k)
+ const size=min(compact?16:18,(width-14-(icon?30*k:0))/(label.length*(label===label.toUpperCase()?.74:.60)))
+ text(label,x+(icon?13*k:0),y-1,size,snow,ink,2,.5)
+ action(label,x,y,width,h+9,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
 const sectorNames=['Tropical Shores','Frozen Front',"Rangers’ Guild"]
@@ -68,6 +89,7 @@ function sectorStats(page){
 let carryStage=null
 let cardPage=0,cardPosition=0,cardGesture=null
 function openSectors(){
+ cardGesture=null
  readProgress();refreshWallet();returnMode=mode
  const n=mode==='home'?homeStage():min(stageLimit,run.sector+Number(mode==='won'))
  previewSector=n
@@ -90,25 +112,41 @@ function stepCard(dir){
  cardPage=clip(cardPage+dir,0,sectorNames.length)
  handle=''
 }
+const cardScale=()=>min(W/407,(H-topGap-botGap-16)/664,1.18)
+let ignoreCardClick=false
 function startCardGesture(e){
- if(mode==='sectors'&&e.isPrimary!==false)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId}
+ if(e.isPrimary===false)return
+ ignoreCardClick=false
+ if(mode==='sectors'&&e.button!==2)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId,origin:cardPosition,stride:311*cardScale()*innerHeight/H}
+}
+function dragCard(e){
+ const g=cardGesture
+ if(!g||mode!=='sectors'||e.pointerId!==g.id)return
+ const dx=e.clientX-g.x
+ if(!g.dragging&&(abs(dx)<5||abs(dx)<abs(e.clientY-g.y)))return
+ if(!g.dragging&&canvas.setPointerCapture&&e.type==='pointermove')canvas.setPointerCapture(e.pointerId)
+ g.dragging=ignoreCardClick=true
+ cardPosition=clip(g.origin-dx/g.stride,0,sectorNames.length)
+ paint()
 }
 function finishCardGesture(e){
  const g=cardGesture
+ if(!g||e.pointerId!==g.id)return
+ if(e.type!=='pointercancel')dragCard(e)
  cardGesture=null
- if(!g||mode!=='sectors'||e.pointerId!==g.id)return
- const dx=e.clientX-g.x
- if(abs(dx)>32&&abs(dx)>abs(e.clientY-g.y)){
-  const before=cardPage
-  stepCard(dx<0?1:-1)
-  if(before===cardPage)handle=''
-  // Remove the original touch target so a swipe cannot also open a stage grid.
+ if(mode==='sectors'&&g.dragging){
+  cardPage=round(cardPosition)
+  handle=''
   paint()
  }
 }
 document.addEventListener('pointerdown',startCardGesture,true)
+document.addEventListener('pointermove',dragCard,true)
 document.addEventListener('pointerup',finishCardGesture,true)
-document.addEventListener('pointercancel',()=>{cardGesture=null},true)
+document.addEventListener('pointercancel',finishCardGesture,true)
+document.addEventListener('click',e=>{
+ if(ignoreCardClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();ignoreCardClick=false}
+},true)
 function sectorVista(i){
  if(i===2)return guildVista()
  const ice=i===1,hidden=i>=sectorNames.length
@@ -192,7 +230,7 @@ function sectorCard(i){
 }
 function sectorBrowser(){
  controls=[]
- const k=min(W/407,(H-topGap-botGap-16)/664,1.18)
+ const k=cardScale()
  const cy=(H+topGap-botGap)/2
  rect(-W/2,0,W,H,grad(0,H,'#0d63be','#0b408d','#05173e'))
  for(let j=-18;j<=18;j++)poly('#ffffff06',j*96,0,j*96+46,0,j*96-334,H,j*96-380,H)
@@ -256,7 +294,7 @@ function challengeRow(n,bonus){
  rect(87,-215,62,26,on?'#ffe381':'#131a39',13,ink,2)
  oval(on?135:101,-202,10,10,on?'#952a16':'#899ab4')
  text(on?'ON':'OFF',on?107:129,-202,13,on?ink:snow)
- text(run.five?'90% starting soldiers  •  Full fire rate':'75% starting soldiers  •  10% slower fire',0,-175,14,'#ffe8c5')
+ text((run.five?'80%':'75%')+' starting soldiers  •  '+(run.berserkRate===1?'Full fire rate':'10% slower fire'),0,-175,14,'#ffe8c5')
  action((on?'Disable':'Enable')+' Berserk',0,-185,322,75,()=>{selection.berserk=!on;handle=''})
  text(count+' soldiers   •   '+speed+'% fire rate',0,74,16,'#cbf6ff',ink,3,.2)
 }
@@ -424,26 +462,19 @@ function panel(){
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   const finish=won&&run.sector===stageLimit
 
-  primary(paused?'RESUME':finish?'SECTORS':won?'NEXT STAGE':'TRY AGAIN',56,()=>{
-   if(paused)changeMode('play')
-   else if(finish)openSectors()
-   else if(won)start(run.sector+1,run.score)
-   else start(run.sector,initialScore,run.berserk)
-  },true)
-  if(won&&hasSectors()){
-   pill('STAGES',-80,128,148,openStages,true)
-   if(finish)pill('Replay',80,128,148,()=>start(run.sector))
-   else pill('SECTORS',80,128,148,openSectors,true)
-  }
-  else pill(browseLabel(),0,128,180,openSectors,true)
-  const option=paused?'Restart':won?'Shop':'How to play'
-  if(won&&award){
-   crate(-131,179,37);text(lastCases===2?'2 Cases':'Soldier Case',-64,181,16,yellow,ink,2,.35)
-   action('Soldier Case',-83,181,153,40,()=>visitSkins(true))
-  }else {
-   text(option,-77,181,16);action(option,-77,181,135,40,paused?()=>start(run.sector,initialScore,run.berserk):won?()=>visitSkins():showHelp)
-  }
-  text('Home',77,181,16);action('Home',77,181,120,40,goHome)
+  const retry=()=>start(run.sector,initialScore,run.berserk)
+  if(won){
+   primary(finish?'SECTORS':'NEXT STAGE',57,finish?openSectors:()=>start(run.sector+1,run.score),true,70,178)
+   pill('Replay',-96,57,124,retry)
+  }else primary(paused?'RESUME':'TRY AGAIN',55,paused?()=>changeMode('play'):retry,true)
+  if(won&&hasSectors()&&!finish){
+   pill('STAGES',-80,124,148,openStages)
+   pill('SECTORS',80,124,148,openSectors)
+  }else if(won)pill('STAGES',0,124,186,openStages)
+  else pill(browseLabel(),0,124,186,openSectors)
+  if(won&&award)pill(lastCases===2?'2 Cases':'Soldier Case',-80,178,148,()=>visitSkins(true),true)
+  else pill(paused?'Restart':won?'Shop':'How to play',-80,178,148,paused?retry:won?()=>visitSkins():showHelp,true)
+  pill('Home',80,178,142,goHome,true)
  })
 }
 function powerHud(){
@@ -573,8 +604,7 @@ function boostPanel(){
   const reward=(tokens?'':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
   text(tokens?reward+'  +'+tokens+' Perk Token'+(tokens===1?'':'s'):reward,0,124,tokens?14:15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
-  text('Home',0,259,17,'#b9edff')
-  action('Home',0,259,152,44,goHome)
+  pill('Home',0,262,142,goHome,true)
  })
 }
 // Store the lessons separately so existing wallets and badges are untouched.
@@ -729,8 +759,7 @@ function lessonPanel(){
   pill(main,canSkip?61:0,72,canSkip?167:182,()=>leaveLesson())
   if(canSkip){
    const label=id==='crate'?'Later':'Skip tips'
-   text(label,-99,72,16,'#cfedff')
-   action(label,-99,72,106,48,()=>leaveLesson(true))
+   pill(label,-99,72,106,()=>leaveLesson(true),true)
   }
  })
  for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}

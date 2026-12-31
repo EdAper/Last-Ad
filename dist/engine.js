@@ -21,30 +21,30 @@ const campaign=[
  ['Cold Snap','Watch for shields on the ice.','hr...r..h...'],
  ['Snow Patrol','Summoners return behind shields.','rs...h..sr...'],
  ['Snowmen Outposts','Dodge snowballs to avoid Chill.','r..h.s...rh..'],
- ['Glacier Run','Two shields can break at once.','R...h...s.r..'],
- ['Slipstream','Walkers speed up summoned troops.','hs...h.s...r.'],
- ['Whiteout','Pairs of Walkers extend the ice.','H....sr...h..'],
- ['Cold Calling','Stop the twin Summoners early.','S...hr...r...'],
- ['Polar Crossfire','Snowballs cover the shield rush.','hr..R...s..h..'],
- ['Flash Freeze','Break shields before the ice spreads.','rh..hr..r.s..'],
- ['Deep Freeze','Summoners follow a frozen convoy.','hs..H....s.r.'],
- ['Shatterpoint','Shield pairs race across the ice.','hR....s..hr..'],
- ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
+ ['Glacier Run','Two shields can break at once.','R....h.r....r...R...h..rs....r....R...h.r...R...'],
+ ['Slipstream','Walkers speed up summoned troops.','hs....r...h.s...hs...r..hs....h.shs...rs...hs...'],
+ ['Whiteout','Pairs of Walkers extend the ice.','r....H....sr...H..r.h.r..H...sr...H..s...hr...H.'],
+ ['Cold Calling','Stop the twin Summoners early.','h.....S..r..hs...s...S....hr...rsh.s..S....hr.s.'],
+ ['Polar Crossfire','Snowballs cover the shield rush.','hr....r...R...h..s...hr..R....h..s..R...hr...R..'],
+ ['Flash Freeze','Break shields before the ice spreads.','r....hr...R...r.h.s.r.hR....rh....hr..R...hs..R.'],
+ ['Deep Freeze','Summoners follow a frozen convoy.','h....s....s..hr..hs.H.s...rs..hr..hs...Hs...hr.s'],
+ ['Shatterpoint','Shield pairs race across the ice.','r....hR...hr..R...hs.hR...r..hs.R.hr...hR...sR..'],
+ ['Eye of the Storm','All three frost squads march together.','r.....T...hs..R...T..H.s...T...hr.T...hR...T..rs'],
  ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.'],
  ['Sticky Situation','Dodge amber shots to keep firing fast.','...p.....p....'],
  ['Battle of the Bands','Strike when the Bard starts walking.','.......p..........'],
  ['Back in Armor','Break the Heavy before the next shot.','...h..p.....h...'],
  ['Double Trouble','Watch for empowered sap shots.','....p...h.p.......'],
  ['Ranger Watchtowers','Defeat the Rangers and take their towers.','...p.......h...p...'],
- ['Wooden Wall','Bards rally a line of armored Heavies.','....h...p.h......'],
- ['Target Practice','Dodge paired shots between gates.','...P....p..h.p...'],
- ['Encore!','Catch the Bard before its second song.','....p...h....p...'],
- ['Heavy Metal','Heavy armor shields the band.','...h..p....h....'],
- ['Ranger Stronghold','Surviving Rangers fortify each tower.','....p....h..p.....'],
- ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p......P..h....'],
- ['The Ambush','Heavies lead pairs of Sapshooters.','...hP.....p.h....'],
- ['Rhythm and Bruise','Stop the Bard behind the front line.','....h.p.......p...h..'],
- ['Final Rehearsal','The whole Guild takes the bridge.','....ph...P....h..p..'],
+ ['Wooden Wall','Bards rally a line of armored Heavies.','....h..p..h..p...Hp..h.p...H..p....Hp...h.p...H.'],
+ ['Target Practice','Dodge paired shots between gates.','...P......h.p...P.....P...hp...p.h..P...h...P...'],
+ ['Encore!','Catch the Bard before its second song.','....p..h...p..h..p..h.p...Hp....h.p...hP...hp...'],
+ ['Heavy Metal','Heavy armor shields the band.','....h...ph...hp...H..Hp...h..hp..H..p...H.p..hp.'],
+ ['Ranger Stronghold','Surviving Rangers fortify each tower.','...hp......p..h...p..h.p...Hp......hp...h..p..h.'],
+ ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p....hp...P..h..p.p...hP.....hP...p.p..hp..'],
+ ['The Ambush','Heavies lead pairs of Sapshooters.','....h..P..hp...H.p..hP...h..hp.....Hp...hP...hp.'],
+ ['Rhythm and Bruise','Stop the Bard behind the front line.','.....Hp..h.p...hP...H.p...hp..H..hP...H.p...Hp..'],
+ ['Final Rehearsal','The whole Guild takes the bridge.','.....hP...Hp...h.p...hP...Hp...h.HP....h.p..HP..'],
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
@@ -376,10 +376,12 @@ class Run {
     const mark=route&&index>=0?route[index%route.length]:''
     const roles={p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
     const row=roles[mark]
+    // Paired specialists share the front rank. The third unit trails them.
+    const paired=row?.length===2&&((this.frozen&&this.sector>20)||(this.guild&&this.sector>35))
     if(row)num=Math.max(num,row.length)
     if(this.sector===13&&index>=0&&index%4===0)num=3
     for(let i=0;i<num;i++){
-      const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
+      const lane=paired?[.19,-.19,0][i]:num===1?0:num===2?(i?-.19:.19):pattern[i]
       let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
       if(this.guild){
         if(this.time<5||(this.sector<33&&role==='heavy'))role=null
@@ -389,7 +391,7 @@ class Run {
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
-      this.addGuard({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
+      this.addGuard({z:z-(paired?(i===2 ? .105 : 0):(i===0?0:.036)),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
     }
     this.seq++
   }
@@ -632,8 +634,8 @@ class Run {
     const base=this.baseDamage
     return this.damageTime>0?Math.round(base*1.25):base
   }
-  get berserkSquad(){return Math.ceil(this.count*(this.five ? .9 : .75))}
-  get berserkRate(){return this.five ? 1 : .9}
+  get berserkSquad(){return Math.ceil(this.count*(this.five ? .8 : .75))}
+  get berserkRate(){return this.five&&!this.siege ? 1 : .9}
   startingCount(berserk,extra=0){
     return (berserk?this.berserkSquad:this.count)*(this.perks.has('squad')?2:1)+extra
   }

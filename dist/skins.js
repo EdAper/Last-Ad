@@ -78,7 +78,7 @@ function perkShop(){
  text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
-  const y=215+i*69,confirm=!have&&confirmPerk===id&&perkTokens>0
+  const y=211+i*67,confirm=!have&&confirmPerk===id&&perkTokens>0
   rect(-166,y-30,332,64,'#041e42',12,ink,2)
   rect(-166,y-32,332,62,grad(y-32,62,on?'#09666e':'#154e92',on?'#083e57':'#0c3067'),12,on?'#53ffd7':confirm?yellow:'#438bce',1.7)
   perkArt(id,-139,y,col)
@@ -97,6 +97,8 @@ function perkShop(){
   }
   if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
  })
+ rect(-166,720,332,35,'#082958',12,'#4084bc',1.6)
+ text('More perks coming soon',0,737,16,'#a2ecff',ink,2)
 }
 // The wallet, highest stage and unacknowledged reveal share a single save.
 const sectorClearCoins=200
@@ -541,6 +543,5 @@ function reveal(t){
    pill('Stage 6',81,660,148,()=>start(6,run.score))
   }else suitButton('STAGE 6',660,()=>start(6,run.score),229,false)
  } else if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
- text('Back to skins',0,714,16,snow,ink,3)
- action('Back to skins',0,714,174,42,leaveWardrobe)
+ pill('Back to skins',0,714,174,leaveWardrobe,true)
 }

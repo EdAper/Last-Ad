@@ -49,30 +49,30 @@ const campaign=[
  ['Cold Snap','Watch for shields on the ice.','hr...r..h...'],
  ['Snow Patrol','Summoners return behind shields.','rs...h..sr...'],
  ['Snowmen Outposts','Dodge snowballs to avoid Chill.','r..h.s...rh..'],
- ['Glacier Run','Two shields can break at once.','R...h...s.r..'],
- ['Slipstream','Walkers speed up summoned troops.','hs...h.s...r.'],
- ['Whiteout','Pairs of Walkers extend the ice.','H....sr...h..'],
- ['Cold Calling','Stop the twin Summoners early.','S...hr...r...'],
- ['Polar Crossfire','Snowballs cover the shield rush.','hr..R...s..h..'],
- ['Flash Freeze','Break shields before the ice spreads.','rh..hr..r.s..'],
- ['Deep Freeze','Summoners follow a frozen convoy.','hs..H....s.r.'],
- ['Shatterpoint','Shield pairs race across the ice.','hR....s..hr..'],
- ['Eye of the Storm','All three frost squads march together.','T....hr...T....'],
+ ['Glacier Run','Two shields can break at once.','R....h.r....r...R...h..rs....r....R...h.r...R...'],
+ ['Slipstream','Walkers speed up summoned troops.','hs....r...h.s...hs...r..hs....h.shs...rs...hs...'],
+ ['Whiteout','Pairs of Walkers extend the ice.','r....H....sr...H..r.h.r..H...sr...H..s...hr...H.'],
+ ['Cold Calling','Stop the twin Summoners early.','h.....S..r..hs...s...S....hr...rsh.s..S....hr.s.'],
+ ['Polar Crossfire','Snowballs cover the shield rush.','hr....r...R...h..s...hr..R....h..s..R...hr...R..'],
+ ['Flash Freeze','Break shields before the ice spreads.','r....hr...R...r.h.s.r.hR....rh....hr..R...hs..R.'],
+ ['Deep Freeze','Summoners follow a frozen convoy.','h....s....s..hr..hs.H.s...rs..hr..hs...Hs...hr.s'],
+ ['Shatterpoint','Shield pairs race across the ice.','r....hR...hr..R...hs.hR...r..hs.R.hr...hR...sR..'],
+ ['Eye of the Storm','All three frost squads march together.','r.....T...hs..R...T..H.s...T...hr.T...hR...T..rs'],
  ['Sir Melts-a-Lot','Dodge the barrage. Survive three phases.'],
  ['Sticky Situation','Dodge amber shots to keep firing fast.','...p.....p....'],
  ['Battle of the Bands','Strike when the Bard starts walking.','.......p..........'],
  ['Back in Armor','Break the Heavy before the next shot.','...h..p.....h...'],
  ['Double Trouble','Watch for empowered sap shots.','....p...h.p.......'],
  ['Ranger Watchtowers','Defeat the Rangers and take their towers.','...p.......h...p...'],
- ['Wooden Wall','Bards rally a line of armored Heavies.','....h...p.h......'],
- ['Target Practice','Dodge paired shots between gates.','...P....p..h.p...'],
- ['Encore!','Catch the Bard before its second song.','....p...h....p...'],
- ['Heavy Metal','Heavy armor shields the band.','...h..p....h....'],
- ['Ranger Stronghold','Surviving Rangers fortify each tower.','....p....h..p.....'],
- ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p......P..h....'],
- ['The Ambush','Heavies lead pairs of Sapshooters.','...hP.....p.h....'],
- ['Rhythm and Bruise','Stop the Bard behind the front line.','....h.p.......p...h..'],
- ['Final Rehearsal','The whole Guild takes the bridge.','....ph...P....h..p..'],
+ ['Wooden Wall','Bards rally a line of armored Heavies.','....h..p..h..p...Hp..h.p...H..p....Hp...h.p...H.'],
+ ['Target Practice','Dodge paired shots between gates.','...P......h.p...P.....P...hp...p.h..P...h...P...'],
+ ['Encore!','Catch the Bard before its second song.','....p..h...p..h..p..h.p...Hp....h.p...hP...hp...'],
+ ['Heavy Metal','Heavy armor shields the band.','....h...ph...hp...H..Hp...h..hp..H..p...H.p..hp.'],
+ ['Ranger Stronghold','Surviving Rangers fortify each tower.','...hp......p..h...p..h.p...Hp......hp...h..p..h.'],
+ ['Sticky Fingers','Sap shots arrive in quick succession.','...p.p....hp...P..h..p.p...hP.....hP...p.p..hp..'],
+ ['The Ambush','Heavies lead pairs of Sapshooters.','....h..P..hp...H.p..hP...h..hp.....Hp...hP...hp.'],
+ ['Rhythm and Bruise','Stop the Bard behind the front line.','.....Hp..h.p...hP...H.p...hp..H..hP...H.p...Hp..'],
+ ['Final Rehearsal','The whole Guild takes the bridge.','.....hP...Hp...h.p...hP...Hp...h.HP....h.p..HP..'],
  ['Coming Soon','The Guild boss is coming soon.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
@@ -404,10 +404,12 @@ class Run {
     const mark=route&&index>=0?route[index%route.length]:''
     const roles={p:['sap'],P:['sap','sap'],r:['runner'],h:['heavy'],s:['summoner'],R:['runner','runner'],H:['heavy','heavy'],S:['summoner','summoner'],T:['heavy','summoner','runner']}
     const row=roles[mark]
+    // Paired specialists share the front rank. The third unit trails them.
+    const paired=row?.length===2&&((this.frozen&&this.sector>20)||(this.guild&&this.sector>35))
     if(row)num=Math.max(num,row.length)
     if(this.sector===13&&index>=0&&index%4===0)num=3
     for(let i=0;i<num;i++){
-      const lane=num===1?0:num===2?(i?-.19:.19):pattern[i]
+      const lane=paired?[.19,-.19,0][i]:num===1?0:num===2?(i?-.19:.19):pattern[i]
       let role=route?row?.[i]:index>=0&&i===0?(index<9?opening:cycle)[slot]:null
       if(this.guild){
         if(this.time<5||(this.sector<33&&role==='heavy'))role=null
@@ -417,7 +419,7 @@ class Run {
       }
       if(this.seq===0&&i===0&&this.sector>=2&&this.sector<=4)role=['runner','summoner','heavy'][this.sector-2]
       const hp=Math.ceil((18+wave*4)*this.scale*(this.frozen&&this.five&&wave===1?.91:1))
-      this.addGuard({z:z-(i===0?0:.036),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
+      this.addGuard({z:z-(paired?(i===2 ? .105 : 0):(i===0?0:.036)),x:lane,seed:this.seq*2+i,hp,speed:.157+wave*.013,cost:wave>2?4:3},role)
     }
     this.seq++
   }
@@ -660,8 +662,8 @@ class Run {
     const base=this.baseDamage
     return this.damageTime>0?Math.round(base*1.25):base
   }
-  get berserkSquad(){return Math.ceil(this.count*(this.five ? .9 : .75))}
-  get berserkRate(){return this.five ? 1 : .9}
+  get berserkSquad(){return Math.ceil(this.count*(this.five ? .8 : .75))}
+  get berserkRate(){return this.five&&!this.siege ? 1 : .9}
   startingCount(berserk,extra=0){
     return (berserk?this.berserkSquad:this.count)*(this.perks.has('squad')?2:1)+extra
   }
@@ -1351,12 +1353,33 @@ readProgress()
 window.addEventListener('storage',e=>{
  if(e.key===progressKey){readProgress();handle=''}
 })
-function pill(label,x,y,width,actionFn,grid=false){
- rect(x-width/2,y-20,width,45,'#052d79',13,ink,5)
- rect(x-width/2,y-21,width,40,grad(y-21,40,'#319efc','#114fbc'),13,'#85eaff',2)
- if(grid)for(let i=0;i<4;i++)rect(x-60+i%2*10,y-10+floor(i/2)*10,8,8,snow,2)
- text(label,x+(grid?13:0),y-1,width<116?min(16,width/6.25):18,snow,ink,2,.5)
- action(label,x,y,width,49,actionFn)
+function navIcon(name,x,y,k){
+ at(x,y,k,()=>{
+  if(name==='STAGES'){
+   for(let i=0;i<4;i++)rect(-9+i%2*10,-9+floor(i/2)*10,8,8,snow,2)
+  }else if(name==='SECTORS'){
+   for(const j of [5,0,-5])poly(j===5?'#47cfff':j?'#94faff':snow,-12,j,0,j-6,12,j,0,j+6)
+   for(const j of [0,-5])line('#10569f',1.8,-12,j,0,j+6,12,j)
+  }else if(name==='Home'){
+   poly(snow,-12,0,0,-11,12,0,8,0,8,9,2,9,2,2,-2,2,-2,9,-8,9,-8,0)
+  }else if(name==='Replay'||name==='Restart'||name==='TRY AGAIN'){
+   c.beginPath();c.arc(0,0,8,-2.2,2.85);c.strokeStyle=snow;c.lineWidth=3.5;c.stroke()
+   poly(snow,-10,-10,-10,0,0,-2)
+  }else if(name==='Shop'||name.includes('Case'))crate(0,0,27)
+  else if(name==='How to play'){oval(0,0,10,10,snow);text('?',0,0,16,ink)}
+  else line(snow,3,2,-8,-6,0,2,8)
+ })
+}
+function pill(label,x,y,width,actionFn,compact=false){
+ const shop=label==='Shop'||label.includes('Case'),h=compact?34:40
+ const icon=shop||['STAGES','SECTORS','Replay','Home','Restart','How to play','Back','Back to skins'].includes(label)
+ const k=min(1,width/135,compact?.85:1)
+ rect(x-width/2,y-h/2,width,h+5,shop?'#481777':'#052d79',13,ink,5)
+ rect(x-width/2,y-h/2-1,width,h,grad(y-h/2,h,...(shop?['#b160fc','#6525bb']:['#319efc','#114fbc'])),13,shop?'#efd0ff':'#85eaff',2)
+ if(icon)navIcon(label,x-width/2+22*k,y-1,k)
+ const size=min(compact?16:18,(width-14-(icon?30*k:0))/(label.length*(label===label.toUpperCase()?.74:.60)))
+ text(label,x+(icon?13*k:0),y-1,size,snow,ink,2,.5)
+ action(label,x,y,width,h+9,actionFn)
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
 const sectorNames=['Tropical Shores','Frozen Front',"Rangers’ Guild"]
@@ -1400,6 +1423,7 @@ function sectorStats(page){
 let carryStage=null
 let cardPage=0,cardPosition=0,cardGesture=null
 function openSectors(){
+ cardGesture=null
  readProgress();refreshWallet();returnMode=mode
  const n=mode==='home'?homeStage():min(stageLimit,run.sector+Number(mode==='won'))
  previewSector=n
@@ -1422,25 +1446,41 @@ function stepCard(dir){
  cardPage=clip(cardPage+dir,0,sectorNames.length)
  handle=''
 }
+const cardScale=()=>min(W/407,(H-topGap-botGap-16)/664,1.18)
+let ignoreCardClick=false
 function startCardGesture(e){
- if(mode==='sectors'&&e.isPrimary!==false)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId}
+ if(e.isPrimary===false)return
+ ignoreCardClick=false
+ if(mode==='sectors'&&e.button!==2)cardGesture={x:e.clientX,y:e.clientY,id:e.pointerId,origin:cardPosition,stride:311*cardScale()*innerHeight/H}
+}
+function dragCard(e){
+ const g=cardGesture
+ if(!g||mode!=='sectors'||e.pointerId!==g.id)return
+ const dx=e.clientX-g.x
+ if(!g.dragging&&(abs(dx)<5||abs(dx)<abs(e.clientY-g.y)))return
+ if(!g.dragging&&canvas.setPointerCapture&&e.type==='pointermove')canvas.setPointerCapture(e.pointerId)
+ g.dragging=ignoreCardClick=true
+ cardPosition=clip(g.origin-dx/g.stride,0,sectorNames.length)
+ paint()
 }
 function finishCardGesture(e){
  const g=cardGesture
+ if(!g||e.pointerId!==g.id)return
+ if(e.type!=='pointercancel')dragCard(e)
  cardGesture=null
- if(!g||mode!=='sectors'||e.pointerId!==g.id)return
- const dx=e.clientX-g.x
- if(abs(dx)>32&&abs(dx)>abs(e.clientY-g.y)){
-  const before=cardPage
-  stepCard(dx<0?1:-1)
-  if(before===cardPage)handle=''
-  // Remove the original touch target so a swipe cannot also open a stage grid.
+ if(mode==='sectors'&&g.dragging){
+  cardPage=round(cardPosition)
+  handle=''
   paint()
  }
 }
 document.addEventListener('pointerdown',startCardGesture,true)
+document.addEventListener('pointermove',dragCard,true)
 document.addEventListener('pointerup',finishCardGesture,true)
-document.addEventListener('pointercancel',()=>{cardGesture=null},true)
+document.addEventListener('pointercancel',finishCardGesture,true)
+document.addEventListener('click',e=>{
+ if(ignoreCardClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();ignoreCardClick=false}
+},true)
 function sectorVista(i){
  if(i===2)return guildVista()
  const ice=i===1,hidden=i>=sectorNames.length
@@ -1524,7 +1564,7 @@ function sectorCard(i){
 }
 function sectorBrowser(){
  controls=[]
- const k=min(W/407,(H-topGap-botGap-16)/664,1.18)
+ const k=cardScale()
  const cy=(H+topGap-botGap)/2
  rect(-W/2,0,W,H,grad(0,H,'#0d63be','#0b408d','#05173e'))
  for(let j=-18;j<=18;j++)poly('#ffffff06',j*96,0,j*96+46,0,j*96-334,H,j*96-380,H)
@@ -1588,7 +1628,7 @@ function challengeRow(n,bonus){
  rect(87,-215,62,26,on?'#ffe381':'#131a39',13,ink,2)
  oval(on?135:101,-202,10,10,on?'#952a16':'#899ab4')
  text(on?'ON':'OFF',on?107:129,-202,13,on?ink:snow)
- text(run.five?'90% starting soldiers  •  Full fire rate':'75% starting soldiers  •  10% slower fire',0,-175,14,'#ffe8c5')
+ text((run.five?'80%':'75%')+' starting soldiers  •  '+(run.berserkRate===1?'Full fire rate':'10% slower fire'),0,-175,14,'#ffe8c5')
  action((on?'Disable':'Enable')+' Berserk',0,-185,322,75,()=>{selection.berserk=!on;handle=''})
  text(count+' soldiers   •   '+speed+'% fire rate',0,74,16,'#cbf6ff',ink,3,.2)
 }
@@ -1756,26 +1796,19 @@ function panel(){
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   const finish=won&&run.sector===stageLimit
 
-  primary(paused?'RESUME':finish?'SECTORS':won?'NEXT STAGE':'TRY AGAIN',56,()=>{
-   if(paused)changeMode('play')
-   else if(finish)openSectors()
-   else if(won)start(run.sector+1,run.score)
-   else start(run.sector,initialScore,run.berserk)
-  },true)
-  if(won&&hasSectors()){
-   pill('STAGES',-80,128,148,openStages,true)
-   if(finish)pill('Replay',80,128,148,()=>start(run.sector))
-   else pill('SECTORS',80,128,148,openSectors,true)
-  }
-  else pill(browseLabel(),0,128,180,openSectors,true)
-  const option=paused?'Restart':won?'Shop':'How to play'
-  if(won&&award){
-   crate(-131,179,37);text(lastCases===2?'2 Cases':'Soldier Case',-64,181,16,yellow,ink,2,.35)
-   action('Soldier Case',-83,181,153,40,()=>visitSkins(true))
-  }else {
-   text(option,-77,181,16);action(option,-77,181,135,40,paused?()=>start(run.sector,initialScore,run.berserk):won?()=>visitSkins():showHelp)
-  }
-  text('Home',77,181,16);action('Home',77,181,120,40,goHome)
+  const retry=()=>start(run.sector,initialScore,run.berserk)
+  if(won){
+   primary(finish?'SECTORS':'NEXT STAGE',57,finish?openSectors:()=>start(run.sector+1,run.score),true,70,178)
+   pill('Replay',-96,57,124,retry)
+  }else primary(paused?'RESUME':'TRY AGAIN',55,paused?()=>changeMode('play'):retry,true)
+  if(won&&hasSectors()&&!finish){
+   pill('STAGES',-80,124,148,openStages)
+   pill('SECTORS',80,124,148,openSectors)
+  }else if(won)pill('STAGES',0,124,186,openStages)
+  else pill(browseLabel(),0,124,186,openSectors)
+  if(won&&award)pill(lastCases===2?'2 Cases':'Soldier Case',-80,178,148,()=>visitSkins(true),true)
+  else pill(paused?'Restart':won?'Shop':'How to play',-80,178,148,paused?retry:won?()=>visitSkins():showHelp,true)
+  pill('Home',80,178,142,goHome,true)
  })
 }
 function powerHud(){
@@ -1905,8 +1938,7 @@ function boostPanel(){
   const reward=(tokens?'':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
   text(tokens?reward+'  +'+tokens+' Perk Token'+(tokens===1?'':'s'):reward,0,124,tokens?14:15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
-  text('Home',0,259,17,'#b9edff')
-  action('Home',0,259,152,44,goHome)
+  pill('Home',0,262,142,goHome,true)
  })
 }
 // Store the lessons separately so existing wallets and badges are untouched.
@@ -2061,8 +2093,7 @@ function lessonPanel(){
   pill(main,canSkip?61:0,72,canSkip?167:182,()=>leaveLesson())
   if(canSkip){
    const label=id==='crate'?'Later':'Skip tips'
-   text(label,-99,72,16,'#cfedff')
-   action(label,-99,72,106,48,()=>leaveLesson(true))
+   pill(label,-99,72,106,()=>leaveLesson(true),true)
   }
  })
  for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
@@ -2151,7 +2182,7 @@ function perkShop(){
  text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
-  const y=215+i*69,confirm=!have&&confirmPerk===id&&perkTokens>0
+  const y=211+i*67,confirm=!have&&confirmPerk===id&&perkTokens>0
   rect(-166,y-30,332,64,'#041e42',12,ink,2)
   rect(-166,y-32,332,62,grad(y-32,62,on?'#09666e':'#154e92',on?'#083e57':'#0c3067'),12,on?'#53ffd7':confirm?yellow:'#438bce',1.7)
   perkArt(id,-139,y,col)
@@ -2170,6 +2201,8 @@ function perkShop(){
   }
   if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
  })
+ rect(-166,720,332,35,'#082958',12,'#4084bc',1.6)
+ text('More perks coming soon',0,737,16,'#a2ecff',ink,2)
 }
 // The wallet, highest stage and unacknowledged reveal share a single save.
 const sectorClearCoins=200
@@ -2614,8 +2647,7 @@ function reveal(t){
    pill('Stage 6',81,660,148,()=>start(6,run.score))
   }else suitButton('STAGE 6',660,()=>start(6,run.score),229,false)
  } else if(caseCount())suitButton('OPEN NEXT  •  '+caseCount(),660,openCase,229,false)
- text('Back to skins',0,714,16,snow,ink,3)
- action('Back to skins',0,714,174,42,leaveWardrobe)
+ pill('Back to skins',0,714,174,leaveWardrobe,true)
 }
 
 </script>
@@ -3609,16 +3641,20 @@ function towerGuard(id,side){
    if(id===3){for(const x of [-10,-3])oval(x,-50,5,5,white);poly(white,-15,-49,2,-49,-6,-39)}
    rect(-24,-45,51,5,suit,2,ink,1.6)
    oval(-13,-36,6,6,steel);oval(-13,-36,3,3,suit)
-  }else if(id<=6||id===9){
-   const corgi=id===6,pizza=id===9
-   if(pizza){
-    poly(ink,-30,-57,30,-57,0,-3)
-    poly('#ffb622',-26,-55,26,-55,0,-7)
-    rect(-31,-63,62,13,grad(-63,13,'#fffc93','#ff9e23','#b14614'),6,ink,2)
-    for(const x of [-19,18])oval(x,-47,5,5,'#e51e24')
+  }else if(id===9){
+   poly(ink,-31,-58,31,-58,3,-4)
+   poly('#e44121',-28,-56,28,-56,3,-9)
+   poly('#ffda45',-26,-54,26,-54,3,-12)
+   for(const [x,y] of [[-15,-46],[1,-50],[-6,-32],[17,-49]]){
+    oval(x,y,5,5,'#be281a');oval(x+1,y-1,3.6,3.6,'#ff5735')
    }
-   at(pizza?2:0,pizza?-6:0,pizza?.71:1,()=>{
-    const fur=pizza?'#ffe699':suit
+   rect(-31,-64,62,13,grad(-64,13,'#fffc93','#ff9e23','#b14614'),6,ink,2)
+   for(const x of [0,12]){
+    oval(x,-40,5,6,white);oval(x+2,-40,3.5,5,ink);oval(x+3,-42,1.4,1.4,white)
+   }
+   line(ink,2,3,-31,6,-29,9,-31)
+  }else if(id<=6){
+   const corgi=id===6,fur=suit
     if(corgi)for(const x of [-17,12]){
      poly(ink,x-7,-46,x,-68,x+10,-45)
      poly('#ffa446',x-4,-46,x,-63,x+7,-46)
@@ -3629,7 +3665,6 @@ function towerGuard(id,side){
     oval(11,-42,7,8,white);oval(13,-42,5,6,black);oval(15,-44,2,2,white)
     oval(17,-33,11,7,corgi?white:'#654848');oval(24,-36,5,4,black)
     rect(-14,-26,31,6,corgi?'#00bd69':id===5?cyan:'#ff2334',3,ink,1)
-   })
   }else if(id===10){
    oval(0,-39,22,22,ink);oval(11,-37,13,15,white)
    oval(16,-40,4,6,black);oval(17,-42,1.5,2,white)
@@ -4349,9 +4384,9 @@ function roundButton(name,x,y,cb){
  icon(name,x,y)
  action(name==='sound'?(sound?'Mute':'Unmute'):name==='pause'?'Pause':'How to play',x,y,51,51,cb)
 }
-function primary(label,y,cb,small=false){
- let w=small?210:248,h=small?56:66
- at(0,y,1,()=>{
+function primary(label,y,cb,small=false,x=0,w=small?210:248){
+ const h=small?56:66
+ at(x,y,1,()=>{
   rect(-w/2,-h/2+8,w,h,'#a04a0d',18,ink,9)
   rect(-w/2,-h/2+5,w,h,'#f68e0c',18,ink,6)
   rect(-w/2,-h/2,w,h,grad(-h/2,h,'#fffa70','#ffdc28','#ffb70b'),18,ink,6)
@@ -4360,9 +4395,12 @@ function primary(label,y,cb,small=false){
   if(label.startsWith('PLAY')){
    poly(ink,-91,-15,-91,15,-68,0)
    text(label,18,0,label.length>10?26:30,ink,null,0,1.5)
-  }else text(label,0,0,small?24:label.includes('COINS')?23:27,ink,null,0,1)
+  }else if(label==='SECTORS'||label==='TRY AGAIN'){
+   navIcon(label,-w/2+24,0,.93)
+   text(label,13,0,21,ink,null,0,1)
+  }else text(label,0,0,w===178?21:small?24:label.includes('COINS')?23:27,ink,null,0,1)
  })
- action(label,0,y,w,h+10,cb)
+ action(label,x,y,w,h+10,cb)
 }
 function homeHud(){
  wallet(0,topGap+34)
@@ -4371,7 +4409,7 @@ function homeHud(){
  const nStage=homeStage(),split=hasSectors()
  primary((nStage<unlocked?'REPLAY  •  ':'PLAY  •  ')+nStage,y,playHome)
  const dx=split?min(148,(W-10)/3):min(86,(W-14)/4),w=split?dx-8:dx*2-10
- pill('STAGES',-dx,y+79,w,openStages,w>=140)
+ pill('STAGES',-dx,y+79,w,openStages)
  if(split)pill('SECTORS',0,y+79,w,openSectors)
  const n=caseCount()
  rect(dx-w/2,y+60,w,44,'#461385',13,ink,5)
@@ -4755,7 +4793,7 @@ function loop(now){
  if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
  else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
- else if(mode==='sectors'&&cardPosition!==cardPage){
+ else if(mode==='sectors'&&!cardGesture?.dragging&&cardPosition!==cardPage){
   const delta=cardPage-cardPosition
   cardPosition+=Math.sign(delta)*min(abs(delta),dt*5)
   if(abs(cardPosition-cardPage)<.001)cardPosition=cardPage

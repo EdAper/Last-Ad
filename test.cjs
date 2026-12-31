@@ -637,8 +637,8 @@ for(const [n,first,replay] of [[7,10,6],[5,60,30],[15,400,100],[30,400,100]]){
  test=load()
  assert(test('!berserkWins.size&&equipped===1&&coins===70&&unlocked==='+n))
  test('start('+n+');selection.berserk=true;deploy()')
- assert.equal(test('run.count'),Math.ceil(new Run(n).count*(n%5===0?.9:.75)))
- assert.equal(test('run.fireRate'),n%5===0?1:.90)
+ assert.equal(test('run.count'),Math.ceil(new Run(n).count*(n%5===0?.8:.75)))
+ assert.equal(test('run.fireRate'),n%5===0&&n%15?1:.90)
  test("run.over='lost';loop(last+16)")
  assert(test('coins===70&&!berserkWins.size'))
  test('start('+n+');selection.berserk=true;deploy();run.over="won";loop(last+16)')
@@ -661,13 +661,13 @@ test("run.picks=1;run.activate('rush')")
 assert.equal(test('run.fireRate'),1.4)
 console.log('Passed Berserk starting squad, boosts, rates, first and replay payouts, losses, case limits, badge saving and migration.')
 
-for(const [n,count] of [[1,6],[5,10],[10,13],[15,22],[20,13],[30,22],[105,22]]){
+for(const [n,count] of [[1,6],[5,9],[10,12],[15,20],[20,12],[25,12],[30,20],[35,12],[40,12],[105,20]]){
  const r=new Run(n)
  assert.equal(r.berserkSquad,count)
  r.startSquad(true,5)
  assert.equal(r.count,count+5)
  r.permaRush=true;r.rush=4
- assert.equal(r.fireRate,n%5===0?1.5:1.4)
+ assert.equal(r.fireRate,n%5===0&&n%15?1.5:1.4)
 }
 
 // Onboarding across reloads and retries. Only the first S5 deployment is free.
@@ -1420,3 +1420,114 @@ for(const num of [1,2]){
  assert.deepEqual(order,[0,1%num,0,1%num,0,1%num])
 }
 console.log('Passed first impact at 1.85s and repeat impacts every 1.25s.')
+
+// The swipe uses CSS pixels. Release chooses the closest card, including at the edges.
+{
+ const ui=load()
+ ui("mode='sectors';innerHeight=874;W=390;topGap=45;botGap=22;cardPage=cardPosition=1")
+ ui("const dragEvent=(fraction)=>({pointerId:7,clientX:250-fraction*311*cardScale()*innerHeight/H,clientY:300})")
+ for(const [distance,end] of [[.48,1],[.51,2],[-.62,1],[-2,0],[4,3]]){
+  ui('startCardGesture(dragEvent(0));dragCard(dragEvent('+distance+'))')
+  assert(ui('Math.abs(cardPosition-clip(cardPage+'+distance+',0,3))<1e-6'))
+  ui('finishCardGesture(dragEvent('+distance+'))')
+  assert.equal(ui('cardPage'),end)
+  ui('cardPosition=cardPage')
+ }
+ ui('startCardGesture(dragEvent(0));finishCardGesture(dragEvent(0))')
+ assert(ui('!ignoreCardClick&&!cardGesture'))
+}
+console.log('Passed continuous sector drag, snap, bounds and tap reset.')
+
+// The five armored stages must use the same spawn clock in either mode.
+// Compare the entire schedule with combat disabled to isolate row timing.
+function spawnTimes(n,berserk){
+ const r=new Run(n),rows=[]
+ r.startSquad(berserk)
+ for(let frame=0;frame<56*60;frame++){
+  r.time=frame/60
+  const seq=r.seq
+  r.normalTick(1/60)
+  if(r.seq!==seq)rows.push(frame)
+ }
+ return rows
+}
+for(const n of [36,39,42,43,44]){
+ const normal=spawnTimes(n,false)
+ assert(normal.length>40)
+ assert.deepEqual(spawnTimes(n,true),normal)
+}
+console.log('Passed identical normal and Berserk formation timing.')
+
+// Lane replays for the heavier waves. Each letter holds a lane for the
+// indicated number of frames. These fixtures are test-only, with seed 22222.
+const laneRoutes={
+ 36:[15,'RCLLLLLLLLLLLLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCRRRRRRRRRRLRRRLCRRRRCRRRRCRLCRCRRRRLRRRRRRRLCCCRRCLLLLLLCLLLLLLLLLCCLRLRLLLLLLCCLLLLCRRRLLLLLLLLLLLCLLLRRLCCCLCCCCLLCLRLCLRRRRRRRRRLLCRRLLLLCRRRRRLRRRRRRRLLLLLRRLCLLRCLLLLCLLLCLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'],
+ 39:[18,'LLLLCLCCCCLLCLLCCCCRCCLLRCCCCLLLLLCCCRRCRLRCCLLCRCRRRCRRRCRCRRCRRRRRRRCCCCRRRRCLLCCCLLLLLLLLLLLCLLCLLCCLLLCRRLLLLLLLLCCLLCRLLLLCCLLLLCCCCCLCLCCCRLRRRRRRRRRCCCCCCCRRCCCCCRCCCCCCLCLLLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'],
+ 42:[18,'LLLLCLCCCCLLCLLCCCCRCCLLRCCCCLLLLLCCCRRRCCCCLLCCCLCRRRRRRCRCRRCRLRRRCCRRRRRRRLLCCCCCLLLLLCLLCLLCLLLLLCLLCLCRRLLLLLLLLLCLLCRLLLLCCCLLLCCLCLLCCCCRRLRRRRRRCRRRRRCRRRLLCCLLCRCCLLLLLCCLLLRLCLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'],
+ 43:[18,'LLLLCLCCCCLLCLLCCCCRCCLLCRCRCCCCCCCCRRRCRLCCCCLCLRCRRRRLCRRCCRRRCRRRRRCCCLLRCCRLRLCCCCRRRRRLLCLLLCLLCCCCLLRRCRLLLLLCCLLLLCRLLCCCCCCLLCCCCCCCCCCCCLCLCCCCCCRRRRRRRRRRRCRRRRCRRCCLLCLLLCCLCLLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'],
+ 44:[18,'LLLLCLLLLLLCCCCCCCCCCCCCCCRCCLLLLCLCCRRRCCLLRCCCCCRRRRRRCCRRRRCCCRRRRRRCRRRRRCCCLLCCLLLLLCLLCLLCCCLLLLLLCCCRRRLLCCLLLCCLCCRLLRLCCLLLLCCCCCCCCCCRRLRRRRRRCRCCCCCCLCCCLCCRCRRCCCLRLCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'],
+}
+function replayLanes(r,[frames,route]){
+ for(const lane of route){
+  r.aim='LCR'.indexOf(lane)-1
+  for(let i=0;i<frames&&!r.over;i++){
+   if(r.picks)r.activate(r.time<47?'backup':'rush')
+   r.tick(.016)
+   r.tick(1/60-.016)
+  }
+ }
+ assert(r.berserk&&!r.perks.size&&!r.permaRush&&!r.extraTroops)
+ return r.over==='won'
+}
+
+// Replay a simple lane controller at 60 fps with the same two substeps as the game.
+// Only lane input, earned powers and mandatory mid-fight upgrades are used.
+function challengeRun(n,j){
+ let seed=laneRoutes[n]?22222:22222+j*821
+ const random=Math.random
+ Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
+ try{
+  const r=new Run(n)
+  r.startSquad(true)
+  if(laneRoutes[n])return replayLanes(r,laneRoutes[n])
+  const wide=r.five,late=!wide&&n>=21
+  const interval=wide?6+j%8:late?8+j%5:8+j%6
+  const front=late?.34+(j%7)*.045:.50+(j%5)*.074
+  const goal=late?24+(j%7)*3:16+(j%7)*2
+  for(let i=0;i<60*180&&!r.over;i++){
+   if(i%interval===0){
+    if(r.choosing)r.choosePerk(r.boss.phase===3?r.perk+'2':j%2?'gates':'weaker')
+    if(r.picks)r.activate(r.siege||r.time>(late?43:46)?'rush':'backup')
+    let x=0,t=r.time
+    if(r.siege){
+     x=!r.respawn&&r.count<400?2:Math.round(r.boss.x)
+     if(r.damageGates.some(g=>g.z>.84))x=0
+    }else{
+     let z=0
+     for(const f of r.foes)if(Math.abs(f.x)<1)z=Math.max(f.z,z)
+     const g=r.gates[0],w=r.weaponGate
+     x=r.boss||z>front?0:r.count<goal?-1:!r.respawn?1:r.archers[0]?.x??-1
+     if(!r.respawn&&r.count>(late?40:55)&&(!late||z<.64)&&t<60)x=1
+     if(w&&w.hp&&(!late||t>20)&&z<front+.05&&w.z>.04)x=w.x
+     if(g&&g.n<g.limit&&g.z>(wide?.3:late?.1:.16)&&z<(wide?front:late?.78+(j%4)*.06:front+.13))x=g.x
+     if(w&&!w.hp&&w.z>.89)x=w.x
+     if(g&&g.n>0&&g.z>(wide?.89:late?.9:.92))x=g.x
+     if(wide&&t<8.8)x=t<(j%2?.65:1.1)||t>7.65||t>4.2&&t<(j%2?5.45:5.15)?-1:0
+    }
+    const safe=l=>Math.abs(l)<=r.extent&&!(r.attack?.p>.21&&r.attack.p<1&&r.attack.lanes.includes(l))
+     &&!r.arrows.some(a=>a.target===l&&a.p>(r.siege?.25:wide?.63:.59))
+     &&!r.foes.some(f=>f.aiming&&f.target===l&&f.fireAt-t<(wide?.32:.39))
+    r.aim=[x,0,-1,1,2,-2].find(safe)??x
+   }
+   r.tick(.016)
+   r.tick(1/60-.016)
+  }
+  assert(r.berserk&&!r.perks.size&&!r.permaRush&&!r.extraTroops)
+  return r.over==='won'
+ }finally{Math.random=random}
+}
+
+// Fixed seeds and input schedules for repeatable no-loadout clears.
+const winningRuns=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 5, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 10, 2, 0, 0, 0, 11, 0, 0, 0, 9]
+winningRuns.forEach((j,i)=>assert(challengeRun(i+1,j),'No-perk Berserk replay failed on Stage '+(i+1)))
+console.log('Passed all 44 Berserk replays with no permanent perks or pre-stage boosts.')

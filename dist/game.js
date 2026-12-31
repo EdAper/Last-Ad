@@ -986,16 +986,20 @@ function towerGuard(id,side){
    if(id===3){for(const x of [-10,-3])oval(x,-50,5,5,white);poly(white,-15,-49,2,-49,-6,-39)}
    rect(-24,-45,51,5,suit,2,ink,1.6)
    oval(-13,-36,6,6,steel);oval(-13,-36,3,3,suit)
-  }else if(id<=6||id===9){
-   const corgi=id===6,pizza=id===9
-   if(pizza){
-    poly(ink,-30,-57,30,-57,0,-3)
-    poly('#ffb622',-26,-55,26,-55,0,-7)
-    rect(-31,-63,62,13,grad(-63,13,'#fffc93','#ff9e23','#b14614'),6,ink,2)
-    for(const x of [-19,18])oval(x,-47,5,5,'#e51e24')
+  }else if(id===9){
+   poly(ink,-31,-58,31,-58,3,-4)
+   poly('#e44121',-28,-56,28,-56,3,-9)
+   poly('#ffda45',-26,-54,26,-54,3,-12)
+   for(const [x,y] of [[-15,-46],[1,-50],[-6,-32],[17,-49]]){
+    oval(x,y,5,5,'#be281a');oval(x+1,y-1,3.6,3.6,'#ff5735')
    }
-   at(pizza?2:0,pizza?-6:0,pizza?.71:1,()=>{
-    const fur=pizza?'#ffe699':suit
+   rect(-31,-64,62,13,grad(-64,13,'#fffc93','#ff9e23','#b14614'),6,ink,2)
+   for(const x of [0,12]){
+    oval(x,-40,5,6,white);oval(x+2,-40,3.5,5,ink);oval(x+3,-42,1.4,1.4,white)
+   }
+   line(ink,2,3,-31,6,-29,9,-31)
+  }else if(id<=6){
+   const corgi=id===6,fur=suit
     if(corgi)for(const x of [-17,12]){
      poly(ink,x-7,-46,x,-68,x+10,-45)
      poly('#ffa446',x-4,-46,x,-63,x+7,-46)
@@ -1006,7 +1010,6 @@ function towerGuard(id,side){
     oval(11,-42,7,8,white);oval(13,-42,5,6,black);oval(15,-44,2,2,white)
     oval(17,-33,11,7,corgi?white:'#654848');oval(24,-36,5,4,black)
     rect(-14,-26,31,6,corgi?'#00bd69':id===5?cyan:'#ff2334',3,ink,1)
-   })
   }else if(id===10){
    oval(0,-39,22,22,ink);oval(11,-37,13,15,white)
    oval(16,-40,4,6,black);oval(17,-42,1.5,2,white)
@@ -1726,9 +1729,9 @@ function roundButton(name,x,y,cb){
  icon(name,x,y)
  action(name==='sound'?(sound?'Mute':'Unmute'):name==='pause'?'Pause':'How to play',x,y,51,51,cb)
 }
-function primary(label,y,cb,small=false){
- let w=small?210:248,h=small?56:66
- at(0,y,1,()=>{
+function primary(label,y,cb,small=false,x=0,w=small?210:248){
+ const h=small?56:66
+ at(x,y,1,()=>{
   rect(-w/2,-h/2+8,w,h,'#a04a0d',18,ink,9)
   rect(-w/2,-h/2+5,w,h,'#f68e0c',18,ink,6)
   rect(-w/2,-h/2,w,h,grad(-h/2,h,'#fffa70','#ffdc28','#ffb70b'),18,ink,6)
@@ -1737,9 +1740,12 @@ function primary(label,y,cb,small=false){
   if(label.startsWith('PLAY')){
    poly(ink,-91,-15,-91,15,-68,0)
    text(label,18,0,label.length>10?26:30,ink,null,0,1.5)
-  }else text(label,0,0,small?24:label.includes('COINS')?23:27,ink,null,0,1)
+  }else if(label==='SECTORS'||label==='TRY AGAIN'){
+   navIcon(label,-w/2+24,0,.93)
+   text(label,13,0,21,ink,null,0,1)
+  }else text(label,0,0,w===178?21:small?24:label.includes('COINS')?23:27,ink,null,0,1)
  })
- action(label,0,y,w,h+10,cb)
+ action(label,x,y,w,h+10,cb)
 }
 function homeHud(){
  wallet(0,topGap+34)
@@ -1748,7 +1754,7 @@ function homeHud(){
  const nStage=homeStage(),split=hasSectors()
  primary((nStage<unlocked?'REPLAY  •  ':'PLAY  •  ')+nStage,y,playHome)
  const dx=split?min(148,(W-10)/3):min(86,(W-14)/4),w=split?dx-8:dx*2-10
- pill('STAGES',-dx,y+79,w,openStages,w>=140)
+ pill('STAGES',-dx,y+79,w,openStages)
  if(split)pill('SECTORS',0,y+79,w,openSectors)
  const n=caseCount()
  rect(dx-w/2,y+60,w,44,'#461385',13,ink,5)
@@ -2132,7 +2138,7 @@ function loop(now){
  if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
  if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
  else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe())clock+=dt
- else if(mode==='sectors'&&cardPosition!==cardPage){
+ else if(mode==='sectors'&&!cardGesture?.dragging&&cardPosition!==cardPage){
   const delta=cardPage-cardPosition
   cardPosition+=Math.sign(delta)*min(abs(delta),dt*5)
   if(abs(cardPosition-cardPage)<.001)cardPosition=cardPage
