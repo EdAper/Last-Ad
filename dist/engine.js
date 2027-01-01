@@ -70,7 +70,7 @@ const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
     this.python=sector===60;this.cyber=sector>=46&&sector<=60
-    if(this.cyber)Object.assign(this,{drones:[],cores:[],emp:0,shieldHP:0,hacker:null})
+    if(this.cyber)Object.assign(this,{drones:[],cores:[],pulses:[],emp:0,shieldHP:0,hacker:null})
     this.guild=sector>=31&&sector<=45
     this.outlaw=sector===45
     this.sap=[];this.bardWave=0;this.shotReady=0
@@ -210,9 +210,24 @@ class Run {
     }else{
       this.fatalAt=this.time+15
       a.safe=lanes.filter(x=>x!==lane)[Math.floor(Math.random()*4)]
-      for(const x of lanes)if(x!==a.safe)shot(x,0,2,35)
+      for(const x of lanes)if(x!==a.safe)shot(x,0,1.5,35)
     }
     this.emit('pyWarn',type)
+  }
+  get pythonSpeed(){return .55**this.pulses.length}
+  // Convert attack-clock seconds to wall time, crossing each pulse expiry.
+  impactSeconds(left){
+    let work=Math.max(0,left)*this.warningScale,elapsed=0
+    for(let i=0;i<this.pulses.length;i++){
+      const rate=.55**(this.pulses.length-i),span=this.pulses[i]-elapsed
+      if(work<=span*rate)return elapsed+work/rate
+      work-=span*rate;elapsed+=span
+    }
+    return elapsed+work
+  }
+  pulseSlow(unit){
+    if(!(unit.empUntil>this.time))return 1
+    return this.python&&unit.firstPulseUntil>this.time?.92*.92:.92
   }
   pythonTick(dt){
     const b=this.boss,p=b.phase,q=this.pacePhase
@@ -220,7 +235,7 @@ class Run {
     this.droneGap=Math.max(0,this.droneGap-dt)
     this.pythonBooths(dt)
     if(this.over||this.choosing)return
-    const move=dt*(this.emp>0?.55:1),tempo=move/this.warningScale
+    const move=dt*this.pythonSpeed,tempo=move/this.warningScale
     const dest=[0,-1,0,1,-1,1][this.patrol%6],dx=dest-b.x
     b.x+=Math.sign(dx)*Math.min(Math.abs(dx),2.2*move*[0,1,1.2,1.45][q])
     if(b.x===dest&&(this.dwell-=move)<=0){this.dwell=2.4/[0,1,1.2,1.45][q];this.patrol++}
@@ -485,7 +500,7 @@ class Run {
     return this.enemySpeed*.044*factor*(this.python?(.905-.34)/(.905-.225):1)
   }
   get reinforcementHP(){
-    const hp=this.python?6100:this.outlaw?1125:Math.round(this.boss.max*.10)
+    const hp=this.python?1500:this.outlaw?1125:Math.round(this.boss.max*.10)
     return this.finalPick==='weaker2'?Math.round(hp*.9):hp
   }
   spawnTitan(){
@@ -849,9 +864,9 @@ class Run {
     this.emit('power',which)
     return true
   }
-  change(amount,x,z,fromGate=false){
+  change(amount,x,z,fromGate=false,titan=false){
     // Round incoming enemy damage up before applying Weaker Boss. Gates keep their printed value.
-    if(this.berserk&&!fromGate&&amount<0)amount=-Math.ceil(-amount*1.5)
+    if(this.berserk&&!titan&&!fromGate&&amount<0)amount=-Math.ceil(-amount*1.3)
     // Carry hundredths of a soldier between hits and across the phase change.
     if(amount<0&&this.perk==='weaker'){
       const loss=-amount*(this.finalPick==='weaker2'?60:75)+this.rounding
@@ -867,7 +882,7 @@ class Run {
   // Each lane resolves from the squad toward the horizon. Backup may cover
   // another lane, but it must clear that lane's guards to reach an archer.
   targets(lane){
-    const list=this.foes.filter(f=>!f.protectedSong&&!(f.upload>0)&&f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
+    const list=this.foes.filter(f=>!f.protectedSong&&!(f.upload>0)&&f.z>=-.02&&f.hp>0&&this.laneOf(f)===lane)
     if(this.boss&&(this.siege?Math.round(this.boss.x)===lane:!lane))list.push(this.boss)
     for(const a of this.archers)if(a.x===lane)list.push(a)
     const t=this.towers?.find(t=>t.x===lane)
@@ -893,11 +908,16 @@ class Run {
         if(!f.hp){
           this.cores=this.cores.filter(t=>t!==f)
           if(this.python)Object.assign(this.towers.find(t=>t.x===f.x),{mode:'offline',remaining:8})
+          if(this.python)this.pulses.push(3)
           this.emp=3;this.drones=[];this.releaseHack()
-          for(const unit of this.foes)if(unit.z>=0)unit.empUntil=this.time+3
-          if(this.boss)this.boss.empUntil=this.time+3
-          for(const gate of this.gates)gate.empUntil=this.time+3
-          if(this.weaponGate)this.weaponGate.empUntil=this.time+3
+          const pulse=unit=>{
+            if(this.python)unit.firstPulseUntil=unit.empUntil
+            unit.empUntil=this.time+3
+          }
+          for(const unit of this.foes)if(unit.z>=0)pulse(unit)
+          if(this.boss)pulse(this.boss)
+          for(const gate of this.gates)pulse(gate)
+          if(this.weaponGate)pulse(this.weaponGate)
           this.emit('emp',f)
         }
         break
@@ -918,7 +938,7 @@ class Run {
         if(!dmg)break
       }
       // A high damage volley cannot skip either snowman choice.
-      if(f.boss&&this.python&&this.emp)dmg=Math.round(dmg*(this.damageTime>0?1.2:1.25))
+      if(f.boss&&this.python&&this.pulses.length)dmg=Math.round(dmg*(1+this.pulses.length/(this.damageTime>0?5:4)))
       if(f.boss&&(this.outlaw||this.python)&&f.phase<3)dmg=Math.min(dmg,f.hp-f.max*(f.phase===1?.6:.3))
       if(f.boss&&this.blizzard&&f.phase<3)
         dmg=Math.min(dmg,f.hp-Math.floor(f.max/(f.phase===1?2:4)))
@@ -932,7 +952,7 @@ class Run {
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.melt(f)
-        if(f.boss&&this.cyber)this.emit('mechaDown')
+        if(f.boss&&this.cyber&&!this.python)this.emit('mechaDown')
         if(f.station&&this.python&&!this.archers.some(a=>a.x===f.x&&a.hp>0))this.emptyBooth(f.x)
         else if(f.station&&!this.archers.some(a=>a.x===f.x&&a.hp>0)){
           this.cores.push({core:true,exposedAt:this.time,x:f.x,z:f.z,max:180,hp:180})
@@ -941,14 +961,14 @@ class Run {
         if(f.role==='split'&&f.gen<2&&!this.emp){
           const gen=f.gen+1,hp=Math.ceil(f.unitHP*(gen===1?.2:.05))
           for(const d of [-1,1])this.foes.push({...f,gen,childSide:d,hp,max:hp,flash:0,
-            x:f.x*.78+d*(gen===1?.20:.112),seed:f.seed*2+d,cost:gen===1?3:1,
+            x:this.laneOf(f),spread:(gen===1?d*.19:f.spread+d*.095),seed:f.seed*2+d,cost:gen===1?3:1,
             speed:f.baseSpeed*(gen===1?.9:1.2),build:this.time+.32})
           this.emit(gen===1?'divide':'micro',f)
         }
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){
-          if(this.python){this.cores=[];this.archers=[];this.drones=[];this.attack=null}
+          if(this.python){this.deathAttack=this.attack;this.cores=[];this.archers=[];this.drones=[];this.attack=null}
           if(this.outlaw){
             if(this.cage){this.freed=this.cage.n;this.rescue()}
             this.archers=[];this.attack=null
@@ -1009,7 +1029,7 @@ class Run {
     const g=this.weaponGate
     if(!g)return
     g.flash=Math.max(0,g.flash-dt)
-    g.z+=.21*dt*(g.empUntil>this.time?.92:1)
+    g.z+=.21*dt*this.pulseSlow(g)
     if(g.z<1)return
     this.weaponGate=null
     if(g.hp>0||(!g.autoCatch&&Math.round(this.x)!==g.x)){
@@ -1283,7 +1303,10 @@ class Run {
   }
   cyberTick(dt){
     if(this.emp>0){
-      this.emp=Math.max(0,this.emp-dt)
+      if(this.python){
+        this.pulses=this.pulses.map(t=>t-dt).filter(t=>t>1e-8)
+        this.emp=this.pulses.at(-1)||0
+      }else this.emp=Math.max(0,this.emp-dt)
       if(!this.emp)this.emit('resumeGrid')
       return
     }
@@ -1392,7 +1415,7 @@ class Run {
       }
     }
     for(let g of this.gates){
-      g.z+=dt*.21*(g.empUntil>this.time?.92:1)
+      g.z+=dt*.21*this.pulseSlow(g)
       if(g.z>=1){
         const caught=Math.round(this.x)===g.x
         this.emit('arrival',{x:g.x,n:g.n,limit:g.limit,caught})
@@ -1408,13 +1431,13 @@ class Run {
     for(let f of this.foes){
       if(f.build>this.time)continue
       const ice=!this.emp&&this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
-      const stride=dt*f.speed*(f.empUntil>this.time?.92:1)*((ice||this.empowered(f))?laneHaste:1)
+      const stride=dt*f.speed*this.pulseSlow(f)*((ice||this.empowered(f))?laneHaste:1)
       if(f.titan){
         f.z=Math.min(front,f.z+stride)
         front=Math.max(.225,f.z-.14)
         if(f.z>=.905&&(f.cool-=dt)<=0){
           f.cool=1.4*this.warningScale;f.slam=.24
-          this.change(-16,0,1)
+          this.change(-16,0,1,false,true)
           if(this.over)return
         }
         continue
@@ -1444,7 +1467,7 @@ class Run {
         if(f.role==='bard')b.z=Math.min(b.z,f.z-.04)
       }
       if(b.z>=.91&&(b.cool-=dt)<=0){
-        this.change(-28,0,1);b.cool=.88;b.slam=.24
+        this.change(-28,0,1,false,true);b.cool=.88;b.slam=.24
         if(this.over)return
       }
     }

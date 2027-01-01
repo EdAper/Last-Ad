@@ -6,6 +6,7 @@ function artFile(name){
  return img
 }
 const sheets=[0,1,2,3].map(artFile)
+const veteranArt=artFile('veteran')
 const heroes=artFile('heroes'),caseArt=artFile('kukri')
 for(const n of suitSheets.slice(1))sheets.push(artFile('suit-'+n))
 let arrivals=[],rescues=[],slotNoticeUntil=0
@@ -658,7 +659,7 @@ function enemySize(f,home=false){
  return f.titan?min(104,edge(y)*.31)*(frozenRoad?clip(.64+(f.z-.225)*1.7,.64,1):1): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*(home?.13:.155))*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:f.role==='walker'||f.shield?1.24:1))
 }
 function enemy(f,home=false){
- const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
+ const y=floorY(f.z),x=laneX(f.x+(f.spread||0),y),b=f.boss||f.titan
  let size=enemySize(f,home)*(cyberRoad?botScale(f):1)
  if(cyberRoad){
   if(home&&(f.role==='split'||f.role==='slip'))size=min(size,edge(y)*.137)
@@ -1287,6 +1288,7 @@ function effectHud(){
  }
  if(run.damageTime>0)items.push({label:'+25% DMG  '+seconds(run.damageTime),color:yellow,
    width:180,pct:run.damageTime/4,bg:'#582a09'})
+ if(run.python)for(const left of run.pulses)items.push({label:'EMP +25%  '+seconds(left),color:'#72ffff',bg:'#053455',width:176,pct:left/3})
  if(run.sap.length){
   const sap=run.sap[0],left=sap.end-run.time
   items.push({label:'SAP −'+run.sap.length*10+'% FIRE  '+seconds(left),short:'SAP −'+run.sap.length*10+'%',color:'#ffcd47',bg:'#70330d',width:212,pct:left/sap.duration})
@@ -1801,7 +1803,11 @@ function siegeHud(y){
  const attack=run.outlaw&&run.attack
  const title=run.python?(run.attack?pythonNames[run.attack.type]:'Stage 60   PYTHON.EXE'):attack?({blast:'EXPLOSIVE ARROW',rob:'HIGHWAY ROBBERY',sweep:attack.shots[0].lane<0?'RAPID FIRE  >>>':'<<<  RAPID FIRE',burst:'TRIPLE THREAT'})[attack.type]:
    'Stage '+run.sector+(run.outlaw?'   ROBBIN’ HOOD':run.blizzard?'   SIR MELTS-A-LOT':'   ADMIRAL CLAW')
- text(title,0,y-14,min(19,W*.042),attack?yellow:snow,ink,4,.6)
+ if(run.python&&run.attack){
+  const span=min(W-143,226)
+  rect(-span/2,y-29,span,27,'#a30f37',9,'#ff8a85',2)
+  text(title,0,y-15,min(19,span/9.5),snow,ink,3,.6)
+ }else text(title,0,y-14,min(19,W*.042),attack?yellow:snow,ink,4,.6)
  const w=min(W-146,264)
  rect(-w/2-3,y+1,w+6,20,ink,8)
  const marks=run.outlaw||run.python?[0,.30,.60,1]:run.blizzard?[0,.25,.5,1]:[0,.5,1]
@@ -1830,7 +1836,7 @@ const impacts=[
  [2.54,30,-90,.73],[2.87,0,-49,1.65]
 ]
 function hasDrop(){return run.siege&&pendingSector?.clears&&!pendingSector.legacy}
-function victoryLength(){return run.siege?wreckDuration+(hasDrop()?dropDuration:0):fadeDuration}
+function victoryLength(){return run.siege?(run.python?pythonEnd:wreckDuration)+(hasDrop()?dropDuration:0):fadeDuration}
 function wreckPoint(){
  const b=run.boss,y=floorY(b.z),x=laneX(b.x,y)
  const size=min(.94,edge(y)*.193/51)*(1+.54*clip((b.z-.15)/.79,0,1))
@@ -1851,6 +1857,7 @@ function crash(power){
  beep(355,68,.12,.034*power,'sawtooth')
 }
 function wreckSounds(prev,t){
+ if(run.python)return pythonSounds(prev,t)
  for(const [time,x,y,power] of impacts)if(prev<time&&t>=time)crash(power)
  if(prev<wreckDuration&&t>=wreckDuration&&hasDrop())beep(175,780,.48,.06,'triangle')
 }
@@ -1923,7 +1930,7 @@ function clawWreck(t){
   if(age>=0&&age<1.12)at(x+dx*size,y+dy*size,size*power,()=>blast(age,power,i))
  }
 }
-function playfield(){
+function playfield(showBoss=true){
  const lane=round(run.x)
  const span=fiveRoad?.093:.154,center=lane*(fiveRoad?.193:.322)
  const a=edge(164),b=edge(base+35)
@@ -1938,9 +1945,10 @@ function playfield(){
  }
  if(run.cyber)cyberFloor()
  else if(run.trails.length)iceRoad()
+ if(run.python&&run.attack&&!fading)pyLanes(run.attack)
  if(run.siege){
   if(run.attack&&!fading&&!run.python)run.outlaw?hoodWarning(run.attack,false):dangerRoad(run.attack)
-  if(!fading&&run.boss.z<=.15)siegeRig()
+  if(showBoss&&!fading&&run.boss.z<=.15)siegeRig()
  }
  if(run.guild&&run.five){
   const y=floorY(run.towers[0].z),d=towerSize(y)
@@ -2003,7 +2011,7 @@ function playfield(){
  if(run.siege){
   const waiting=run.foes.filter(f=>f.titan&&f.z<=.226).length
   if(waiting>1)text('×'+waiting,23,floorY(.225)-15,16,yellow,ink,4,.5)
-  if(!fading&&run.boss.z>.15)siegeRig()
+  if(showBoss&&!fading&&run.boss.z>.15)siegeRig()
  }
  c.restore()
  if(fading){
@@ -2166,7 +2174,6 @@ function endShow(shop){
  receipt=null
  if(r.clears)rememberPage(min(sectorNames.length-1,r.i+1))
  goHome()
- if(shop){visitSkins();changeMode('perks');return}
  openSectors()
  if(!r.legacy&&r.clears&&r.n<stageLimit){
   carryStage={n:r.n+1,score:r.score}
@@ -2174,6 +2181,12 @@ function endShow(shop){
  }
  cardPage=cardPosition=sectorPage=min(sectorNames.length-1,r.i+Number(!!r.clears))
  previewSector=min(currentStage(),(sectorPage+1)*pageSize)
+ if(!r.legacy&&r.clears&&r.n===15)openReport(true)
+ if(!r.legacy&&(r.clears&&r.n===stageLimit||earnedRush||r.fires&&berserkWins.size===stageLimit))openReport()
+ if(shop){
+  if(mode!=='roadReport')goHome()
+  visitSkins();changeMode('perks')
+ }
 }
 function readingToken(){return receipt?.clears&&!receipt.legacy&&!receipt.read}
 function revealStart(){return receipt.i+1<sectorNames.length?2.5:3.6}
@@ -2219,9 +2232,9 @@ function advanceShow(dt){
 function tokenDrop(){
  const r=pendingSector
  if(!r?.clears||r.legacy||!run.siege)return
- const p=clip((victoryTime-wreckDuration)/dropDuration,0,1)
+ const p=clip((victoryTime-(run.python?pythonEnd:wreckDuration))/dropDuration,0,1)
  if(!p)return
- const {x,cy:y}=wreckPoint()
+ const {x,cy:y}=run.python?{x:0,cy:344}:wreckPoint()
  const target=(H+topGap-botGap)/2-100*showScale()
  const scale=showScale()
  at(x*(1-easeReveal(p)),y+(target-y)*p-105*sin(Math.PI*p),scale*(.1+.9*easeReveal(p)),()=>{
@@ -2375,7 +2388,7 @@ function paint(){
  if(mode==='cinema')return playCinema()
  if(mode==='settings'){controls=[];road(clock*.48);settingsPanel();sync();return}
  if(mode==='celebrate')return celebration()
- if(mode==='sectors')return sectorBrowser()
+ if(mode==='sectors'||mode==='roadReport')return sectorBrowser()
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
@@ -2459,12 +2472,16 @@ canvas.onpointercancel=e=>{sliderKey=null;if(pointer===e.pointerId){run.aim=roun
 window.addEventListener('keydown',e=>{
  if(e.repeat)return
  if(mode==='cinema'&&['Escape',' ','Enter'].includes(e.key)){e.preventDefault();finishCinema();return}
+ if(mode==='roadReport'){
+  if(e.target.tagName!=='BUTTON'&&['Enter','Escape',' '].includes(e.key)){e.preventDefault();closeReport()}
+  return
+ }
  if(mode==='settings'&&e.key==='Escape'){changeMode('home');return}
  if(mode==='sectors'&&['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){
   if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
   e.preventDefault()
   if(e.key.startsWith('Arrow'))stepCard(e.key==='ArrowRight'?1:-1)
-  else if(!currentCard(cardPage)&&!cardSlide&&!cardGesture)visitSector(cardPage)
+  else if(!cardSlide&&!cardGesture)currentCard(cardPage)?changeMode(returnMode):visitSector(cardPage)
   return
  }
  if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
@@ -2508,6 +2525,7 @@ function loop(now){
   victoryTime+=dt
   if(victoryTime>=victoryLength()){
    if(pendingSector)beginShow()
+   else if(earnedRush){goHome();openSectors();openReport();jingle(true)}
    else{changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
   }
  }else if(mode==='play'){
@@ -2522,7 +2540,7 @@ function loop(now){
   gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
-   if(run.over==='won')clearSector(run.sector,run.berserk,run.score)
+   if(run.over==='won')clearSector(run.sector,run.berserk,run.score,run)
    else loseSector(run)
    if(run.over==='won'){
     victoryTime=0;flash=0
@@ -2904,7 +2922,7 @@ function droneArt(){
  if(run.emp){
   const r=(3-run.emp)*900
   c.beginPath();c.arc(0,base-210,r,0,TAU);c.strokeStyle='#85ffff99';c.lineWidth=9;c.stroke()
-  text((run.python?'EMP +25%  ':'EMP  ')+run.emp.toFixed(1)+'s',0,base-115,18,'#77ffff',ink,5,.7)
+  if(!run.python)text('EMP  '+run.emp.toFixed(1)+'s',0,base-115,18,'#77ffff',ink,5,.7)
  }
  for(const d of run.drones){
   const a=d.age,p=clip(a/.36,0,1),exit=clip((a-1.55)/.55,0,1)
@@ -2985,12 +3003,12 @@ function pythonBoard(t,p,charge){
  line(neon,4,-43,0,0,7,43,0)
  poly(ink,-12,-8,12,-8,0,8);poly(neon,-7,-6,7,-6,0,3)
 }
-function snakeArt(x,y,k,t,phase,shift=0,fall=0){
+function snakeArt(x,y,k,t,phase,shift=0,attack=run.attack){
  const p=phase,neon=['','#63ff67','#ffb02b','#ff344c'][p],trim=['','#beff63','#fff479','#ff9771'][p]
  const dark='#0b1032',body=['','#058266','#bd451e','#822260'][p]
- const loop=run.attack?.type==='loop'?min(1,run.attack.age*3):0
+ const loop=attack?.type==='loop'?min(1,attack.age*3):0
  const transform=sin(shift*Math.PI),spread=p===1?0:1-shift
- const attack=run.attack,open=attack?(.5+.5*sin(t*14)):0
+ const open=attack?(.5+.5*sin(t*14)):0
  const hover=sin(t*4)*3
  at(x,y,k,()=>{
   c.translate(0,hover-14*transform)
@@ -3000,9 +3018,7 @@ function snakeArt(x,y,k,t,phase,shift=0,fall=0){
    const wide=spread*(22+loop*30)
    const xx=sin(u*10+t*.82)*(34+wide)*(1-loop)+sin(a)*80*loop
    const yy=-20-44*(1-u)*(1-u)-sin(u*9+t)*6-spread*35*u+loop*sin(2*a)*23
-   const r=16-u*9,drop=clip(fall*1.8-u*.72,0,1)
-   if(drop===1)continue
-   at(xx+drop*(i%2?1:-1)*i*7,yy+drop*drop*270,r/15,()=>{
+   at(xx,yy,(16-u*9)/15,()=>{
     if(i>12&&i%2)poly(goldPy(),-6,-7,1,-23,8,-7)
     oval(0,0,16,16,dark);oval(0,0,13,13,body)
     oval(-3,-4,10,8,neon)
@@ -3014,9 +3030,9 @@ function snakeArt(x,y,k,t,phase,shift=0,fall=0){
     }
    })
   }
-  if(fall<.55)at(0,fall*185,1,()=>{c.rotate(.045*sin(t*4)+fall*3);pythonBoard(t,p,spread)})
-  at(sin(t*3)*4,-64+sin(t*5)*3+fall*fall*173,1,()=>{
-   c.rotate(.055*sin(t*3)+fall*.5)
+  at(0,0,1,()=>{c.rotate(.045*sin(t*4));pythonBoard(t,p,spread)})
+  at(sin(t*3)*4,-64+sin(t*5)*3,1,()=>{
+   c.rotate(.055*sin(t*3))
    for(const d of [-1,1])at(0,0,d,()=>{
     poly(dark,13,-16,45,-35,40,-6,30,19,8,30)
     poly('#5947a3',18,-12,40,-28,33,0,19,18)
@@ -3050,7 +3066,7 @@ function snakeArt(x,y,k,t,phase,shift=0,fall=0){
    },1)
    oval(0,8,22,8,dark);oval(0,7,20,7,trim)
    for(const s of [-1,1])oval(7*s,6,2,2.8,dark)
-   if(run.boss.flash>0) sparkle(22,-22,8,snow)
+   if(!run.over&&run.boss.flash>0) sparkle(22,-22,8,snow)
   })
   if(transform>.01){
    for(let i=0;i<12;i++){
@@ -3065,7 +3081,7 @@ function pythonRig(b,x,y,k){
  const t=run.time+1.65*(b.phase-1-Number(run.choosing))-run.breakTime
  const change=run.breakTime/1.65
  const phase=b.phase-Number(run.choosing||change>.6)
- const lift=run.attack?.type==='fatal'?sin(min(1,run.attack.age/2)*Math.PI)*15:0
+ const lift=run.attack?.type==='fatal'?sin(min(1,run.attack.age/run.attack.shots[0].impact)*Math.PI)*15:0
  const s=min(1.04,max(.62,k),(y-topGap-86)/112)
  snakeArt(x,y-lift,s,t,phase,change)
  poly(yellow,x-7,y+18,x+7,y+18,x,y+10)
@@ -3074,40 +3090,65 @@ function pythonRig(b,x,y,k){
   text(b.phase===2?'HARDWARE UPGRADE':'OVERCLOCKED!',0,base-148,18,b.phase===2?yellow:'#ff6174',ink,3)
  }
 }
+// Draw hazard rails under units so even a four-lane hit leaves targets readable.
+function pyLanes(a){
+ const start=floorY(.31),end=base+27
+ for(let lane=-2;lane<=2;lane++){
+  const safe=a.type==='fatal'&&lane===a.safe
+  const h=a.shots.find(h=>h.lane===lane&&!h.done&&a.age>=h.warn)
+  if(!safe&&!h)continue
+  const close=!safe&&run.impactSeconds(h.impact-a.age)<.36
+  const color=safe?'#30ff99':close?'#ff2841':'#ff3556'
+  const x=(d,y)=>laneX(lane+d*.46,y)
+  poly(grad(start,end-start,color+'09',color+'35',color+(close?'99':'5a')),x(-1,start),start,x(1,start),start,x(1,end),end,x(-1,end),end)
+  for(const d of [-1,1]){
+   line(color+'55',8,x(d,start),start,x(d,end),end)
+   line(safe?'#6affaf':close?'#ffbbb3':'#ff4c5b',2.5,x(d,start),start,x(d,end),end)
+  }
+ }
+}
 function pythonWarning(a){
  const y=floorY(run.boss.z)-37,ox=laneX(a.from,floorY(run.boss.z))
  const fatal=a.type==='fatal',fork=a.type==='fork',splitY=y+(base-y)*.43
+ const mid=laneX(a.middle||0,splitY)
  if(fork){
-  const mx=laneX(a.middle,splitY)
-  line('#ffd658',2,ox,y,mx,splitY)
-  if(a.age<a.shots[0].impact*.5){
-   const q=a.age*2/a.shots[0].impact
-   oval(ox+(mx-ox)*q,y+(splitY-y)*q,10,10,yellow,ink,3)
-  }
+  line(ink,7,ox,y,mid,splitY);line(yellow,3.5,ox,y,mid,splitY)
+  const u=min(1,a.age*2/a.shots[0].impact)
+  oval(ox+(mid-ox)*u,y+(splitY-y)*u,9,9,yellow)
  }
- if(fatal){
-  const x=laneX(a.safe,base)
-  line('#6affab',4,laneX(a.safe,y),y,x,base)
-  rect(x-24,base-101,48,23,'#053442',6,'#5cff98',2)
-  text('SAFE',x,base-89,14,'#86ffac',ink,2)
- }
+ const seen=new Set(),badges=[]
  for(const h of a.shots){
   if(a.age<h.warn||a.age>h.impact+.16)continue
-  const x=laneX(h.lane,base),sy=fork?splitY:y,sx=fork?laneX(a.middle,splitY):fatal?laneX(h.lane,y):ox
-  const q=clip((a.age-h.warn)/(h.impact-h.warn),0,1),col=fork?'#ffb239':a.type==='syntax'?'#7eff54':'#ff4a64'
-  if(h.done){line('#fff4a9',fatal?12:4,sx,sy,x,base);continue}
-  line(col,2,sx,sy,x,base)
-  rect(x-21,base-38,42,8,ink,4)
-  rect(x-19,base-36,38*q,4,col,2)
-  text('!',x,base-54,23,col,ink,4)
+  const x=laneX(h.lane,base),sy=fork?splitY:y,sx=fork?mid:fatal?laneX(h.lane,y):ox
+  if(h.done){line('#ff394caa',fatal?23:10,sx,sy,x,base);line('#fff5cf',fatal?9:4,sx,sy,x,base);continue}
+  if(seen.has(h.lane))continue
+  seen.add(h.lane);badges.push(h)
+  const q=clip((a.age-h.warn)/(h.impact-h.warn),0,1)
+  line('#220827cc',6,sx,sy,x,base);line(fork?'#ffb934':'#ff5358',3,sx,sy,x,base)
   if(!fatal&&(!fork||q>.5)){
    const u=fork?q*2-1:clip(1-(h.impact-a.age)/.49,0,1)
-   at(sx+(x-sx)*u,sy+(base-sy)*u,.68+.47*u,()=>{
-    oval(0,0,13,13,col+'55');oval(0,0,9,9,ink,col,3)
-    text(a.type==='loop'?'∞':fork?'Y':String(floor(a.age*12)%2),0,0,13,snow)
+   at(sx+(x-sx)*u,sy+(base-sy)*u,.76+.5*u,()=>{
+    oval(0,0,16,16,'#ff303c88');oval(0,0,12,12,fork?yellow:a.type==='loop'?'#ff466d':'#85ff53')
+    oval(0,0,9,9,ink);text(a.type==='loop'?'∞':fork?'Y':String(floor(a.age*12)%2),0,0,14,snow)
    })
   }
  }
+ const by=base-90,scale=min(1,edge(by)*.193/70)
+ if(fatal)at(laneX(a.safe,by),by,scale,()=>{
+  rect(-31,-25,62,51,'#04362f',11,'#67ffac',3)
+  line('#84ffbd',5,-10,-11,-3,-4,11,-18)
+  text('SAFE',0,11,17,'#adffd0',ink,3)
+ })
+ for(const h of badges)at(laneX(h.lane,by),by,scale,()=>{
+  const left=run.impactSeconds(h.impact-a.age),q=1-(h.impact-a.age)/(h.impact-h.warn)
+  const urgent=left<.36
+  rect(-31,-25,62,52,urgent?'#b21631':'#290d24',10,ink,6)
+  rect(-31,-25,62,52,urgent?'#b21631':'#290d24',10,urgent?'#ffed94':'#ff525a',3)
+  text('!',-20,-7,23,yellow,ink,3,1)
+  text((Math.ceil(left*10)/10).toFixed(1)+'s',7,-6,16,snow,ink,2,.45)
+  rect(-26,8,52,12,'#070921',4,'#fff8ea',1.5)
+  if(q>0)rect(-25,9,50*q,10,urgent?yellow:'#ff4055',3)
+ })
 }
 function allyDrone(x,y,k){
  at(x,y,k,()=>{
@@ -3199,16 +3240,43 @@ function bossIntro(){
 }
 function finishCinema(){
  if(mode!=='cinema')return
- rememberLesson('bossIntro'+run.sector)
+ introLayer=null;rememberLesson('bossIntro'+run.sector)
  beginWave()
+}
+// Composite the real opening frame behind the moving character. Drawing to
+// a layer lets particles and the HUD set alpha without breaking the reveal.
+let introLayer
+function revealBattle(alpha){
+ if(!introLayer)introLayer=document.createElement('canvas')
+ if(introLayer.width!==canvas.width||introLayer.height!==canvas.height){
+  introLayer.width=canvas.width;introLayer.height=canvas.height
+ }
+ const main=c
+ try{
+  c=introLayer.getContext('2d')
+  c.setTransform(D,0,0,D,W/2*D,0);c.lineJoin='round'
+  c.clearRect(-W/2,0,W,H)
+  playfield(false);hud()
+  const x=min(W/2-37,414),y=topGap+43
+  roundButton('sound',x,y,toggleSound);roundButton('pause',-x,y,pause)
+ }finally{c=main;controls=[]}
+ c.save();c.globalAlpha=alpha;c.drawImage(introLayer,-W/2,0,W,H);c.restore()
 }
 function playCinema(){
  controls=[];base=641-botGap*.97
- const t=cinemaTime,p=easeReveal((t-1.28)/1.95),title=easeReveal((t-3.06)/.42),out=easeReveal((t-4.6)/.9)
+ // Hold the actual first gameplay frame for the final beat, before simulation starts.
+ if(cinemaTime>=5.36){
+  road(run.time);playfield();hud()
+  const x=min(W/2-37,414),y=topGap+43
+  roundButton('sound',x,y,toggleSound);roundButton('pause',-x,y,pause)
+  controls=[];sync();return
+ }
+ const t=cinemaTime,p=easeReveal((t-1.28)/1.95),title=easeReveal((t-3.06)/.42),out=easeReveal((t-4.18)/1.18)
  const s=run.sector,py=s===60,accent=py?'#7dff92':s===45?'#ffda55':s===30?'#70efff':'#ff9367'
  const b=run.boss,k=min(2.2,(W-30)/(py?156:180)),cx=(1-out)*(s===45?-W*.58*(1-p):py?W*.56*(1-p):0)
  const cy=(1-out)*(435+(s===30?-490:s===15?305:85)*(1-p)-sin(p*Math.PI)*86)+out*floorY(b.z)
- road(clock*.2)
+ road(run.time)
+ if(t>4.13)revealBattle(easeReveal((t-4.13)/1.23))
  rect(-W/2,0,W,H,'rgba(3,6,33,'+((py?.85:.54)*(1-out))+')')
  c.save();c.globalAlpha=1-out
  for(let i=0;i<40;i++){
@@ -3225,11 +3293,11 @@ function playCinema(){
  }
  if(t>1.28){
   c.save();c.globalAlpha=min(1,p*4)
-  c.translate(cx,cy);c.scale(k*(1-out)+.85*out,k*(1-out)+.85*out)
-  if(py){c.rotate(p*TAU);snakeArt(0,0,1,t,1)}
-  else if(s===30){c.rotate(-.27*(1-p));c.translate(0,-340);snowBoss(b,0,340,1.08)}
-  else if(s===45){c.rotate(-.6*(1-p));hood(b,0,0,1)}
-  else{c.translate(0,-floorY(b.z));siegeRig()}
+  // Use the identical pose, origin, perspective and animation clock as play.
+  const by=floorY(b.z),bx=laneX(b.x,by),scale=1+(k/(py?.85:s===30?.76:s===45?.91:1)-1)*(1-out)
+  c.translate(cx+bx*out,cy);c.scale(scale,scale)
+  c.rotate((py?TAU:s===30?.27:s===45?.6:0)*(p-1))
+  c.translate(-bx,-by);siegeRig()
   c.restore()
  }
  if(t>2.55&&t<3.65){
@@ -3244,37 +3312,103 @@ function playCinema(){
   text(campaign[s][0].toUpperCase(),0,y+58,min(30,w*.082),yellow,ink,4,.6)
   c.restore()
  }
- pill('Skip',0,699-botGap,132,finishCinema)
+ c.save();c.globalAlpha=1-easeReveal((t-4.05)/.48)
+ pill('Skip',0,699-botGap,132,finishCinema);c.restore()
  sync()
 }
+const pythonEnd=6.05,shorts=[[.44,-43,-31],[.78,39,-50],[1.1,0,3]]
+function pythonSounds(prev,t){
+ const cue=at=>prev<at&&t>=at
+ if(cue(.01))beep(180,1150,1.42,.065,'triangle')
+ for(const [at] of shorts)if(cue(at)){
+  beep(1850,92,.19,.037,'sawtooth')
+  for(let j=0;j<5;j++)beep(2300-j*267,351,.046,.022,'square',.024*j)
+ }
+ if(cue(1.42)){
+  for(let i=0;i<20;i++)beep(1600-57*i,350+i*32,.052,.015,'square',i*.048)
+  beep(420,31,.73,.16,'sine');beep(1630,43,.57,.055,'triangle')
+  for(let i=0;i<12;i++)beep(2100-i*141,92,.084,.024,'square',i*.034)
+ }
+ if(cue(2.83)){beep(619,622,.11,.06,'triangle');beep(380,343,.34,.075,'triangle',.115)}
+ if(cue(pythonEnd)&&hasDrop())beep(175,780,.48,.06,'triangle')
+}
 function pythonWreck(t){
- const x=laneX(run.boss.x,floorY(.14)),k=min(1.35,W/290)
- if(t<1.28){
-  snakeArt(x,240,k,t,1+floor(t*11)%3,0,t/1.28)
-  for(let i=0;i<24;i++)sparkle(x+sin(i*8)*105*t,220+cos(i)*60+t*t*144,5,i%2?'#63ffff':yellow)
- }else if(t<2.62){
-  rect(-154,261,308,115,'#0b0d33',12,'#ff567e',3)
-  text('Python.exe has stopped working.',0,289,15,snow)
-  rect(-126,311,252,10,'#402154',5)
-  rect(-126,311,252*clip((t-1.28)/.78,0,1),10,'#75ffbf',5)
-  text(t<2.12?'Searching for a solution…':'No solution found.',0,346,16,yellow)
- }else if(t<4){
-  const u=t-2.62
-  for(let i=0;i<24;i++)sparkle(sin(i)*u*310,370+cos(i)*u*200,6*max(0,1-u*2),yellow)
-  at(W*max(0,u-.84)**2*3,385,1,()=>{
-   at(-W*max(0,.66-u)*2,0,.55,()=>pythonBoard(t,1,0))
-   for(let i=12;i>=0;i--)oval(-2*i,-29+i*1.9+sin(i*.6)*5,7,7,'#36b548')
-   oval(0,-30,19,14,'#89ea4d',ink,2)
-   rect(-21+sin(t*10)*3,-39,42,14,ink,5)
-   line('#7efcff',3,3,-30,10,-37)
-   line('#ff5678',3,1,-19,3,-14+sin(t*24)*3)
+ if(t>=pythonEnd)return
+ const b=run.boss,y0=floorY(b.z),x0=laneX(b.x,y0)
+ const k0=min(1.04,max(.62,min(.94,edge(y0)*.193/51)),(y0-topGap-86)/112)
+ const u=easeReveal(t/1.06),k=k0+(min(1.64,W/213)-k0)*u
+ const x=x0*(1-u),y=y0+(389-y0)*u
+ const end=easeReveal((t-5.7)/.35)
+ c.save();c.globalAlpha=easeReveal(t/.95)*(1-end)
+ rect(-W/2,0,W,H,'#030923af');c.restore()
+ if(t<2.7)at(x,y,k,()=>{
+  const age=run.time+3.3+t*.7
+  if(t<.68)snakeArt(0,0,1,age,3,0,run.deathAttack)
+  else{
+   // Sample only opaque cells of the actual pose. Delete from the board up,
+   // letting broken scan lines drift sideways before the last squares fade.
+   const sheet=pythonWreck.sheet??=document.createElement('canvas')
+   if(sheet.width!==448){sheet.width=448;sheet.height=320}
+   const main=c
+   try{
+    c=sheet.getContext('2d',{willReadFrequently:true})
+    c.setTransform(2,0,0,2,224,248);c.clearRect(-112,-124,224,160)
+    snakeArt(0,0,1,age,3,0,run.deathAttack)
+   }finally{c=main}
+   const mask=sheet.getContext('2d').getImageData(0,0,448,320).data
+   const frame=floor(t*16)
+   for(let row=0;row<32;row++){
+    const yy=row*5-124
+    const roll=sin(row*57+frame*17)
+    const slip=abs(roll)>.91?roll*9:0
+    for(let col=0;col<45;col++){
+     const xx=col*5-112,index=row*45+col
+     const seed=.5+.5*sin(index*743.7)
+     const lag=.85+(31-row)*.042+seed*.29
+     const d=t-lag
+     if(d>.29)continue
+     const sx=col*10,sy=row*10
+     if(d<-.07){
+      c.drawImage(sheet,sx,sy,10,10,xx+slip,yy,5.15,5.15)
+      continue
+     }
+     const px=4*((sy+5)*448+min(447,sx+5))
+     if(mask[px+3]<36)continue
+     const u=clip(d/.29,0,1),dir=sin(index*121)>0?1:-1
+     const color=index%3===0?'#ff477b':index%3===1?'#52feff':'#f6ffff'
+     c.globalAlpha=1-u
+     rect(xx+slip+dir*u*(22+62*seed),yy-u*seed*14,5+(1-u)*abs(roll)*6,4.5,color)
+     c.globalAlpha=1
+    }
+   }
+  }
+  for(const [start,dx,dy] of shorts){
+   const a=(t-start)/.31
+   if(a<=0||a>=1)continue
+   sparkle(dx,dy,16*(1-a),'#afffff')
+  }
+ })
+ const show=easeReveal((t-2.7)/.22)
+ if(show>0){
+  c.save();c.globalAlpha=show*(1-end)
+  at(0,344+14*(1-show),min(1.32,(W-24)/334),()=>{
+   rect(-162,-97,324,202,'#050828',20,ink,8)
+   rect(-162,-101,324,200,grad(-101,200,'#231543','#081436'),20,'#65fcff',3)
+   for(let j=0;j<3;j++)oval(-140+14*j,-83,4,4,['#ff506f',yellow,'#44ffc2'][j])
+   text('PYTHON.EXE',0,-83,13,'#acfeff',ink,2)
+   line('#425896',2,-160,-66,160,-66)
+   text('404:',0,-15,77,'#c92166',ink,6,2)
+   text('404:',0,-20,77,'#ffdb47',ink,6,2)
+   text('BOSS NOT FOUND!',0,41,28,snow,ink,5,.9)
+   for(const d of [-1,1])line('#5cfaff',3,d*84,77,d*124,77)
+   text('OFFLINE',0,77,14,'#ff7896',ink,2)
   })
-  text('404: BOSS NOT FOUND!',0,269,min(32,W/14),yellow,ink,6,.5)
+  c.restore()
  }
 }
 
 if(pendingSector)beginShow(true)
-Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
+Promise.all([...[...sheets,heroes,caseArt,veteranArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
  resize();document.querySelector('#loading').remove();requestAnimationFrame(loop)
 }).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Last Ad';loading.onclick=()=>location.reload()})
 

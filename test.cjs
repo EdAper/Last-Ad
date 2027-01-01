@@ -1515,7 +1515,7 @@ for(let n=1;n<=44;n++)for(const hard of [false,true]){
  r.change(-8,0,1,true)
  r.change(-3,0,1)
  r.change(-16,0,1)
- assert.equal(r.count,start+92-(hard?29:19))
+ assert.equal(r.count,start+92-(hard?25:19))
 }
 {
  const r=new Run(15)
@@ -1524,7 +1524,7 @@ for(let n=1;n<=44;n++)for(const hard of [false,true]){
  r.change(-5,0,1)
  assert.equal(r.count,14)
 }
-console.log('Passed 1.5x enemy damage, Weaker Boss, rounding and gate values.')
+console.log('Passed 1.3x enemy damage, Weaker Boss, rounding and gate values.')
 
 // The old season paid Sector 1 already. Sector 2 is only partially mastered.
 data.clear()
@@ -1670,7 +1670,7 @@ for(const hard of [true,false])for(const first of ['gates','weaker']){
   assert(r.choosePerk(first))
   r.count=200;r.robbery(-2)
   assert.equal(r.cage.n,30);r.rescue()
-  assert.equal(r.count,200-Math.ceil((hard?21:14)*(first==='weaker'?.75:1)))
+  assert.equal(r.count,200-Math.ceil((hard?19:14)*(first==='weaker'?.75:1)))
   r.strike([r.boss],99999)
   assert.equal(r.boss.hp,4500);assert(r.choosing)
   for(const removed of ['overload','weaker','gates',first==='gates'?'weaker2':'gates2']){
@@ -1824,7 +1824,7 @@ for(const phase of [2,3])for(const hard of [false,true]){
  assert.equal(r.attack.type,'rob')
  assert.equal(r.attack.shots[0].impact,phase===2?1:.75)
  r.robbery(0)
- const damage=Math.ceil((phase===2?7:10)*(hard?1.5:1))
+ const damage=Math.ceil((phase===2?7:10)*(hard?1.3:1))
  assert.equal(r.cage.n,phase===2?15:20)
  assert.equal(r.cage.max,phase===2?450:600)
  assert.equal(r.count,100-damage-r.cage.n)
@@ -2104,3 +2104,92 @@ assert(test('coins===300&&perkTokens===1&&caseCount()===2'))
 test('clearSector(60)')
 assert(test('perkTokens===1&&caseCount()===2'))
 console.log('Passed Python attacks, upgrades, EMP, Root Access and campaign rewards.')
+// Splits keep one logical lane, including both signed side lanes of the finale.
+for(const stage of [46,50,60])for(const lane of stage===60?[-1,0,1]:[0]){
+ const r=isolated(stage)
+ r.addGuard({x:lane,z:.61,hp:80,speed:.18,cost:3,seed:5},'split')
+ for(let gen=0;gen<2;gen++){
+  for(const bot of r.foes.slice())r.strike([bot],99999)
+  assert.equal(r.foes.length,2**(gen+1))
+  for(const child of r.foes){
+   assert.equal(child.x,lane)
+   assert(Math.abs(child.spread)<.31)
+   assert(r.targets(lane).includes(child))
+   for(const other of [lane-1,lane+1])assert(!r.targets(other).includes(child))
+  }
+ }
+}
+for(const hard of [false,true]){
+ const r=isolated(40);r.startSquad(hard);r.count=100
+ r.boss={x:0,z:.91,hp:9999,max:9999,boss:true,cool:0}
+ r.shot=100;r.advance(.01);assert.equal(r.count,72)
+ const b=isolated(60);b.startSquad(hard);b.count=100
+ const titan=b.spawnTitan();titan.z=.905;titan.cool=0
+ b.shot=100;b.advance(.01);assert.equal(b.count,84)
+ b.change(-10,0,1);assert.equal(b.count,hard?71:74)
+}
+console.log('Passed Splitterbot lane inheritance and both kinds of Titan slam.')
+{
+ const r=isolated(60)
+ assert.equal(r.reinforcementHP,1500)
+ for(const a of r.archers.slice())r.strike([a],9999)
+ r.strike([r.cores[0]],180)
+ r.cyberTick(1)
+ r.strike([r.cores[0]],180)
+ assert.deepEqual(r.pulses,[2,3])
+ assert(Math.abs(r.pythonSpeed-.3025)<1e-8)
+ assert(Math.abs(r.impactSeconds(2)-3.845)<1e-8)
+ const hp=r.boss.hp
+ r.strike([r.boss],100);assert.equal(hp-r.boss.hp,150)
+ r.damageTime=4;r.strike([r.boss],125);assert.equal(hp-r.boss.hp,325)
+ r.cyberTick(2)
+ assert.deepEqual(r.pulses,[1]);assert.equal(r.pythonSpeed,.55)
+ r.damageTime=0;r.strike([r.boss],100);assert.equal(hp-r.boss.hp,450)
+ r.cyberTick(1);assert.equal(r.pythonSpeed,1);assert.equal(r.emp,0)
+ r.strike([r.boss],100);assert.equal(hp-r.boss.hp,550)
+}
+console.log('Passed independent EMP clocks, damage gate overlap, warning time and Python Titan HP.')
+// A Pure mark requires the actual winning run, never an inferred old loadout.
+data=new Map();test=load()
+test('unlock(5);clearSector(5,true)')
+assert(test('!pureWins.size&&berserkWins.has(5)'))
+function tryPure(n,options=''){
+ test('start('+n+',0,true);deploy();finishCinema();if(mode==="lesson")leaveLesson();'+options+';run.over="won";loop(last+16)')
+}
+tryPure(1,'run.permaRush=true')
+tryPure(2,'run.extraTroops=5')
+tryPure(3,'run.perks.add("sale")')
+assert(test('!pureWins.size'))
+tryPure(5,'run.rush=2;run.backup=3')
+assert(test('pureWins.has(5)&&!newBadge&&newPure'))
+tryPure(5)
+assert(test('pureWins.size===1&&!newPure'))
+test=load()
+assert(test('pureWins.has(5)&&!rushMastered()'))
+test('unlock(15);clearSector(15);beginShow();advanceShow(4);continueToken();advanceShow(8);endShow(false)')
+assert(test('mode==="roadReport"&&reportIntro&&pureWins.has(5)'))
+test('closeReport();unlock(60);clearSector(60);beginShow();advanceShow(4);continueToken();advanceShow(8);endShow(false)')
+assert(test('mode==="roadReport"&&!reportIntro&&cardPage===3&&currentCard(3)'))
+test('closeReport()')
+for(let i=1;i<=60;i++)if(i!==2)tryPure(i)
+assert(test('pureWins.size===59&&!rushMastered()&&roadStats().pct===99'))
+tryPure(2)
+assert(test('earnedRush&&rushMastered()&&roadStats().pct===100'))
+test=load()
+assert(test('pureWins.size===60&&rushMastered()'))
+for(const n of [1,15,22,42,60]){
+ test('start('+n+')')
+ assert(test('!selection.rush&&rushPrice()===0'))
+ assert(test('toggleBoost("rush");totalCost()===0&&selection.rush'))
+ const balance=test('coins')
+ test('deploy();finishCinema()')
+ assert(test('run.permaRush&&coins==='+balance))
+}
+{
+ const r=isolated(60)
+ r.boss.phase=3;r.pythonAttack('fatal')
+ assert(r.attack.shots.length===4&&r.attack.shots.every(h=>h.impact===1.5))
+ assert.equal(r.impactSeconds(1.5),1.5)
+ r.perk='weaker';assert.equal(r.impactSeconds(1.5),2)
+}
+console.log('Passed Pure Berserk qualification, replay, persistence, free Rush, campaign report and Fatal Error.')

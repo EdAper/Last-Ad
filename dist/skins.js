@@ -19,7 +19,8 @@ let owned=[0],equipped=0,preview=0,lockerFrom='home',revealAt=0,award=false,lock
 const refunds=[0,10,20,40,100,500],prices=[0,30,60,120,300,1500]
 // Track the badge rules separately from the wallet format and lifetime payouts.
 const berserkSeason=2
-let berserkWins=new Set(),newBadge=false
+let berserkWins=new Set(),newBadge=false,pureWins=new Set(),newPure=false,earnedRush=false
+const rushMastered=()=>rewarded.has('pureRush60')
 let coins=0,cases=0,losses={},duplicate=0,confirmSkin=-1
 const perkCatalog=[
  ['gate','Double Gate','The +1 gate gives +2 troops.','#5ce7ff'],
@@ -139,6 +140,7 @@ function readSuits(){
    cases=max(0,unlocked-owned.length)
   }else{
    berserkWins=new Set(Array.isArray(state.berserkWins)?state.berserkWins.filter(n=>Number.isSafeInteger(n)&&n>0):[])
+   pureWins=new Set((Array.isArray(state.pureWins)?state.pureWins:[]).filter(n=>n>=1&&n<=stageLimit&&berserkWins.has(n)&&Number.isInteger(n)))
    coins=state.coins;cases=state.cases;losses=state.losses
   }
   if(!state.rewarded){
@@ -164,7 +166,7 @@ function readSuits(){
   // Complete legacy wallet credits before retiring badges from the previous rules.
   const resetBadges=state.berserkSeason!==berserkSeason
   if(resetBadges){
-   berserkWins.clear()
+   berserkWins.clear();pureWins.clear()
    if(pendingSector&&!pendingSector.legacy&&(pendingSector.fires||pendingSector.masteryTokens)){
     pendingSector=pendingSector.clears?{...pendingSector,fires:0,masteryTokens:0}:null
    }
@@ -174,7 +176,7 @@ function readSuits(){
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,berserkSeason,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,berserkSeason,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins],pureWins:[...pureWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -194,12 +196,18 @@ function completesBerserk(n,on){
  const i=floor((n-1)/pageSize)
  return on&&!berserkWins.has(n)&&sectorStats(i).badges===pageSize-1&&!rewarded.has('fire'+i)
 }
-function clearSector(n,berserk=false,score=0){
+function clearSector(n,berserk=false,score=0,attempt=null){
  readProgress();refreshWallet()
  lastWinCoins=winCoins(n,berserk)
  const i=floor((n-1)/pageSize),mastered=completesBerserk(n,berserk)
  newBadge=berserk&&!berserkWins.has(n)
  if(berserk)berserkWins.add(n)
+ // Only a completed real attempt can certify the loadout. Never infer it from badges.
+ newPure=!!(berserk&&attempt?.berserk&&attempt.sector===n&&attempt.over==='won'&&
+   !attempt.perks.size&&!attempt.permaRush&&!attempt.extraTroops&&!pureWins.has(n))
+ if(newPure)pureWins.add(n)
+ earnedRush=newPure&&pureWins.size===stageLimit&&!rushMastered()
+ if(earnedRush)rewarded.add('pureRush60')
  lastTokens=Number(n===unlocked&&n%15===0)
  perkTokens+=lastTokens
  lastCases=winCases(n,berserk)
