@@ -796,14 +796,14 @@ function attract(){
  else if(inset<.025)pair(.31,.105)
  pair(.34,(guildRoad?.21:.195)+inset)
  gate(-1,.26+inset,'mod',showcaseNumber)
- const hp=weaponGateHP(9,activePerks.has('weapons'))
+ const hp=weaponGateHP(9,equippedPerks().has('weapons'))
  weaponPickup({x:1,z:.26+inset,weapon:showcaseWeapons[showcaseIndex],hp,max:hp})
  enemy({x:0,z:.296+inset,role:cyberRoad?'hack':guildRoad?'bard':'summoner',seed:4,calls:1,cast:.52+.51*sin(clock*4)},true)
  pair(cyberRoad?.24:.252,.389+inset*.72,cyberRoad?'grunt':guildRoad?'sap':'summoned')
  enemy({x:0,z:(cyberRoad?.466:.462)+inset*.55,seed:6,role:cyberRoad?'slip':guildRoad?'sap':'grunt'},true)
  pair(cyberRoad?.23:.29,(cyberRoad?.563:.544)+inset*.35,cyberRoad?'slip':guildRoad?'grunt':frozenRoad?'walker':'runner')
  pair(.244,(cyberRoad?.684:.697)+inset*.2,cyberRoad?'split':frozenRoad?'shard':'heavy')
- gate(-1,.585,'farm',activePerks.has('gate')?2:1,floor(clock*3)%5)
+ gate(-1,.585,'farm',equippedPerks().has('gate')?2:1,floor(clock*3)%5)
  gate(1,.585,'lock',99,1000)
  let k=min(1,roadSize/430)
  for(let i=-1;i<=1;i++)for(let j=0;j<3;j++){
@@ -912,6 +912,10 @@ function emit(kind,v){
  }
  if(kind==='chill'){beep(1560,360,.34,.046);return}
  if(kind==='snowshot'){beep(v.ram?124:520,54,.54,.087,'triangle');beep(790,134,.38,.04);return}
+ if(kind==='laserStart'){
+  pickupChime();beep(160,1470,.45,.065,'triangle');flash=.15
+  return
+ }
  if(kind==='weapon'){
   pickupChime();arrivals.push({...v,at:run.time,caught:true})
   return
@@ -969,9 +973,9 @@ function emit(kind,v){
  }else if(kind==='shot'){
   flash=.083
   const yy=floorY(v.z),to=laneX(v.x,yy),from=laneX(run.x,base),sz=min(1,roadSize/440)
-  if(v.weapon==='laser'){
+  if(v.weapon==='laser'||v.laserMode){
    const stop=186
-   bursts.push({x:from,y:base-65,tx:laneX(v.lane,stop),ty:stop-31,t:0,s:sz,weapon:v.weapon})
+   bursts.push({x:from,y:base-65,tx:laneX(v.lane,stop),ty:stop-31,t:0,s:sz,weapon:v.weapon,lane:v.lane,laserMode:v.laserMode})
   }else if(v.weapon){
    const spread=v.weapon==='shotgun',n=spread?11:3
    for(let i=0;i<n;i++){
@@ -1227,6 +1231,7 @@ const arsenal={
  shotgun:{name:'SHOTGUN',short:'SHOTGUN',color:'#ff99ce',dark:'#c51b72'}
 }
 const showcaseWeapons=Object.keys(arsenal)
+arsenal.mega={name:'MEGA LASER',short:'MEGA',color:'#8dffaf',dark:'#00847b'}
 let showcaseIndex=floor(Math.random()*showcaseWeapons.length)
 function weaponIcon(id,x,y,k){
  const a=arsenal[id]
@@ -1234,7 +1239,7 @@ function weaponIcon(id,x,y,k){
   c.rotate(-.22)
   rect(-16,0,10,15,'#2a4160',3,ink,4)
   rect(-27,-9,30,17,grad(-9,17,'#fff','#9eabce','#384869'),4,ink,4)
-  if(id==='laser'){
+  if(id==='laser'||id==='mega'){
    rect(-6,-8,27,15,a.color,4,ink,4)
    rect(17,-11,7,21,'#408bc6',2,ink,3)
    for(let j=0;j<3;j++)rect(-4+7*j,-7,3,13,'#0983c5',1)
@@ -1252,19 +1257,81 @@ function weaponIcon(id,x,y,k){
  })
 }
 function weaponScale(y){return clip(edge(y)*(fiveRoad?.00196:.00305),.56,1.05)}
+// Each upgrade previews its firing pattern inside the gate.
+function beamEmblem(id,hud=false){
+ const rapid=id==='minigun',fan=id==='shotgun',a=arsenal[id]
+ const dark='#090d31',glow=a.color,mid=a.dark,t=hud?1.5:clock*5
+ const beam=(x,y,X,Y,w=7)=>{
+  line(mid,w+3,x,y,X,Y);line(glow,w,x,y,X,Y);line(snow,w*.4,x,y,X,Y)
+ }
+ if(rapid){
+  for(let j=-1;j<=1;j++){
+   const y=-48+j*10
+   rect(-29,y-5,36,10,'#8e411b',3,dark,3)
+   beam(-18,y,16,y,4)
+   const x=20+((t*9+j*5)%12+12)%12
+   beam(x-6,y,x,y,3)
+  }
+  for(const x of [-26,2])rect(x,-64,7,32,grad(-64,32,snow,glow,mid),2,dark,2)
+ }else if(fan){
+  for(const j of [-1,0,1])beam(0,-37,j*31,j?-60:-69,j?4:8)
+  poly(dark,-21,-34,-11,-53,11,-53,21,-34)
+  poly(glow,-15,-35,-8,-49,8,-49,15,-35)
+  oval(0,-42,5,5,snow)
+ }else{
+  // Five parallel output rails form one broad beam bank.
+  for(let n=-2;n<=2;n++){
+   const x=n*13,top=-69+abs(n)*3
+   rect(x-6,-52,12,18,'#055663',3,dark,2)
+   rect(x-5,-53,10,9,glow,2)
+   beam(x,-51,x,top,7)
+   rect(x-4,-42,8,5,mid,1)
+   if(!hud&&n===floor(t*1.5)%5-2)sparkle(x,top,5,snow)
+  }
+  line(glow,3,-28,-36,28,-36)
+ }
+}
+function beamGate(id){
+ const rapid=id==='minigun',fan=id==='shotgun',a=arsenal[id]
+ const dark='#090d31',glow=a.color,mid=a.dark,t=clock*5
+ oval(0,-2,50,8,glow+'77')
+ poly(dark,-49,-65,-36,-78,36,-78,49,-65,49,-13,35,1,-35,1,-49,-13)
+ rect(-41,-72,82,66,grad(-72,66,mid,dark,dark),10,glow,2)
+ for(let j=0;j<6;j++){
+  const y=-68+j*7
+  line(glow+'36',1,-36,y,36,y)
+ }
+ for(const d of [-1,1])at(0,0,d,()=>{
+  poly(dark,32,-75,46,-75,54,-60,49,-39,54,-15,42,-2,31,-2,38,-24,38,-57)
+  poly(glow,36,-72,44,-72,50,-59,43,-39,49,-15,41,-6,37,-6,42,-22,41,-58)
+  for(let j=0;j<3;j++){
+   const y=-31-j*12
+   if(rapid)poly(j===floor(t*2)%3?snow:mid,38,y,45,y-6,52,y,52,y+5,45,y-1,38,y+5)
+   else if(fan)poly(glow,39,y-4,55-j*3,y-11,46,y+2,38,y+5)
+   else{oval(44,y,4,4,dark);oval(44,y,2,2,snow)}
+  }
+ },1)
+ beamEmblem(id)
+ rect(-37,-32,74,28,dark,7,glow,1.6)
+ text(rapid?'RAPID':fan?'SCATTER':'MEGA',0,-22,fan?13:15,glow,ink,2)
+ text('LASER',0,-10,10,snow,ink,2,1)
+}
 function weaponPickup(g){
  const a=arsenal[g.weapon],y=floorY(g.z),x=laneX(g.x,y)
  const k=weaponScale(y)
  at(x,y,k,()=>{
-  oval(0,0,49,8,a.color+'88')
-  rect(-45,-77,90,74,grad(-77,74,a.dark,ink),10,ink,6)
-  rect(-42,-74,84,68,'#ffffff08',8,a.color,3)
-  for(const d of [-1,1]){
-   rect(d*44-5,-71,10,70,grad(-71,70,a.color,a.dark,a.color),3,ink,3)
-   for(const yy of [-76,-11])rect(d*44-8,yy,16,12,a.color,3,ink,3)
+  if(run?.mayhem&&mode!=='home')beamGate(g.weapon)
+  else{
+   oval(0,0,49,8,a.color+'88')
+   rect(-45,-77,90,74,grad(-77,74,a.dark,ink),10,ink,6)
+   rect(-42,-74,84,68,'#ffffff08',8,a.color,3)
+   for(const d of [-1,1]){
+    rect(d*44-5,-71,10,70,grad(-71,70,a.color,a.dark,a.color),3,ink,3)
+    for(const yy of [-76,-11])rect(d*44-8,yy,16,12,a.color,3,ink,3)
+   }
+   weaponIcon(g.weapon,0,-49+sin(clock*6)*2,1)
+   text(a.short,0,-18,16,a.color,ink,3,.4)
   }
-  weaponIcon(g.weapon,0,-49+sin(clock*6)*2,1)
-  text(a.short,0,-18,16,a.color,ink,3,.4)
   if(g.firewall)hackFrame(53,81,'+'+Math.ceil(g.firewall)+' HP',-117)
   const locked=g.hp>0,col=locked?'#ff6267':'#69ff9e'
   rect(-42,-100,84,27,ink,8,g.flash>0?snow:col,3)
@@ -1285,8 +1352,11 @@ function effectHud(){
  const g=run.weaponGate
  if(run.weapon&&run.weaponTime>0){
   const a=arsenal[run.weapon]
-  items.push({icon:run.weapon,label:a.name+'  '+seconds(run.weaponTime),color:a.color,
-    width:242,pct:run.weaponTime/run.weaponDuration})
+  const name=run.mayhem?({minigun:'RAPID LASER',shotgun:'SCATTER LASER',mega:'MEGA LASER'})[run.weapon]:a.name
+  items.push({icon:run.weapon,label:name+'  '+seconds(run.weaponTime),color:a.color,
+    width:242,pct:run.weaponTime/(run.weapon==='mega'?4:run.weaponDuration)})
+ }else if(run.mayhem&&!g){
+  items.push({icon:'laser',label:'PERMA-LASER',color:'#71ffff',width:199,pct:1})
  }else if(g){
   const label=g.autoCatch?'AUTO-CATCH  •  ANY LANE':(g.hp?Math.ceil(g.hp+(g.firewall||0))+' HP':'READY')+(g.x<0?'   •   LEFT':'   •   RIGHT')
   items.push({icon:g.weapon,label,color:arsenal[g.weapon].color,fg:g.autoCatch?'#69ff9e':snow,
@@ -1316,11 +1386,17 @@ function effectHud(){
    rect(-w/2,-19,w,38,e.bg||'#081d3bf5',13,e.color,2)
    if(compact){
     const [name,time]=e.label.split(/  +/)
-    const title=e.short||(e.icon&&time?.endsWith('s')?arsenal[e.icon].short:name)
+    const title=(run.mayhem&&e.icon&&time?.endsWith('s')?name:'')||e.short||(e.icon&&time?.endsWith('s')?arsenal[e.icon].short:name)
     text(title,0,-10,min(12,(w-6)/title.length*1.23),e.fg||e.color,ink,2,.2)
     text(time||name,0,2,12,snow,ink,2,.2)
    }else{
-    if(e.icon)weaponIcon(e.icon,-w/2+24*scale,-3,.61*scale)
+    if(e.icon){
+     const x=-w/2+24*scale
+     if(run.mayhem&&e.icon!=='laser')at(x,-4,.52*scale,()=>{
+      c.translate(0,51);beamEmblem(e.icon,true)
+     })
+     else weaponIcon(e.icon,x,-3,.61*scale)
+    }
     c.font='700 16px LastAdFont,sans-serif'
     const size=min(16,16*(w-icon-20)/c.measureText(e.label).width)
     text(e.label,icon/2,-4,size,e.fg||e.color,ink,2,.35)
@@ -1334,7 +1410,17 @@ function effectHud(){
 }
 function weaponBurst(b){
  const p=b.t/.146,a=arsenal[b.weapon]
- if(b.weapon==='laser'){
+ if(b.weapon==='laser'||b.laserMode){
+  if(b.laserMode){
+   c.save();c.globalAlpha*=1-p
+   const fan=b.weapon==='shotgun',wide=b.weapon==='mega'?1.45:b.weapon==='minigun'?.62:fan?1.28:1
+   for(const j of fan?[-1,0,1]:[0]){
+    if(j&&abs(b.lane+j)>run.extent)continue
+    const tx=j?laneX(b.lane+j,186):b.tx
+    for(const [width,color] of [[16,a.color+'50'],[6,a.color],[2.6,snow]])line(color,width*wide*(j?.43:1)*b.s,b.x,b.y,tx,b.ty)
+   }
+   oval(b.x,b.y,10*b.s,10*b.s,a.color);c.restore();return
+  }
   c.save();c.globalAlpha*=1-p
   for(const [w,col] of [[18,'#00caff55'],[9,a.color],[3,snow]])line(col,w*b.s,b.x,b.y,b.tx,b.ty)
   oval(b.x,b.y,9,9,snow)
@@ -1988,7 +2074,7 @@ function playfield(showBoss=true){
   }
  for(const g of run.gates)movingGate(g)
  if(run.cage)prisonerCart(run.cage)
- if(run.weaponGate)weaponPickup(run.weaponGate)
+ if(run.weaponGate&&!run.mayhem)weaponPickup(run.weaponGate)
  if(run.boss&&!run.siege){
   enemy(run.boss)
   if(run.cyber&&fading){
@@ -2009,6 +2095,7 @@ function playfield(showBoss=true){
   if(f>=1)fallenTitan=null
  }
  for(let f of run.foes.slice().sort((a,b)=>a.z-b.z))if(f.z>-.015)enemy(f)
+ if(run.mayhem&&run.weaponGate)weaponPickup(run.weaponGate)
  drawSummons()
  if(rescues.length&&!fading){
   rescues=rescues.filter(g=>run.time-g.at<(g.missed?1.08:.76))
@@ -2040,7 +2127,10 @@ function playfield(showBoss=true){
  }
  if(run.cyber&&!fading)droneArt()
  if(run.python)pythonFacilities()
- if(run.guild)for(const f of run.foes)if(f.aiming)sapWarning(f)
+ if(run.guild){
+  for(const f of run.foes)if(f.aiming&&!f.launched)sapWarning(f)
+  for(const shot of run.sapShots)sapWarning(shot)
+ }
  for(const a of run.arrows)incoming(a,run.arrows.find(b=>b.target===a.target)===a)
  if(run.five&&!run.siege)for(const x of [-2,2]){
   const n=run.archers.filter(a=>a.x===x).length
@@ -2134,7 +2224,7 @@ function hud(){
  if(run.siege)return siegeHud(y)
  const chapter=campaign[run.sector]
  if(chapter){
-  text('Stage '+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.043),snow,ink,4,.55)
+  text(run.mayhem?'LASER MAYHEM':'Stage '+run.sector+'   •   '+chapter[0],0,y-18,min(19,W*.043),snow,ink,4,.55)
   text('WAVE '+run.wave+'/5',0,y+2,14,yellow,ink,3,.45)
  }else text('Stage '+run.sector+'   •   WAVE '+run.wave+'/5',0,y-7,min(21,W*.052),snow,ink,5,1)
  rect(-90,y+13,180,12,ink,6,ink,2)
@@ -2390,6 +2480,29 @@ function celebration(){
  for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
  sync()
 }
+function laserArrival(){
+ const p=clip(1-run.laserIntro/3.6,0,1),y=floorY(.04+.96*p*p)
+ const k=.45+.85*p,glow=.5+.5*sin(12*clock)
+ for(const side of [-1,1]){
+  line('#3ffcff66',7,side*24,165,side*76*k,y)
+  line('#b2ffff',1.5,side*24,165,side*76*k,y)
+ }
+ at(0,y,k,()=>{
+  oval(0,0,82,12,'#39ffff70')
+  rect(-71,-104,142,104,grad(-104,104,'#1b54ad','#0c2146'),17,ink,7)
+  rect(-68,-101,136,97,'#06dcff30',14,'#71ffff',4)
+  for(const side of [-1,1]){
+   rect(side*69-6,-99,12,94,'#1de5ef',4,ink,3)
+   for(const v of [-100,-9])rect(side*69-11,v-4,22,17,yellow,4,ink,3)
+   sparkle(side*69,-56+sin(clock*5)*30,8+glow*4,snow)
+  }
+  weaponIcon('laser',0,-63,1.55)
+  text('PERMA-LASER',0,-22,17,snow,ink,4,.4)
+ })
+ team(0,run.count,false)
+ text('LASER MAYHEM',0,topGap+62,min(31,W*.074),yellow,ink,6,1)
+ text('Pierce every enemy in your lane!',0,topGap+93,min(16,W*.041),snow,ink,3)
+}
 function paint(){
  if(mode==='cinema')return playCinema()
  if(mode==='settings'){controls=[];road(clock*.48);settingsPanel();sync();return}
@@ -2403,7 +2516,7 @@ function paint(){
  c.save()
  if(shake>0)c.translate((Math.random()-.5)*7,(Math.random()-.5)*8)
  road(home?clock*.48:run.time)
- if(home){attract();homeHud();if(mode==='help')controls=[]}else{playfield();if(run.over!=='won')hud()}
+ if(home){attract();homeHud();if(mode==='help')controls=[]}else if(run.laserIntro>0)laserArrival();else{playfield();if(run.over!=='won')hud()}
  c.restore()
  if(mode==='play'||mode==='home'){
   const x=min(W/2-37,414),y=topGap+43
@@ -2437,16 +2550,18 @@ function changeMode(newMode){
   showcaseIndex=(showcaseIndex+1+floor(Math.random()*(showcaseWeapons.length-1)))%showcaseWeapons.length
  }
  mode=newMode;key=0;pointer=null;handle=''}
-function start(sector=1,score=0,retryBerserk=false){
- if(!mapOpen(sector))return
+function start(sector=1,score=0,retryBerserk=false,mayhem=false){
+ if(!mayhem&&!mapOpen(sector))return
  enteredPage=null
- rememberPage(floor((sector-1)/pageSize))
+ if(!mayhem)rememberPage(floor((sector-1)/pageSize))
  carryStage=null
- portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,activePerks);setRoad(run.five,run.frozen,run.guild,sector===15,run.cyber);effects=[];bursts=[];flash=shake=red=banner=0
+ portals=[];fallenTitan=null;victoryTime=0;arrivals=[];rescues=[];slotNoticeUntil=0;initialScore=score;run=new Run(sector,score,emit,equippedPerks());setRoad(run.five,run.frozen,run.guild,sector===15,run.cyber);effects=[];bursts=[];flash=shake=red=banner=0
+ if(mayhem)run.enableMayhem()
  selection={rush:false,troops:false,berserk:retryBerserk}
  run.freeRush=sector===5&&unlocked===5&&!seenLessons.has('rushUsed')
  selection.rush=run.freeRush
  changeMode('boosts')
+ if(mayhem)return
  if(unlocked<5){deploy();return}
  if(sector===unlocked){
   if(sector===5&&run.freeRush&&!teach('boosts'))teach('berserk')
@@ -2542,10 +2657,11 @@ function loop(now){
   effects=effects.filter(p=>p.t>0)
   bursts=bursts.filter(b=>(b.t+=dt)<.146)
   shake-=dt;red-=dt;flash-=dt;banner-=dt
-  enemyLesson()
-  gateLesson()
+  if(!run.mayhem)enemyLesson()
+  if(!run.mayhem)gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
+   if(run.mayhem){changeMode(run.over);jingle(run.over==='won');paint();requestAnimationFrame(loop);return}
    if(run.over==='won')clearSector(run.sector,run.berserk,run.score,run)
    else loseSector(run)
    if(run.over==='won'){
@@ -2627,6 +2743,45 @@ function mechaTitan(f,size,t){
   if(f.hp<f.max*.5)line(jet,1.6,-24,-45,-14,-51+beat*3,-18,-40,-10,-45)
  })
 }
+// Pearl armor, swept imp horns and a single dark visor at road scale.
+function cityImp(f,size,t,emp){
+ const dark='#0b1036',metal='#5465ae',rim='#b9deff',lit=emp?'#afbedc':'#45ffff'
+ const phase=t*12+(f.seed||0),step=sin(phase)
+ at(0,0,size/99,()=>{
+  for(const d of [-1,1])at(0,-Math.max(0,step*d)*12,d,()=>{
+   line(dark,15,11,-27,18,-8)
+   poly(dark,6,-18,23,-21,33,-9,31,-1,7,-1)
+   poly(rim,11,-15,21,-16,28,-7,11,-7)
+   line(lit,3,12,-5,28,-5)
+  },1)
+  c.translate(0,-Math.abs(step)*3)
+  oval(0,-32,24,21,dark)
+  for(const d of [-1,1])at(0,0,d,()=>{
+   at(0,step*d*6,1,()=>{
+    oval(30,-32,12,15,dark)
+    poly(dark,19,-42,31,-50,45,-35,37,-24,22,-28)
+    poly(rim,24,-40,31,-44,40,-35,36,-30,26,-33)
+    line(snow,4,26,-41,32,-42,37,-36)
+   })
+   poly(metal,0,-22,16,-28,18,-39,0,-34)
+   poly(lit,0,-25,13,-30,13,-35,0,-30)
+   poly(dark,14,-76,45,-99,42,-75,31,-60)
+   poly(metal,20,-75,39,-89,34,-70)
+   poly(lit,30,-79,39,-89,37,-79)
+  },1)
+  oval(0,-62,39,32,dark)
+  oval(0,-64,34,26,metal)
+  poly(rim,-34,-62,-29,-77,-15,-88,15,-88,29,-77,34,-62,0,-50)
+  poly(snow,-29,-75,-14,-88,14,-88,26,-78,7,-81,0,-74,-8,-81)
+  poly(dark,-33,-67,-21,-71,0,-64,21,-71,33,-67,29,-48,15,-39,-15,-39,-29,-48)
+  for(const d of [-1,1])at(0,0,d,()=>{
+   poly(emp?'#abbde3':'#ff2554',3,-55,26,-64,21,-50,10,-48)
+   line('#ffd4cb',3,9,-55,22,-60)
+   poly(rim,10,-36,27,-44,31,-53,31,-41,17,-32)
+   oval(35,-58,6,10,dark);oval(35,-58,3,6,lit)
+  },1)
+ })
+}
 function botArt(f,size,home){
  if(f.boss)return mechaTitan(f,size,run.time)
  const hack=f.role==='hack',split=f.role==='split',pad=f.role==='slip'
@@ -2635,13 +2790,14 @@ function botArt(f,size,home){
  if(f.titan)return mechaTitan(f,size,t)
  if(split)return splitterArt(f,size,t,stun)
  if(pad)return speedArt(f,size,t,stun)
- const neon=stun?'#96abcc':hack?'#55ff86':'#ff364e'
- const shell=hack?'#9351fc':'#ebf5ff'
- const dark='#101539',steel=hack?'#342376':'#879dd0'
+ if(!hack)return cityImp(f,size,t,stun)
+ const neon=stun?'#96abcc':'#55ff86'
+ const shell='#9351fc'
+ const dark='#101539',steel='#342376'
  at(0,0,size/100,()=>{
   if(f.slam>0)c.translate(0,-14*sin(f.slam/.24*Math.PI))
   for(const d of [-1,1])at(0,0,d,()=>{
-   const step=hack&&f.upload?0:5+5*pulse*d
+   const step=f.upload?0:5+5*pulse*d
    rect(6,-23-step,24,21,steel,6,ink,5);rect(6,-15-step,28,13,shell,5,ink,4)
   },1)
   c.translate(0,pulse*2)
@@ -2649,28 +2805,16 @@ function botArt(f,size,home){
   for(const d of [-1,1])at(0,0,d,()=>{
    rect(24,-44+5*pulse*d,17,23,steel,5,dark,4)
    rect(25,-43+5*pulse*d,14,12,shell,3)
-   if(hack){
     line(dark,4,26,-71,34,-101);oval(34,-101,5,5,neon)
-   }else{
-    poly(dark,17,-76,42,-98,34,-63)
-    poly(shell,23,-76,38,-90,31,-69)
-   }
   },1)
-  rect(-35,-86,70,47,shell,hack?19:12,dark,5)
+  rect(-35,-86,70,47,shell,19,dark,5)
   rect(-24,-83,47,6,'#ffffff9c',3)
   rect(-31,-73,62,29,dark,9)
-  if(hack){
    for(let i=0;i<6;i++)text((i+floor(t*5))%2,i*9-22,-58,14,neon,null,0,1)
    poly(ink,-41,-35,41,-35,32,-9,-32,-9)
    poly('#2d785c',-36,-32,36,-32,29,-13,-29,-13)
    for(let i=0;i<7;i++)for(let j=0;j<2;j++)rect(i*8-26,j*8-30,5,5,(i+j+floor(t*7))%3?neon:snow)
    for(const d of [-1,1])oval(d*21,-32+pulse*5*d,7,6,'#b391ff')
-  }else{
-   for(const d of [-1,1])at(0,0,d,()=>{
-    poly(neon,3,-59,25,-66,20,-52,10,-52)
-   },1)
-   rect(-13,-34,26,6,neon,3)
-  }
   if(f.upload>0){
    c.beginPath();c.ellipse(0,-51,54,57,0,0,TAU)
    c.fillStyle='#51ffaf27';c.fill();c.strokeStyle='#83ffbd';c.lineWidth=4;c.stroke()
@@ -2728,7 +2872,7 @@ function splitterArt(f,size,t,stun){
 }
 // A banking courier rides a twin-thruster board. Its exhaust matches the strip.
 function speedArt(f,size,t,stun){
- const phase=stun?0:t*5+f.seed,lean=sin(phase)*.09
+ const phase=t*5+(f.seed||0),lean=sin(phase)*.09
  const dark='#091b4b',glow=stun?'#acbbe0':'#31ffff'
  at(0,0,size/100,()=>{
   c.translate(0,-4+2*sin(phase))

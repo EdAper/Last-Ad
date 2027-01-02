@@ -535,15 +535,15 @@ function instructions(){
   text('HOW TO PLAY',0,-258,32,yellow,ink,6,1)
   const rows=[
    ['MOVE','Drag or tap a lane to fire.','Shots stay in your lane.'],
-   ['GATES','Farm +'+(activePerks.has('gate')?2:1)+' on the left. Break','+99 to earn a power-up.'],
+   ['GATES','Farm +'+(equippedPerks().has('gate')?2:1)+' on the left. Break','+99 to earn a power-up.'],
    ['CATCH','Turn red gates green. At max,','shots pass through. Be in the','lane when the bar fills.'],
    ['POWER','A saved or active power fills','your slot. Wait for it to end.'],
-   ['BACKUP','For '+(activePerks.has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
-   ['RUSH','Fire 25% faster for '+(activePerks.has('power')?6:4)+' seconds.','Works against the Titan.'],
+   ['BACKUP','For '+(equippedPerks().has('power')?7.5:5)+'s, extra shots hit the','nearest foe except the Titan.'],
+   ['RUSH','Fire 25% faster for '+(equippedPerks().has('power')?6:4)+' seconds.','Works against the Titan.'],
    (pausedFrom==='home'?homePage()===3:run?.cyber)
     ?['5 LANES','Dodge both drone bombs.','Shoot exposed cores for EMP.']
     :(pausedFrom==='home'?homePage()===2:run?.guild)
-    ?(pausedFrom!=='home'&&run?.outlaw)?['BOSS',run.marksNeeded+' Rangers give a DMG gate.','Claim towers for '+run.captureDuration+'s.']:['5 LANES','+2 per Ranger. Laser hits all.','Capture for +5 and ally fire.']
+    ?(pausedFrom!=='home'&&run?.outlaw)?['BOSS',run.marksNeeded+' Rangers give a DMG gate.','Claim towers for '+run.captureDuration+'s.']:['5 LANES','+2 per Ranger. Laser hits all.','Capture for +8 and ally fire.']
     :(pausedFrom==='home'?homePage()===1:run?.frozen)
     ?['5 LANES','Snowmen give +2 soldiers.','Snowballs stack Chill for 5s.']
     :['5 LANES','Isles: +2 per Archer.','Boss: 3 kills give a DMG gate.']
@@ -648,6 +648,17 @@ function panel(){
  if(mode==='map')return sectorSelect()
  if(mode==='help')return instructions()
  if(mode==='boosts')return boostPanel()
+ if(run.mayhem)return modal(()=>{
+  panelBase(334)
+  const paused=mode==='pause'
+  text(paused?'PAUSED':mode==='won'?'TITAN DOWN!':'SQUAD DOWN',0,-109,30,yellow,ink,5)
+  text('Laser Mayhem  •  '+(run.five?5:3)+' lanes',0,-56,19,snow)
+  text(run.kills+' KOs  •  '+run.score.toLocaleString()+' pts',0,-20,18,'#85faff')
+  const again=()=>start(run.sector,0,run.berserk,true)
+  primary(paused?'RESUME':'REPLAY',39,paused?()=>changeMode('play'):again,true)
+  pill(paused?'Restart':'Switch lanes',-79,114,145,paused?again:()=>start(run.five?6:10,0,run.berserk,true))
+  pill('Home',79,114,145,goHome)
+ })
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
   at(0,-24,1,()=>panelBase(374))
@@ -665,7 +676,7 @@ function panel(){
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   const finish=won&&run.sector===stageLimit
 
-  const retry=()=>start(run.sector,initialScore,run.berserk)
+  const retry=()=>start(run.sector,initialScore,run.berserk,run.mayhem)
   if(paused)primary('RESUME',56,()=>changeMode('play'),true)
   else if(!won)primary('TRY AGAIN',55,retry,true)
   else if(finish)primary('REPLAY',56,retry,true)
@@ -762,6 +773,7 @@ function deploy(){
  run.permaRush=selection.rush
  run.startSquad(selection.berserk,selection.troops?troopBonus(run.sector):0)
  if(cost){coins-=cost;writeSuits()}
+ if(run.mayhem){banner=0;changeMode('play');return}
  if(bossIntro())return
  beginWave()
  intro()
@@ -770,7 +782,7 @@ function boostPanel(){
  modal(()=>{
   panelBase(588)
   const n=run.sector,bonus=troopBonus(n),cost=totalCost()
-  text('Stage '+n+'  '+sectorInfo(n)[0],-153,-253,(n===20||n===35||n===40)?11:sectorInfo(n)[0].length>11?12.5:14,snow,ink,4,.6,'left')
+  text(run.mayhem?'Laser Mayhem  •  '+(run.five?5:3)+' lanes':'Stage '+n+'  '+sectorInfo(n)[0],-153,-253,(n===20||n===35||n===40)?11:sectorInfo(n)[0].length>11?12.5:14,snow,ink,4,.6,'left')
   wallet(96,-254)
   challengeRow(n,bonus)
   for(const key of ['rush','troops']){
@@ -793,7 +805,7 @@ function boostPanel(){
    text(rush?'Adds 25% fire rate. Stacks with Rush.':'Lose with this boost: next buy adds 5 more.',0,y+26,13,'#dcf5ff')
    if(available)action((active?'Remove ':'Add ')+title,0,y,322,96,()=>toggleBoost(key))
   }
-  const tip=selection.berserk&&hasSectors()?(run.perks.size||selection.rush||selection.troops?'Veteran needs no perks or boosts.':'Veteran • Eligible'):sectorInfo(n)[1]
+  const tip=run.mayhem?'Permanent Laser • Grab beam upgrades!':selection.berserk&&hasSectors()?(run.perks.size||selection.rush||selection.troops?'Veteran needs no perks or boosts.':'Veteran • Eligible'):sectorInfo(n)[1]
   text(tip,0,98,13,yellow,ink,2,.15)
   const replay=n<unlocked
   const prizes=winCases(n,selection.berserk)
@@ -803,9 +815,10 @@ function boostPanel(){
   const total=winCoins(n,selection.berserk)+sectorClearCoins*Number(token)+250*Number(fire)
   const tokens=Number(token)+Number(fire)
   const reward=(tokens?'':replay?'Replay win':'First win')+'  +'+total+' Coins'+(boxes?'  +'+boxes+(boxes===1?' Case':' Cases'):'')
-  text(tokens?reward+'  +'+tokens+' Perk Token'+(tokens===1?'':'s'):reward,0,124,tokens?14:15,'#9cffbb',ink,2,.3)
+  text(run.mayhem?'Playtest • No campaign rewards':tokens?reward+'  +'+tokens+' Perk Token'+(tokens===1?'':'s'):reward,0,124,tokens?14:15,'#9cffbb',ink,2,.3)
   primary(cost?'START  •  '+cost+' COINS':'START FREE',189,deploy)
-  pill('Home',0,262,142,goHome,true)
+  pill('Home',-82,262,149,goHome,true)
+  pill('Shop',82,262,149,()=>{visitSkins();changeMode('perks')},true)
  })
 }
 // Store the lessons separately so existing wallets and badges are untouched.
@@ -837,14 +850,14 @@ function enemyLesson(){
 }
 const lessons={
  gateHack48:['Hacker','Invincible for a 2.5s upload.','All gates get tougher, even new','ones. Kill it to end the hack!'],
- split46:['Splitterbot','One becomes two, then four!','Smaller bots move faster.','Clear them before they reach you.'],
+ split46:['Splitbot','One becomes two, then four!','Smaller bots move faster.','Clear them before they reach you.'],
  hover47:['Hoverboy','Frost Walker on a hoverboard!','His trail speeds up foes by 28%','and glitches out 2s after he falls.'],
  pilots50:['Drone Warfare','Dodge two bombs per drone.','Each wave adds an operator.','More crew means faster launches!'],
  pulse50:['EMP Core','3s EMP stops drones, hacks,','trails and splits. Enemies and','gates in view move 8% slower.'],
  sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
- towerCapture:['Meet the Rangers','Towers upgrade at 3 and 5 Rangers.','Shoot an empty tower for +5 troops','and ally fire until the next wave.'],
+ towerCapture:['Meet the Rangers','Towers upgrade at 3 and 5 Rangers.','Shoot an empty tower for +8 troops','and ally fire until the next wave.'],
  shieldedRunner:['Shielded Runner','The blue bar shows shield HP.','Once the shield breaks, this','Runner sprints at double speed!'],
  frostWalker:['Frost Walker','Enemies move faster on its ice.','Take out the Walker and the trail','melts away in 2 seconds.'],
  returningSummoner:['Summoners return!','New hat, same tricks. Stop the','Summoner before it calls in','reinforcements.'],

@@ -33,6 +33,15 @@ const perkCatalog=[
  ['titan','Titan Who?','+10% damage to Titans.','#ff949c']
 ]
 let perkTokens=0,lastTokens=0,confirmPerk='',ownedPerks=new Set(),activePerks=new Set()
+// Keep the selected loadout intact even across purchases and reloads.
+let perksEnabled=true
+function equippedPerks(){return perksEnabled?activePerks:new Set()}
+function toggleAllPerks(){
+ if(mode!=='perks')return
+ refreshWallet()
+ perksEnabled=!perksEnabled
+ confirmPerk='';writeSuits();handle=''
+}
 function perkAction(id){
  if(mode!=='perks'||!perkCatalog.some(p=>p[0]===id))return
  refreshWallet()
@@ -78,12 +87,18 @@ function perkShop(){
  perkCoin(-142,144,1.06)
  text( perkTokens+' Perk Token'+(perkTokens===1?'':'s'),-116,134,17,'#78ffe1',ink,2,.25,'left')
  text('1 per sector clear • 1 per Berserk mastery',-116,156,12.5,snow,ink,2,0,'left')
- text(activePerks.size+'/8 ON',112,134,13,yellow,ink,2)
+ rect(-166,179,332,44,'#062750',12,perksEnabled?'#55e7de':'#6b9ac5',1.8)
+ text('All perks',-153,201,17,snow,ink,2,0,'left')
+ text(activePerks.size+(perksEnabled?' active':' selected'),-6,201,14,perksEnabled?'#75ffe4':yellow,ink,2)
+ rect(69,185,88,32,perksEnabled?'#63ffd4':'#597794',16,ink,3)
+ oval(perksEnabled?140:86,201,12,12,perksEnabled?'#0a6957':snow)
+ text(perksEnabled?'ON':'OFF',perksEnabled?96:124,201,14,perksEnabled?ink:snow)
+ action(perksEnabled?'Disable all perks':'Enable all perks',0,201,332,44,toggleAllPerks)
  perkCatalog.forEach(([id,title,desc,tint,line2],i)=>{
   const col=tint||'#9ec8ff',have=ownedPerks.has(id),on=activePerks.has(id)
-  const y=211+i*67,confirm=!have&&confirmPerk===id&&perkTokens>0
-  rect(-166,y-30,332,64,'#041e42',12,ink,2)
-  rect(-166,y-32,332,62,grad(y-32,62,on?'#09666e':'#154e92',on?'#083e57':'#0c3067'),12,on?'#53ffd7':confirm?yellow:'#438bce',1.7)
+  const y=256+i*61,confirm=!have&&confirmPerk===id&&perkTokens>0
+  rect(-166,y-27,332,57,'#041e42',12,ink,2)
+  rect(-166,y-28,332,56,grad(y-28,56,on?'#09666e':'#154e92',on?'#083e57':'#0c3067'),12,on?'#53ffd7':confirm?yellow:'#438bce',1.7)
   perkArt(id,-139,y,col)
   text(title,-110,y-(line2?17:10),16,col,ink,2,.25,'left')
   text(desc,-110,y+(line2?2:11),12,snow,ink,1,0,'left')
@@ -98,6 +113,8 @@ function perkShop(){
    perkCoin(103,y,.69)
    text('1',132,y,17,can?ink:'#9bcadf')
   }
+  // Tint the artwork only. The loadout stays editable while bonuses are off.
+  if(!perksEnabled)rect(-167,y-29,334,59,'#020c245c',13)
   if(can)action((have?(on?'Disable ':'Enable '):confirm?'Confirm ':'Unlock ')+title,121,y,80,52,()=>perkAction(id))
  })
  rect(-166,720,332,35,'#082958',12,'#4084bc',1.6)
@@ -129,6 +146,7 @@ function readSuits(){
   pendingSector=state.pendingSector||null
   const valid=perkCatalog.map(p=>p[0])
   ownedPerks=new Set(valid.filter(id=>Array.isArray(state.ownedPerks)&&state.ownedPerks.includes(id)))
+  perksEnabled=state.perksEnabled!==false
   activePerks=new Set([...ownedPerks].filter(id=>state.activePerks?.includes(id)))
   perkTokens=Number.isSafeInteger(state.perkTokens)&&state.perkTokens>=0?state.perkTokens:state.perkTokens===undefined?Math.floor((unlocked-1)/15):0
   if(Array.isArray(state.owned)){
@@ -176,7 +194,7 @@ function readSuits(){
 }
 function writeSuits(){
  try{
-  localStorage.setItem(suitKey,JSON.stringify({version:11,berserkSeason,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],activePerks:[...activePerks],berserkWins:[...berserkWins],pureWins:[...pureWins]}))
+  localStorage.setItem(suitKey,JSON.stringify({version:11,berserkSeason,highest:unlocked,rewarded:[...rewarded],pendingSector,owned,equipped,coins,cases,losses,perkTokens,ownedPerks:[...ownedPerks],perksEnabled,activePerks:[...activePerks],berserkWins:[...berserkWins],pureWins:[...pureWins]}))
   lockerSaved=true
  }catch{lockerSaved=false}
 }
@@ -305,7 +323,13 @@ function visitSkins(openBox=false){
 function leaveWardrobe(){
  if(mode==='rolling')return finishSpin()
  if(mode==='reveal'&&clock-revealAt<1)return
- changeMode(['skins','perks','soon'].includes(mode)?lockerFrom:'skins')
+ const dest=['skins','perks','soon'].includes(mode)?lockerFrom:'skins'
+ if(dest==='boosts'){
+  run.perks=new Set(equippedPerks())
+  // Shop purchases and the discount perk can change affordability.
+  if(totalCost()>coins){selection.troops=false;if(totalCost()>coins)selection.rush=false}
+ }
+ changeMode(dest)
 }
 function inWardrobe(){return ['skins','perks','soon','cases','rolling','reveal'].includes(mode)}
 function portrait(id,x,y,d){

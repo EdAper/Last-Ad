@@ -132,7 +132,7 @@ for(const sector of [5,10,20,40])for(const lane of [-2,2]){
   assert(r.towers.find(t=>t.x===lane).friendly)
   assert.equal(r.foes.at(-1).x,0)
   r.foes=[];r.boss={x:0,z:.35,boss:true,hp:1000}
-  step(r,.5);assert.equal(r.boss.hp,945)
+  step(r,.5);assert.equal(r.boss.hp,935)
   continue
  }
  const guard=r.targets(lane)[0];r.fire()
@@ -1148,7 +1148,7 @@ console.log('Passed mastery token migration and full sector totals.')
  r.time=4;r.guildTick();r.time=5;r.guildTick()
  assert.equal(r.count,95);assert.equal(r.sap[0].duration,3)
 }
-// The tower is a visual grouping. Compare every attack for five full waves.
+// Both tower stages share a slower volley clock and regular arrow travel time.
 for(const n of [35,40]){
  function trace(stage){
   const launches=[],lands=[]
@@ -1166,7 +1166,10 @@ for(const n of [35,40]){
   assert.equal(r.archers.length,10)
   return {launches,lands}
  }
- assert.deepEqual(trace(n),trace(5))
+ const tower=trace(n),isles=trace(5);assert.deepEqual(tower,trace(35))
+ assert(tower.launches.length<isles.launches.length&&tower.lands.length>40)
+ assert(tower.launches.every(([t],i)=>!i||t-tower.launches[i-1][0]>.99))
+ assert(tower.lands.every((t,i)=>Math.abs(t-tower.launches[i][0]-.975)<.02))
  for(const berserk of [true,false]){
   const r=new Run(n)
   r.startSquad(berserk)
@@ -1176,7 +1179,7 @@ for(const n of [35,40]){
    assert.equal(r.archers.length,2*w)
    assert.equal(r.archers[0],first)
    const a=r.archers.at(-1)
-   assert.equal(a.max,Math.round(Math.round((144+68*(w-1))*1.58)*(n===40?1.06:1)))
+   assert.equal(a.max,Math.round((144+68*(w-1))*(n===35?1.752*.90:1.58)))
    assert.equal(a.cool,4.5);assert.equal(r.archers.at(-2).cool,2.3)
   }
   for(let i=1;i<=10;i++){
@@ -1233,7 +1236,7 @@ for(const stage of [35,40]){
   r.strike([t],t.max-1);assert(!t.friendly)
   r.strike([t],1);assert(t.friendly);assert.equal(r.kills,kills)
   r.flank(-2);r.flank(2);assert.deepEqual(r.foes.map(f=>f.x),[0,2])
-  r.foes[0].hp=r.foes[0].max=100;r.towerFire(.01);assert.equal(r.foes[0].hp,45)
+  r.foes[0].hp=r.foes[0].max=100;r.towerFire(.01);assert.equal(r.foes[0].hp,35)
   r.foes=[]
   if(level<5){
    r.time=14*level-.01;r.shot=100;r.tick(.02)
@@ -1246,7 +1249,7 @@ for(const stage of [35,40]){
  const b=r.foes[0],a=r.archers[0]
  b.protectedSong=false;b.songs=0;b.singingUntil=4;r.shot=999;r.count=100;r.volley=.88
  r.tick(.4);assert(Math.abs(a.cool-1.8)<1e-8);assert(Math.abs(r.volley-.38)<1e-8)
- a.cool=0;r.volley=0;step(r,1);assert.equal(r.count,82)
+ a.cool=0;r.volley=0;step(r,1);assert.equal(r.count,85)
  r.strike([b],10000);assert(!r.towerSong)
  const before=a.cool;r.tick(.1);assert(Math.abs(before-a.cool-.1)<1e-8)
 }
@@ -1410,7 +1413,7 @@ console.log('Passed current-sector grid selection on stage clears and replays.')
  r.addGuard({x:0,z:.07,speed:.17,hp:40,cost:3,seed:0},'sap')
  let hits=0;r.emit=(event,v)=>{if(event==='sapPop'&&v.hit)hits++}
  step(r,10)
- assert.equal(hits,6);assert.equal(r.foes.length,0);assert.equal(r.count,100-5*hits-3)
+ assert.equal(hits,7);assert.equal(r.foes.length,0);assert.equal(r.count,100-5*hits-3)
  console.log('Stage 31 full approach:',hits,'shots and 3 contact damage.')
 }
 for(const num of [1,2]){
@@ -2130,7 +2133,7 @@ for(const hard of [false,true]){
  b.shot=100;b.advance(.01);assert.equal(b.count,84)
  b.change(-10,0,1);assert.equal(b.count,hard?71:74)
 }
-console.log('Passed Splitterbot lane inheritance and both kinds of Titan slam.')
+console.log('Passed Splitbot lane inheritance and both kinds of Titan slam.')
 {
  const r=isolated(60)
  assert.equal(r.reinforcementHP,1500)
@@ -2203,7 +2206,7 @@ for(const n of [35,40])for(const hard of [false,true])for(const side of [-2,2]){
  r.startSquad(hard)
  for(let i=2;i<=3;i++){r.wave=i;r.reinforce()}
  const t=r.towers.find(f=>f.x===side),crew=r.archers.filter(a=>a.x===side)
- assert.deepEqual([t.level,t.resist,t.max],[2,15,200])
+ assert.deepEqual([t.level,t.resist,t.max],[2,15,160])
  r.flank(side)
  r.x=r.aim=side;r.weapon='laser';r.weaponTime=.01
  const loss=Math.floor(Math.round(r.shotDamage*1.15)*.85)
@@ -2220,10 +2223,10 @@ for(const n of [35,40])for(const hard of [false,true])for(const side of [-2,2]){
  assert.equal(t.hp,t.max)
  r.strike(r.targets(side),99999)
  const count=r.count
- r.strike([t],t.max);assert.equal(r.count,count+5)
+ r.strike([t],t.max);assert.equal(r.count,count+8)
  assert(!r.targets(side).length)
  r.time=55.99;r.shot=99;r.tick(.02)
- assert(!t.friendly);assert.equal(t.level,2);assert.equal(r.count,count+5)
+ assert(!t.friendly);assert.equal(t.level,2);assert.equal(r.count,count+8)
 }
 console.log('Passed both Ranger lanes, Laser persistence, capture payout and wave rollover.')
 
@@ -2241,3 +2244,60 @@ for(let n=1;n<=60;n++){
  assert.equal(r.count,68)
 }
 console.log('Passed cumulative 1.25x damage across 60 stages with interleaved gates and Titan hits.')
+// A wind-up belongs to the shooter. A projectile belongs to the battlefield.
+for(const state of ['aim','flight','dodge']){
+ const r=isolated(31);r.count=100;r.shot=999
+ r.addGuard({x:0,z:.07,speed:.17,hp:40,cost:3,seed:0},'sap')
+ const f=r.foes[0];f.aimAt=0
+ step(r,state==='aim'?.5:.8)
+ assert.equal(r.sapShots.length,state==='aim'?0:1)
+ r.strike([f],999);assert(!r.foes.includes(f))
+ if(state==='dodge')r.aim=1
+ step(r,.75);assert.equal(r.count,state==='flight'?95:100)
+ assert.equal(r.sap.length,state==='flight'?1:0);assert(!r.sapShots.length)
+}
+for(const n of [5,10,20,25,35,40,15,30,45]){
+ const r=isolated(n);r.shot=999;r.count=100
+ const a=r.archers[0];a.cool=0;r.volley=0;r.nextAttack=10
+ r.tick(.02);assert(r.arrows.length,'launch '+n)
+ r.strike([a],99999);assert(!r.archers.includes(a))
+ step(r,r.arrowTime+.05);assert(r.count<100,'impact '+n)
+}
+for(const n of [50,55,60]){
+ const r=isolated(n);r.shot=999;r.count=100
+ const a=r.archers[0];a.pod.charge=1;r.droneGap=0;r.nextAttack=10
+ r.cyberTick(.01);assert(r.drones.length)
+ r.strike([a],99999);assert(!r.archers.includes(a))
+ const before=r.count;r.cyberTick(1.25);assert.equal(r.count,before-Math.round(before*.1))
+}
+console.log('Passed live shots after shooter death, including boss support and drones.')
+for(const n of [6,10])for(const perks of [[],['weapons']]){
+ const r=new Run(n,0,()=>{},perks);r.enableMayhem();r.startSquad(false)
+ step(r,3);assert(!r.time&&!r.foes.length&&!r.weapon)
+ step(r,.6);assert.equal(r.weapon,'laser')
+ for(const id of ['minigun','shotgun','mega']){
+  r.dropWeapon(0);const g=r.weaponGate;assert.equal(g.weapon,id)
+  g.hp=0;g.z=1;r.updateWeapons(.01)
+  assert.equal(r.weaponTime,id==='mega'?4:perks.length?8:6)
+  if(id==='mega'){
+   r.mayhemTick(.5)
+   const foes=[...r.foes];assert.equal(foes.length,r.extent===2?20:12)
+   for(const f of foes)f.z+=.3; r.fire();assert(foes.every(f=>f.hp<f.max))
+  }
+  r.updateWeapons(9);assert.equal(r.weapon,'laser')
+ }
+}
+console.log('Passed Laser Mayhem intro, both lane counts, piercing, duration and fallback.')
+for(const n of [6,10])for(const weapon of ['shotgun','minigun']){
+ const r=new Run(n);r.enableMayhem();r.startSquad(false);step(r,3.6)
+ for(const lane of [0,r.extent,-r.extent]){
+  r.x=lane;r.weapon=weapon;r.foes=[]
+  for(let x=-r.extent;x<=r.extent;x++)for(const z of [.2,.5,.7])r.foes.push({x,z,hp:500,max:500})
+  r.fire()
+  for(const f of r.foes)assert.equal(f.hp<500,Math.abs(lane-f.x)<=(weapon==='shotgun'?1:0))
+ }
+ r.time=56;r.spawner=0;r.mayhemTick(.01)
+ assert(r.boss&&r.foes.some(f=>f.heavy));r.mayhemTick(2.5)
+ assert(r.foes.some(f=>f.role==='runner'))
+}
+console.log('Passed Rapid and Scatter penetration, edge lanes and Titan escorts.')
