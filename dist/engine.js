@@ -60,7 +60,7 @@ const campaign=[
  ['Assembly Required','Paired bots split into a swarm.','.....v.....B.......b.......'],
  ['Maximum Overdrive','Clear the pads before the next rush.','...b.....v.......B.....v....'],
  ['Final Shift','Break the last line of defense.','...v......b...V........B.......'],
- ['Coming Soon','Cyber City’s boss is in development.']
+ ['Python.exe','Hit EMPs to slow Python and deal +25%.']
 ]
 /* Lane coordinates are relative to center. z = 1 is the squad's line. */
 const sapWarningTime=1,sapFirstHit=1.85,sapInterval=1.25,sapShotDamage=5
@@ -69,8 +69,8 @@ const laneHaste=1.28
 const walkerRatio=.70,shardRatio=.85
 class Run {
   constructor(sector=1,score=0,emit=()=>{},perks=[]){
-    this.cyber=sector>=46&&sector<=59
-    if(this.cyber)Object.assign(this,{drones:[],cores:[],emp:0,shieldHP:0,hacker:null})
+    this.python=sector===60;this.cyber=sector>=46&&sector<=60
+    if(this.cyber)Object.assign(this,{drones:[],cores:[],pulses:[],emp:0,shieldHP:0,hacker:null})
     this.guild=sector>=31&&sector<=45
     this.outlaw=sector===45
     this.sap=[];this.bardWave=0;this.shotReady=0
@@ -90,12 +90,20 @@ class Run {
     this.titanHP=Math.round(4020+4150*(1-Math.exp(-rank/10)))
     if(this.guild)this.scale=1.72+.008*(sector-31)
     if(this.cyber)this.scale=1.65+.006*(sector-46)
-    this.berserk=false
+    this.berserk=false;this.damageCredit=0
     this.weapon=null;this.weaponTime=0;this.weaponGate=null;this.weaponMisses=0
     this.drops=0;this.nextDrop=7;this.weaponOffset=(sector-1)%3
     this.bardAt=this.bardDelay(1)
     this.siege=sector%15===0
     if(this.siege){this.initSiege();return}
+    // Tune the base encounter before the player selects a difficulty.
+    if(five){
+      this.count+=5;this.peak=this.count
+      const guardScale=this.frozen ? .87 : this.guild ? .95 : this.cyber ? .96 : 1
+      const titanScale=this.frozen ? .89 : this.guild ? .90 : sector===50 ? .96 : 1
+      this.scale*=guardScale
+      this.titanHP=Math.round(this.titanHP*titanScale)
+    }
     for(let i=0;i<3;i++)this.spawn(.21-.115*i,i===0?2:3,1)
     this.towers=this.guild&&five?[-2,2].map(x=>({x,z:.29,level:1,capture:true})):[]
     if(five){
@@ -110,12 +118,168 @@ class Run {
     this.dwell=2.5;this.patrol=0;this.attackIndex=0;this.nextAttack=5/1.5;this.attack=null
     this.guardRow=0;this.marks=0;this.damageGates=[];this.nextArcher=5;this.archerIndex=0
     this.spawner=2.15;this.volley=3;this.choosing=false;this.perk=null
+    if(this.python)return this.bootPython()
     this.siegeGuards()
     if(this.outlaw){
       this.towers=[-1,1].map(x=>({x,z:.32,level:1,resist:0,max:220,capture:true}))
       for(const t of this.towers)this.ranger(t)
       this.nextRanger=10
     }else this.siegeArcher()
+  }
+  bootPython(){
+    this.boss.max=this.boss.hp=this.titanHP=18400
+    this.boss.z=.14
+    this.towers=[-1,1].map(x=>({x,z:.334,level:1,remaining:0,mode:'crew',max:220}))
+    this.nextRanger=10;this.droneGap=0;this.nextHack=8;this.corrupt=0;this.fatalAt=0
+    for(const t of this.towers)this.operator(t)
+    this.siegeGuards()
+  }
+  operator(t){
+    const crew=this.archers.filter(a=>a.x===t.x)
+    if(crew.length>=this.boss.phase)return
+    this.cores=this.cores.filter(a=>a.x!==t.x)
+    const hp=this.archerHP,pod=crew[0]?.pod||{charge:t.x<0?.5:0}
+    Object.assign(t,{mode:'crew',capture:false,friendly:false,remaining:0,tracer:null})
+    this.archers.push({station:true,archer:true,x:t.x,z:t.z,hp,max:hp,pod})
+  }
+  emptyBooth(x){
+    const t=this.towers.find(t=>t.x===x)
+    t.remaining=5
+    if(this.finalPick==='root'){
+      t.mode='claim';t.hp=t.max=220;t.capture=true
+    }else{
+      t.mode='core'
+      this.cores.push({x,z:t.z,hp:180,max:180,core:true,exposedAt:this.time})
+      this.emit('expose',t)
+    }
+  }
+  rootAccess(){
+    // Take the most heavily defended booth first. No KO credit for a takeover.
+    const t=this.towers.reduce((a,b)=>this.rangerCount(b)>this.rangerCount(a)?b:a)
+    this.archers=this.archers.filter(a=>a.x!==t.x)
+    this.cores=[]
+    this.takeTower(t)
+    for(const u of this.towers)if(t!==u&&u.mode==='core')this.emptyBooth(u.x)
+  }
+  pythonBooths(dt){
+    this.nextRanger-=dt
+    const returning=[]
+    for(const t of this.towers){
+      if(t.mode==='crew'||t.mode==='open')continue
+      t.remaining=Math.max(0,t.remaining-dt)
+      if(t.remaining<=1e-8){
+        if(t.friendly)returning.push(t)
+        else{
+          this.cores=this.cores.filter(c=>c.x!==t.x)
+          t.mode='open';t.capture=false;t.remaining=0
+        }
+      }
+    }
+    if(this.nextRanger<=1e-8){
+      const t=this.nextGarrison()
+      if(t)this.operator(t)
+      this.nextRanger+=this.rangerInterval
+    }
+    for(const t of returning){
+      if(t.friendly)this.emit('towerLost',t)
+      this.operator(t)
+    }
+    this.towerFire(dt)
+  }
+  pythonPhase(){
+    const b=this.boss
+    if(b.phase>=3||b.hp>b.max*(b.phase===1?.6:.3))return
+    b.phase++;this.choosing=true;this.attack=null;this.drones=[];this.attackIndex=0
+    this.nextTitan=b.phase===2?2:Math.min(this.nextTitan,13)
+    this.nextHack=Math.max(this.nextHack,4)
+    this.emit('halfway')
+  }
+  pythonAttack(force){
+    const p=this.boss.phase,q=this.pacePhase,idx=this.attackIndex++
+    const lane=Math.round(this.x),lanes=[-2,-1,0,1,2]
+    const cycle=p===1?['syntax','fork']:p===2?['loop','fork','syntax']:['fatal','syntax','loop','fork']
+    let type=force||cycle[idx%cycle.length]
+    if(type==='fatal'&&this.time<this.fatalAt)type='fork'
+    const a=this.attack={type,age:0,shots:[],hits:0,from:this.boss.x}
+    const shot=(x,warn,impact,pct)=>a.shots.push({lane:x,warn,impact,pct})
+    if(type==='syntax'){
+      lanes.splice(lane+2,1)
+      for(let i=0;i<3;i++)shot(i?lanes.splice(Math.floor(Math.random()*lanes.length),1)[0]:lane,i*[0,.2,.15,.12][q],[0,1.3,1.05,.85][q]+i*[0,.25,.2,.15][q],12)
+    }else if(type==='fork'){
+      // A single orb splits at the fork. Stepping into its stem is safe.
+      a.middle=lane===0?(Math.random()<.5?-1:1):lane-Math.sign(lane)
+      for(const x of [a.middle-1,a.middle+1])shot(x,0,[0,1.6,1.35,1.1][q],22)
+    }else if(type==='loop'){
+      const dir=Math.random()<.5?1:-1
+      for(let i=0;i<9;i++){
+        const at=(q===3?.9:1.2)+i*(q===3?.32:.4)
+        shot(dir*(2-Math.abs(i-4)),i?at-(q===3?.64:.8):0,at,10)
+      }
+    }else{
+      this.fatalAt=this.time+15
+      a.safe=lanes.filter(x=>x!==lane)[Math.floor(Math.random()*4)]
+      for(const x of lanes)if(x!==a.safe)shot(x,0,1.5,35)
+    }
+    this.emit('pyWarn',type)
+  }
+  get pythonSpeed(){return .55**this.pulses.length}
+  // Convert attack-clock seconds to wall time, crossing each pulse expiry.
+  impactSeconds(left){
+    let work=Math.max(0,left)*this.warningScale,elapsed=0
+    for(let i=0;i<this.pulses.length;i++){
+      const rate=.55**(this.pulses.length-i),span=this.pulses[i]-elapsed
+      if(work<=span*rate)return elapsed+work/rate
+      work-=span*rate;elapsed+=span
+    }
+    return elapsed+work
+  }
+  pulseSlow(unit){
+    if(!(unit.empUntil>this.time))return 1
+    return this.python&&unit.firstPulseUntil>this.time?.92*.92:.92
+  }
+  pythonTick(dt){
+    const b=this.boss,p=b.phase,q=this.pacePhase
+    this.corrupt=Math.max(0,this.corrupt-dt)
+    this.droneGap=Math.max(0,this.droneGap-dt)
+    this.pythonBooths(dt)
+    if(this.over||this.choosing)return
+    const move=dt*this.pythonSpeed,tempo=move/this.warningScale
+    const dest=[0,-1,0,1,-1,1][this.patrol%6],dx=dest-b.x
+    b.x+=Math.sign(dx)*Math.min(Math.abs(dx),2.2*move*[0,1,1.2,1.45][q])
+    if(b.x===dest&&(this.dwell-=move)<=0){this.dwell=2.4/[0,1,1.2,1.45][q];this.patrol++}
+    if(!this.attack&&(this.nextAttack-=tempo)<=0&&!this.drones.some(d=>d.age<1.55))this.pythonAttack()
+    const a=this.attack
+    if(a){
+      a.age+=tempo
+      for(const h of a.shots){
+        if(!h.fired&&a.age>=h.impact-.34){h.fired=true;this.emit('pyFire',a.type)}
+        if(h.done||a.age<h.impact)continue
+        h.done=true
+        if(h.lane===Math.round(this.x)&&a.hits<3){
+          a.hits++
+          if(a.type==='syntax')this.corrupt=this.finalPick==='weaker2'?1.5:3
+          this.change(-Math.ceil(this.count*h.pct/100),h.lane,1)
+          if(this.over)return
+        }
+      }
+      if(a.age>=a.shots.at(-1).impact+.18){this.attack=null;this.nextAttack=[0,4.5,3.5,2.5][q]}
+    }
+    const busy=a&&(a.type==='fatal'||a.type==='loop')
+    if((this.spawner-=dt)<=0){this.siegeGuards();this.spawner=[0,3.1,2.85,2.6][p]}
+    if((this.nextHack-=dt)<=0&&!this.hacker&&!busy&&!this.emp){
+      this.addGuard({x:0,z:.1,hp:60,speed:.105,cost:3,seed:this.seq++},'hack')
+      this.nextHack=[0,19,16,14][p]
+    }
+    if(p>1&&(this.nextTitan-=dt)<=0&&!busy&&!this.foes.some(f=>f.titan)){
+      this.spawnTitan();this.nextTitan=q===3?13:16
+    }
+    this.cyberTick(dt)
+    for(const g of this.damageGates)if((g.z+=dt*.15)>=1){
+      const caught=Math.round(this.x)===0
+      if(caught)this.damageTime=4
+      this.emit('arrival',{damage:true,x:0,caught})
+    }
+    this.damageGates=this.damageGates.filter(g=>g.z<1)
   }
   get pacePhase(){return this.finalPick==='weaker2'?2:this.boss.phase}
   get enemySpeed(){return this.boss.phase>=2?1.12:1}
@@ -124,6 +288,12 @@ class Run {
     const row=this.guardRow++
     for(const x of [-1,0,1]){
       const hp=48+8*this.boss.phase
+      if(this.python){
+        const z=x===0?.35:.49,duo=this.boss.phase>1&&row%4===3
+        const special=(row%2&&x===row%3-1)?(row%4===1?'split':'heavy'):duo&&x===(row+1)%3-1?'split':null
+        this.addGuard({x,z,seed:this.seq++,hp,speed:.083*this.enemySpeed*(1-z)/.64,cost:3},special)
+        continue
+      }
       const role=row%2&&x===(Math.floor(row/2)+Math.floor(row/6)+this.sector/15)%3-1
         ?(this.outlaw?['heavy','sap']:['runner','heavy','summoner'])[Math.floor(row/2)%(this.outlaw?2:3)]:null
       // Give flank troops a clear silhouette while preserving travel time.
@@ -131,7 +301,7 @@ class Run {
       this.addGuard({x,z,seed:this.seq++,hp,speed:.091*this.enemySpeed*((1-z)/.64),cost:3},role)
     }
   }
-  towerCap(t){return t.level===5?5:3}
+  towerCap(t){return this.python?this.boss.phase:t.level===5?5:3}
   fortify(t,level){
     if(level<=t.level)return
     t.level=level
@@ -196,8 +366,9 @@ class Run {
     this.archers.push({x:t.x,z:t.z,tower:true,archer:true,seed:this.seq++,hp,max:hp,cool:t.x<0?2:3})
   }
   get captureDuration(){return this.finalPick==='takeover'?12:7}
-  get marksNeeded(){return this.outlaw?6:3}
+  get marksNeeded(){return this.outlaw||this.python?6:3}
   takeTower(t){
+    if(this.python){t.mode='ally';t.capture=false;t.tracer=null}
     t.hp=0;t.friendly=true;t.remaining=this.captureDuration;t.cool=0
     this.emit('capture',t)
   }
@@ -334,19 +505,20 @@ class Run {
   }
   get titanSpeed(){
     const factor=this.finalPick==='weaker2'?0.75:this.perk==='weaker'?5/6:1
-    return this.enemySpeed*.044*factor
+    return this.enemySpeed*.044*factor*(this.python?(.905-.34)/(.905-.225):1)
   }
   get reinforcementHP(){
-    const hp=this.outlaw?1125:Math.round(this.boss.max*.10)
+    const hp=this.python?1500:this.outlaw?1125:Math.round(this.boss.max*.10)
     return this.finalPick==='weaker2'?Math.round(hp*.9):hp
   }
   spawnTitan(){
     const hp=this.reinforcementHP
-    const titan={x:0,z:.225,titan:true,hp,max:hp,speed:this.titanSpeed,cool:.8,seed:0}
+    const titan={x:0,z:this.python?.34:.225,titan:true,hp,max:hp,speed:this.titanSpeed,cool:.8,seed:0}
     this.foes.push(titan)
     return titan
   }
   phaseBreak(){
+    if(this.python)return this.pythonPhase()
     if(this.outlaw)return this.outlawPhase()
     const b=this.boss
     if(this.blizzard&&b.phase===2&&b.hp<=Math.floor(b.max/4)){
@@ -370,17 +542,18 @@ class Run {
     }
   }
   shedLayer(){
-    this.breakTime=.94
-    this.attack=null;this.arrows=[];this.nextAttack=.55;this.volley=1
+    this.breakTime=this.python?1.65:.94
+    this.attack=null;this.arrows=[];this.nextAttack=this.python&&this.boss.phase===3?0:.55;this.volley=1
     this.emit('crack')
   }
   // Endless Mode idea: try four choices at a milestone — the upgraded pick,
   // Hostile Takeover, Grab & Go and the unchosen initial upgrade.
-  get finalAbility(){return this.outlaw?'takeover':'overload'}
+  get finalAbility(){return this.python?'root':this.outlaw?'takeover':'overload'}
   choosePerk(key){
-    if(this.choosing&&(this.blizzard||this.outlaw)&&this.boss.phase===3){
+    if(this.choosing&&(this.blizzard||this.outlaw||this.python)&&this.boss.phase===3){
       if(key!==this.finalAbility&&key!==this.perk+'2')return false
       this.finalPick=key;this.choosing=false
+      if(key==='root')this.rootAccess()
       if(key==='takeover'){
         this.archers=[]
         for(const t of this.towers)this.takeTower(t)
@@ -393,7 +566,7 @@ class Run {
         }
       }
       if(key==='gates2'){
-        this.lockMax=250;this.bars=1;this.charge/=2;this.lock=Math.ceil(this.lock/2)
+        this.lockMax=250;this.bars=this.hacked?6:1;this.charge/=2;this.lock=Math.ceil(this.lock/2)
         if(this.respawn>0){
           this.respawn=Math.max(0,this.respawn-5)
           if(!this.respawn)this.lock=this.lockMax
@@ -410,11 +583,11 @@ class Run {
       return true
     }
     if(!this.choosing||!['gates','weaker'].includes(key))return false
-    if(this.blizzard||this.outlaw)this.shedLayer()
+    if(this.blizzard||this.outlaw||this.python)this.shedLayer()
     this.perk=key
     this.choosing=false
     if(key==='gates'){
-      this.lockMax=500;this.bars=2
+      this.lockMax=500;this.bars=this.hacked?6:2
       // Keep the fraction already earned on each gate.
       this.charge/=2
       this.lock=Math.ceil(this.lock/2)
@@ -645,11 +818,11 @@ class Run {
   towerFire(dt){
     for(const t of this.towers){
       if(!t.friendly||(t.cool-=dt)>0)continue
-      const target=this.foes.filter(f=>!f.protectedSong&&f.z>=0&&f.hp>0).sort((a,b)=>b.z-a.z)[0]||this.boss
+      const target=this.foes.filter(f=>!f.protectedSong&&!f.upload&&f.z>=0&&f.hp>0).sort((a,b)=>b.z-a.z)[0]||this.boss
       if(!target)continue
       t.cool=.75
       t.tracer={x:target.x,z:target.z,at:this.time}
-      this.strike([target],this.outlaw?(30+t.level*10)*(this.finalPick==='takeover'?1.2:1):40)
+      this.strike([target],this.python?60:this.outlaw?(30+t.level*10)*(this.finalPick==='takeover'?1.2:1):55)
       if(this.over||this.choosing)return
     }
   }
@@ -673,13 +846,13 @@ class Run {
     }
     for(const x of [-2,2]){
       const base=Math.round((144+68*(this.wave-1))*Math.min(1.58,this.scale))
-      const hp=this.guild?Math.round(base*(this.sector===40?1.35:1.12)):base
+      const hp=this.sector===40?Math.round(base*1.06):base
       this.archers.push({x,z:0,archer:true,tower:this.guild,seed:this.wave*2+x+2,hp,max:hp,cool:x<0?2.3:4.5})
     }
     for(const t of this.towers){
-      t.level=Math.min(5,Math.max(t.level,this.archers.filter(a=>a.x===t.x).length))
-      t.resist=[0,0,15,30,40,50][t.level]
-      t.hp=t.max=[0,220,270,330,390,460][t.level]
+      t.level=Math.max(t.level,Math.ceil(this.rangerCount(t)/2))
+      t.resist=[0,0,15,30][t.level]
+      t.hp=t.max=[0,160,200,240][t.level]
       t.friendly=false;t.cool=0;t.tracer=null
     }
     this.ranks()
@@ -699,9 +872,15 @@ class Run {
     this.emit('power',which)
     return true
   }
-  change(amount,x,z,fromGate=false){
+  change(amount,x,z,fromGate=false,titan=false){
     // Round incoming enemy damage up before applying Weaker Boss. Gates keep their printed value.
-    if(this.berserk&&!fromGate&&amount<0)amount=-Math.ceil(-amount*1.5)
+    if(this.berserk&&!titan&&!fromGate&&amount<0){
+      // Keep the fractional overpayment from rounding up, so four points
+      // of enemy damage cost five soldiers even across multiple small hits.
+      const quarters=-5*amount-this.damageCredit
+      amount=-Math.ceil(quarters/4)
+      this.damageCredit=-4*amount-quarters
+    }
     // Carry hundredths of a soldier between hits and across the phase change.
     if(amount<0&&this.perk==='weaker'){
       const loss=-amount*(this.finalPick==='weaker2'?60:75)+this.rounding
@@ -717,12 +896,16 @@ class Run {
   // Each lane resolves from the squad toward the horizon. Backup may cover
   // another lane, but it must clear that lane's guards to reach an archer.
   targets(lane){
-    const list=this.foes.filter(f=>!f.protectedSong&&!(f.upload>0)&&f.z>=-.02&&f.hp>0&&(Math.abs(f.x)<1?0:f.x)===lane)
+    const list=this.foes.filter(f=>!f.protectedSong&&!(f.upload>0)&&f.z>=-.02&&f.hp>0&&this.laneOf(f)===lane)
     if(this.boss&&(this.siege?Math.round(this.boss.x)===lane:!lane))list.push(this.boss)
     for(const a of this.archers)if(a.x===lane)list.push(a)
     const t=this.towers?.find(t=>t.x===lane)
-    if(t&&!t.friendly&&!list.some(a=>a.archer))list.push(t)
+    if(t&&(!this.python||t.mode==='claim')&&!t.friendly&&!list.some(a=>a.archer))list.push(t)
     if(this.cyber)for(const core of this.cores)if(core.x===lane)list.push(core)
+    if(this.python){
+      const rank=f=>f.boss?3:f.core||f.capture?2:f.archer?1:0
+      return list.filter(f=>!f.capture||f.mode==='claim').sort((a,b)=>rank(a)-rank(b)||b.z-a.z)
+    }
     if(this.outlaw){
       const rank=f=>f.boss?3:f.capture?2:f.archer?1:0
       return list.sort((a,b)=>rank(a)-rank(b)||b.z-a.z)
@@ -738,11 +921,17 @@ class Run {
         f.hp=Math.max(0,f.hp-dmg)
         if(!f.hp){
           this.cores=this.cores.filter(t=>t!==f)
+          if(this.python)Object.assign(this.towers.find(t=>t.x===f.x),{mode:'offline',remaining:8})
+          if(this.python)this.pulses.push(3)
           this.emp=3;this.drones=[];this.releaseHack()
-          for(const unit of this.foes)if(unit.z>=0)unit.empUntil=this.time+3
-          if(this.boss)this.boss.empUntil=this.time+3
-          for(const gate of this.gates)gate.empUntil=this.time+3
-          if(this.weaponGate)this.weaponGate.empUntil=this.time+3
+          const pulse=unit=>{
+            if(this.python)unit.firstPulseUntil=unit.empUntil
+            unit.empUntil=this.time+3
+          }
+          for(const unit of this.foes)if(unit.z>=0)pulse(unit)
+          if(this.boss)pulse(this.boss)
+          for(const gate of this.gates)pulse(gate)
+          if(this.weaponGate)pulse(this.weaponGate)
           this.emit('emp',f)
         }
         break
@@ -750,8 +939,8 @@ class Run {
       if(f.capture){
         f.hp=Math.max(0,f.hp-dmg)
         f.hitAt=this.time
-        if(!f.hp&&this.outlaw)this.takeTower(f)
-        else if(!f.hp){f.friendly=true;this.emit('capture',f)}
+        if(!f.hp&&(this.outlaw||this.python))this.takeTower(f)
+        else if(!f.hp&&!f.friendly){f.friendly=true;this.change(5,f.x,f.z);this.emit('capture',f)}
         if(paired)this.strike([this.boss],dmg)
         break
       }
@@ -763,7 +952,8 @@ class Run {
         if(!dmg)break
       }
       // A high damage volley cannot skip either snowman choice.
-      if(f.boss&&this.outlaw&&f.phase<3)dmg=Math.min(dmg,f.hp-f.max*(f.phase===1?.6:.3))
+      if(f.boss&&this.python&&this.pulses.length)dmg=Math.round(dmg*(1+this.pulses.length/(this.damageTime>0?5:4)))
+      if(f.boss&&(this.outlaw||this.python)&&f.phase<3)dmg=Math.min(dmg,f.hp-f.max*(f.phase===1?.6:.3))
       if(f.boss&&this.blizzard&&f.phase<3)
         dmg=Math.min(dmg,f.hp-Math.floor(f.max/(f.phase===1?2:4)))
       // Carry hundredths on this Titan only. Overflow spends unmodified damage.
@@ -776,21 +966,23 @@ class Run {
       if(this.siege&&f.boss&&f.hp>0)this.phaseBreak()
       if(f.hp<=0){
         this.melt(f)
-        if(f.boss&&this.cyber)this.emit('mechaDown')
-        if(f.station&&!this.archers.some(a=>a.x===f.x&&a.hp>0)){
+        if(f.boss&&this.cyber&&!this.python)this.emit('mechaDown')
+        if(f.station&&this.python&&!this.archers.some(a=>a.x===f.x&&a.hp>0))this.emptyBooth(f.x)
+        else if(f.station&&!this.archers.some(a=>a.x===f.x&&a.hp>0)){
           this.cores.push({core:true,exposedAt:this.time,x:f.x,z:f.z,max:180,hp:180})
           this.emit('expose',f)
         }
         if(f.role==='split'&&f.gen<2&&!this.emp){
           const gen=f.gen+1,hp=Math.ceil(f.unitHP*(gen===1?.2:.05))
           for(const d of [-1,1])this.foes.push({...f,gen,childSide:d,hp,max:hp,flash:0,
-            x:f.x*.78+d*(gen===1?.20:.112),seed:f.seed*2+d,cost:gen===1?3:1,
+            x:this.laneOf(f),spread:(gen===1?d*.19:f.spread+d*.095),seed:f.seed*2+d,cost:gen===1?3:1,
             speed:f.baseSpeed*(gen===1?.9:1.2),build:this.time+.32})
           this.emit(gen===1?'divide':'micro',f)
         }
         this.score+=f.boss?2000:f.titan?500:f.archer?125:f.heavy?100:25;this.kills++
         this.emit('pop',f)
         if(f.boss){
+          if(this.python){this.deathAttack=this.attack;this.cores=[];this.archers=[];this.drones=[];this.attack=null}
           if(this.outlaw){
             if(this.cage){this.freed=this.cage.n;this.rescue()}
             this.archers=[];this.attack=null
@@ -802,14 +994,14 @@ class Run {
             // Always grant the whole capture window, even just before a refill.
             this.towers.find(t=>t.x===f.x).remaining=10
           }
-          if(!this.siege&&!this.berserk)this.change(2,f.x,f.z)
+          if(!this.siege)this.change(2,f.x,f.z)
           reorder=true
           if(this.siege&&++this.marks===this.marksNeeded){
             this.marks=0;this.damageGates.push({z:.24})
           }
         }
       }
-      if(!dmg||this.choosing||(this.outlaw&&f.archer))break
+      if(!dmg||this.choosing||((this.outlaw||this.python)&&f.archer))break
     }
     this.foes=this.foes.filter(f=>f.hp>0)
     if(reorder){this.archers=this.archers.filter(a=>a.hp>0);if(!this.siege)this.ranks()}
@@ -851,7 +1043,7 @@ class Run {
     const g=this.weaponGate
     if(!g)return
     g.flash=Math.max(0,g.flash-dt)
-    g.z+=.21*dt*(g.empUntil>this.time?.92:1)
+    g.z+=.21*dt*this.pulseSlow(g)
     if(g.z<1)return
     this.weaponGate=null
     if(g.hp>0||(!g.autoCatch&&Math.round(this.x)!==g.x)){
@@ -871,6 +1063,19 @@ class Run {
   volleyDamage(list,damage,weapon){
     // Snapshot the overlap before any Ranger dies, including on a killing shot.
     let paired=false,occupied=false
+    if(this.python&&list.includes(this.boss)){
+      const barrier=list.find(f=>f.core||f.capture),pierce=this.perks.has('pierce')
+      if(weapon==='laser')occupied=!!barrier||list.some(f=>f.station)
+      else if(barrier){
+        list.pop()
+        if(pierce&&list[0]===barrier){
+          const power=weapon==='minigun'?Math.round(damage*.72):weapon==='shotgun'?Math.round(damage*(2.1+2.1*(barrier.z-.24)/.54)):damage
+          this.strike([barrier],power)
+          this.strike([this.boss],power)
+          return
+        }
+      }else if(list.some(f=>f.station))list.pop()
+    }
     if(this.outlaw&&list.includes(this.boss)){
       const ranger=list.findIndex(f=>f.archer)
       if(ranger>=0){
@@ -885,7 +1090,7 @@ class Run {
     if(weapon==='laser'){
       // Pierce every target in the lane once, including a shielded back line.
       for(const f of list){
-        const overlap=(paired&&f.capture)||(occupied&&(f.tower||f.boss))
+        const overlap=(paired&&f.capture)||(occupied&&(f.tower||f.boss||f.station||f.core||f.capture))
         const bonus=overlap&&this.perks.has('pierce')?1.25:1
         this.strike([f],Math.round(damage*1.15*bonus),paired)
         if(this.over||this.choosing)break
@@ -938,10 +1143,10 @@ class Run {
         if(!pierce)break
       }
       const reachesBase=!moving.length||pierce
-      if(reachesBase&&lane===-outer){
+      if(!this.corrupt&&reachesBase&&lane===-outer){
         t={x:lane,z:.535};kind='farm';this.charge+=mult
         while(this.charge+1e-8>=this.bars){this.charge=Math.max(0,this.charge-this.bars);this.change(this.recruits,lane,t.z)}
-      }else if(reachesBase&&!this.respawn){
+      }else if(!this.corrupt&&reachesBase&&!this.respawn){
         t={x:lane,z:.535};kind='lock'
         let power=damage*mult
         if(this.shieldHP){
@@ -980,8 +1185,10 @@ class Run {
     const base=this.baseDamage
     return this.damageTime>0?Math.round(base*1.25):base
   }
-  get berserkSquad(){return Math.ceil(this.count*(this.five ? .8 : .75))}
-  get berserkRate(){return this.five&&!this.siege ? .95 : .9}
+  get rangedStage(){return this.five&&!this.siege}
+  get berserkStartPercent(){return this.five?80:75}
+  get berserkSquad(){return Math.ceil(this.count*this.berserkStartPercent/100)}
+  get berserkRate(){return this.rangedStage ? .95 : .9}
   startingCount(berserk,extra=0){
     return (berserk?this.berserkSquad:this.count)*(this.perks.has('squad')?2:1)+extra
   }
@@ -1060,7 +1267,8 @@ class Run {
     this.x+=Math.max(-move,Math.min(move,this.aim-this.x))
     if(this.respawn>0){this.respawn=Math.max(0,this.respawn-dt);if(!this.respawn){this.lock=this.lockMax;if(this.hacked)this.shieldHP=350}}
     if(this.siege){
-      if(this.outlaw)this.outlawTick(dt)
+      if(this.python)this.pythonTick(dt)
+      else if(this.outlaw)this.outlawTick(dt)
       else this.siegeTick(dt)
       if(this.over||this.choosing)return
     }else this.normalTick(dt)
@@ -1071,18 +1279,27 @@ class Run {
   releaseHack(){
     if(!this.hacker)return
     if(this.bars===6){
-      this.bars=4;this.shieldHP=0;this.hackNotice=0
+      this.bars=this.finalPick==="gates2"?1:this.perk==="gates"?2:4;this.shieldHP=0;this.hackNotice=0
       if(this.weaponGate){this.weaponGate.firewall=0;delete this.weaponGate.protectedBy}
       // Re-evaluate banked hits at the regular cost immediately.
       for(const g of this.gates)if(g.n<g.limit)this.hitNumber(g,0)
       // Pay out completed four-hit groups, retaining any partial progress.
-      if(this.charge>=4){this.charge-=4;if(this.count>0)this.change(this.recruits,-1,.535)}
+      while(this.charge>=this.bars){this.charge-=this.bars;if(this.count>0)this.change(this.recruits,-1,.535)}
       this.emit('disconnect',this.hacker)
     }
     this.hacker.upload=0;this.hacker.speed=this.hacker.walk
   }
-  droneInterval(count){return [0,8,6.5,5.5,4.6,4][count]}
+  droneInterval(count){return this.python?[0,10,8,6.5][count]:[0,8,6.5,5.5,4.6,4][count]}
   boothSeconds(a){
+    if(this.python){
+      if(a.core)return this.towers.find(t=>t.x===a.x).remaining
+      const charge=x=>{
+        const t=this.towers.find(t=>t.x===x),n=this.rangerCount(t)
+        return n?this.emp+(1-this.archers.find(u=>u.x===x).pod.charge)*this.droneInterval(n):Infinity
+      }
+      const own=charge(a.x),other=charge(-a.x),gap=Math.max(this.droneGap,this.emp)
+      return Math.max(own,gap,other<own||other===own&&a.x>0?Math.max(gap,other)+3:0)
+    }
     const waveLeft=this.wave===5?Infinity:Math.max(0,this.wave*14-this.time)
     if(a.core)return waveLeft
     // Project each launch using the current crew and the next reinforcement.
@@ -1102,7 +1319,10 @@ class Run {
   }
   cyberTick(dt){
     if(this.emp>0){
-      this.emp=Math.max(0,this.emp-dt)
+      if(this.python){
+        this.pulses=this.pulses.map(t=>t-dt).filter(t=>t>1e-8)
+        this.emp=this.pulses.at(-1)||0
+      }else this.emp=Math.max(0,this.emp-dt)
       if(!this.emp)this.emit('resumeGrid')
       return
     }
@@ -1115,14 +1335,15 @@ class Run {
     }
     // Keep one launch clock per booth, including when the lead pilot dies.
     let ready
-    for(const x of [-2,2]){
+    for(const x of (this.python?[-1,1]:[-2,2])){
       const crew=this.archers.filter(a=>a.x===x)
       if(!crew.length)continue
       const a=crew[0]
       a.pod.charge+=dt/this.droneInterval(crew.length)
       if(a.pod.charge>=1&&(!ready||a.pod.charge>ready.pod.charge))ready=a
     }
-    if(ready&&!this.drones.some(d=>d.age<2)){
+    if(ready&&(this.python?this.droneGap<=0&&!['loop','fatal'].includes(this.attack?.type)&&!!(this.attack||this.nextAttack>1.6):!this.drones.some(d=>d.age<2))){
+      if(this.python)this.droneGap=3
       const a=ready
       const first=Math.round(this.x),other=[-2,-1,0,1,2].filter(x=>x!==first)
       const drone={x:a.x,age:0,targets:[first,other[Math.floor(Math.random()*4)]]}
@@ -1171,7 +1392,7 @@ class Run {
       const x=[-1,1,1,-1,1,-1,1][Math.round((this.time-4)/7)%7]
       const slot=Math.round((this.time-4)/7)
       if((this.five||this.sector===1)?[1,4,6].includes(slot):slot%3===0)this.dropWeapon((this.five?-1:1)*(this.drops%2?-1:1))
-      else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2,step:5+w,hits:0})
+      else this.gates.push({x,z:0,n:-(6+w*2),limit:12+w*2+(this.five?4:0),step:5+w,hits:0})
       this.nextGate=7
     }
     if(this.cyber)this.cyberTick(dt)
@@ -1202,7 +1423,7 @@ class Run {
           if(a.p>=1){
             const hit=Math.round(this.x)===a.target
             this.emit('land',{x:a.target,hit,clear:!this.arrows.some(other=>other!==a&&other.target===a.target&&other.p<1)})
-            if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*.25)),a.target,1)}
+            if(hit){this.chill();this.change(-Math.max(1,Math.round(this.count*(this.guild||this.frozen ? .18 : .20))),a.target,1)}
             if(this.over)return
           }
         }
@@ -1210,7 +1431,7 @@ class Run {
       }
     }
     for(let g of this.gates){
-      g.z+=dt*.21*(g.empUntil>this.time?.92:1)
+      g.z+=dt*.21*this.pulseSlow(g)
       if(g.z>=1){
         const caught=Math.round(this.x)===g.x
         this.emit('arrival',{x:g.x,n:g.n,limit:g.limit,caught})
@@ -1226,13 +1447,13 @@ class Run {
     for(let f of this.foes){
       if(f.build>this.time)continue
       const ice=!this.emp&&this.trails.some(t=>t!==f.trail&&this.laneOf(f)===t.lane&&f.z>=t.start&&f.z<t.end)
-      const stride=dt*f.speed*(f.empUntil>this.time?.92:1)*((ice||this.empowered(f))?laneHaste:1)
+      const stride=dt*f.speed*this.pulseSlow(f)*((ice||this.empowered(f))?laneHaste:1)
       if(f.titan){
         f.z=Math.min(front,f.z+stride)
         front=Math.max(.225,f.z-.14)
         if(f.z>=.905&&(f.cool-=dt)<=0){
           f.cool=1.4*this.warningScale;f.slam=.24
-          this.change(-16,0,1)
+          this.change(-16,0,1,false,true)
           if(this.over)return
         }
         continue
@@ -1262,7 +1483,7 @@ class Run {
         if(f.role==='bard')b.z=Math.min(b.z,f.z-.04)
       }
       if(b.z>=.91&&(b.cool-=dt)<=0){
-        this.change(-28,0,1);b.cool=.88;b.slam=.24
+        this.change(-28,0,1,false,true);b.cool=.88;b.slam=.24
         if(this.over)return
       }
     }

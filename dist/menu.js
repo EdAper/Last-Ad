@@ -49,7 +49,7 @@ function pill(label,x,y,width,actionFn,compact=false){
 }
 // Keep continuous stage numbers and the original save keys, even past the beta cap.
 const sectorNames=['Imp Island','Frozen Front',"Rangers’ Guild","Cyber City"]
-const stageLimit=59
+const stageLimit=60
 const hasSectors=()=>unlocked>pageSize
 const currentStage=()=>min(stageLimit,unlocked)
 // Browsing a previous sector must never lower the campaign unlock record.
@@ -101,6 +101,8 @@ function openSectors(){
  sectorPage=floor((n-1)/pageSize)
  cardPage=cardPosition=sectorPage
  changeMode(hasSectors()?'sectors':'map')
+ if(unlocked>stageLimit&&!seenLessons.has('roadReport'))openReport()
+
 }
 function cardOpen(i){return i>=0&&i<sectorNames.length&&i*pageSize<unlocked}
 function showGrid(i){
@@ -262,12 +264,38 @@ function sectorVista(i){
 function currentCard(i){
  return i===homePage()&&i!==freshSector
 }
+function mysteryCard(i){
+ // Use the real vista contours, dimmed to midnight blue.
+ c.save();c.beginPath();c.roundRect(-146,-215,292,425,24);c.clip()
+ sectorVista(i)
+ rect(-148,-217,296,432,grad(-217,432,'#061936ad','#061636ef','#131f46','#0a1731'))
+ for(const dx of [-1,1])for(const dy of [-1,1]){
+  const a=Math.atan2(dy*214+12,dx*149)
+  for(let j=0;j<17;j++)at(0,-12,1,()=>{
+   c.rotate(a)
+   const h=j%2?7:13,x=j*Math.hypot(149,dy*214+12)/16
+   rect(x-12,-h/2,24,h,'#10203c',6,'#040d21',7)
+   c.strokeStyle=j%2?'#5b789b':'#adc4de';c.lineWidth=3.6;c.stroke()
+  })
+ }
+ c.restore()
+ rect(-60,-194,120,32,'#111e3d',16,'#8faacb',2)
+ text('SECTOR '+(i+1),0,-178,16,'#d3e4fc',ink,2)
+ text('???',0,-112,43,snow,ink,6,1)
+ lockIcon(0,-14,7.6,ink);lockIcon(0,-14,6.6,'#ffae22')
+ line('#fff19c',4,-33,-29,33,-29)
+ rect(-4,-9,8,17,ink,3)
+ text('LOCKED',0,74,22,'#ffe180',ink,4)
+ rect(-115,144,230,46,'#0c1a36',15,'#607b9e',2)
+ text('Beat Stage '+i*pageSize+' to unlock',0,167,16,'#dceaff',ink,2)
+}
 function sectorCard(i){
  const hidden=i===sectorNames.length,ice=i===1
  const {cleared,badges}=sectorStats(i)
- const accent=hidden?'#a59cc7':badges===pageSize?yellow:i===2?'#afff6e':ice?'#8cebff':'#61ffcf'
+ const accent=!cardOpen(i)?'#788fae':hidden?'#a59cc7':badges===pageSize?yellow:i===2?'#afff6e':ice?'#8cebff':'#61ffcf'
  rect(-148,-211,296,435,ink,26,ink,6)
  rect(-148,-217,296,432,grad(-217,432,'#2155a6','#102e62','#071e47'),26,accent,4)
+ if(!hidden&&!cardOpen(i))return mysteryCard(i)
  c.save();c.beginPath();c.roundRect(-146,-215,292,425,24);c.clip();sectorVista(i);c.restore()
  rect(-56,-201,112,29,'#071934dc',15,accent,2)
  text('SECTOR '+(i+1),0,-187,15,accent,ink,2,.5)
@@ -278,18 +306,15 @@ function sectorCard(i){
   return
  }
  text('STAGES '+(1+i*pageSize)+' – '+(i+1)*pageSize,0,22,15,accent,ink,3,.4)
- for(let j=0;j<2;j++){
-  const y=58+j*48,count=j?badges:cleared,color=j?'#ffb447':'#60f6ba'
-  if(j)flameBadge(-112,y,.87,badges===pageSize)
+ const pure=Array.from({length:pageSize},(_,j)=>j+1+i*pageSize).filter(n=>pureWins.has(n)).length
+ for(let j=0;j<3;j++){
+  const y=47+j*36,count=[cleared,badges,pure][j],color=['#60f6ba','#ffb447','#75ffee'][j]
+  if(j===2)veteranBadge(-112,y,.9)
+  else if(j)flameBadge(-112,y,.87,badges===pageSize)
   else{oval(-112,y,10,10,'#08b681',ink,2);line(snow,3,-117,y,-113,y+4,-106,y-4)}
-  text(j?(badges===pageSize?'Berserk Master':'Berserk'):'Cleared',-94,y,16,snow,ink,2,.2,'left')
+  text(j===2?'Veteran':j?(badges===pageSize?'Berserk Master':'Berserk'):'Cleared',-94,y,16,snow,ink,2,.2,'left')
   text(count+' / '+pageSize,121,y,16,color,ink,2,.2,'right')
-  for(let t=0;t<pageSize;t++)rect(-121+t*16.3,y+15,14,8,t<count?color:'#345580',3,ink,1)
- }
- if(!cardOpen(i)){
-  lockIcon(-87,170,1.15,'#ffdb78')
-  text('Beat Stage '+i*pageSize+' to enter',12,170,16,yellow,ink,3)
-  return
+  for(let t=0;t<pageSize;t++)rect(-121+t*16.3,y+12,14,6,t<count?color:'#345580',3,ink,1)
  }
  at(0,171,.94,()=>{
   if(currentCard(i)){
@@ -303,6 +328,65 @@ function sectorCard(i){
   text('ENTER SECTOR',0,0,21,ink,null,0,.8)
  })
 }
+// Keep the original pureWins, pureIntro and pureRush60 save keys for existing profiles.
+function veteranBadge(x,y,k=1){
+ const size=k*30
+ c.drawImage(veteranArt,x-size/2,y-size/2,size,size)
+}
+function roadStats(){
+ const clears=clip(unlocked-1,0,stageLimit)
+ let badges=0,pure=0
+ for(let n=1;n<=stageLimit;n++){
+  if(berserkWins.has(n))badges++
+  if(pureWins.has(n))pure++
+ }
+ return {clears,badges,pure,pct:round(100*(clears+badges+pure)/(stageLimit*3))}
+}
+let reportIntro=false
+function openReport(intro=false){
+ reportIntro=intro
+ cardSlide=cardGesture=null
+ cardPosition=cardPage
+ changeMode('roadReport')
+}
+function closeReport(){
+ if(reportIntro)rememberLesson('pureIntro')
+ else if(unlocked>stageLimit)rememberLesson('roadReport')
+ changeMode('sectors')
+}
+function roadPanel(){
+ const {clears,badges,pure,pct}=roadStats()
+ const done=pure===stageLimit
+ const description=reportIntro?['Beat a stage on Berserk with no perks','or pre-stage boosts to earn this badge.','Replays of Stages 1–4 count too.']:
+ done?['All 60 Veteran badges earned!','Perma-Rush is now free forever.','Turn it on before any stage.']:
+ clears<stageLimit?['Each stage has three marks to earn.','Veteran requires no perks','and no pre-stage boosts.']:
+ badges<stageLimit?['Earn missing Berserk badges for 2× coins.','Each sector’s first mastery gives a perk','token, 250 coins and two cases.']:
+ ['Finish each stage on Berserk with','no perks and no pre-stage boosts.','In-stage powers are allowed.']
+ modal(()=>{
+  panelBase(506)
+  text(reportIntro?'VETERAN':'END OF THE ROAD',0,-211,28,yellow,ink,6,.7)
+  text(reportIntro?'A new challenge awaits!':done?'CAMPAIGN MASTER':'CAMPAIGN COMPLETION',0,-178,15,'#a3efff')
+  rect(-155,-152,310,175,'#081c46',16,'#4695d6',2)
+  text(pct+'%',0,-122,32,done?'#7bfcc7':snow,ink,4,.8)
+  const rows=[['Stages cleared',clears,'#64bfff'],['Berserk',badges,'#ffac46'],['Veteran',pure,'#65ffe6']]
+  rows.forEach(([name,count,col],i)=>{
+   const y=-83+i*39
+   if(i===2)veteranBadge(-132,y)
+   else if(i)flameBadge(-132,y,.84)
+   else{oval(-132,y,9,9,'#109ee5');line(snow,2.5,-137,y,-133,y+4,-127,y-4)}
+   text(name,-113,y,15,snow,null,0,0,'left')
+   text(count+' / '+stageLimit,135,y,15,col,null,0,0,'right')
+   rect(-111,y+11,246,5,'#253e69',2)
+   if(count)rect(-111,y+11,246*count/stageLimit,5,col,2)
+  })
+  description.forEach((str,i)=>text(str,0,50+i*22,min(15,530/str.length),snow,ink,2))
+  rect(-155,116,310,45,'#093952',12,'#5effdf',1.5)
+  veteranBadge(-132,138,1.12)
+  text(done?'FREE PERMA-RUSH UNLOCKED':'60 BADGES • FREE PERMA-RUSH',10,138,13,'#9cffee',ink,2,.2)
+  pill('Got it',0,204,176,closeReport)
+ })
+}
+
 function sectorBrowser(){
  controls=[]
  const k=cardScale()
@@ -319,20 +403,24 @@ function sectorBrowser(){
     if(q){c.globalAlpha=.4*q;rect(-150,-219,300,444,'#061843',26)}
    })
   }
+  if(currentCard(cardPage)&&cardPosition===cardPage&&!cardGesture?.dragging)
+   action('Current sector',0,0,298,438,()=>changeMode(returnMode))
   if(cardOpen(cardPage)&&!currentCard(cardPage)&&cardPosition===cardPage&&!cardGesture?.dragging)action('Sector '+(cardPage+1)+' '+sectorNames[cardPage],0,0,298,438,()=>visitSector(cardPage))
   const nearest=round(cardPosition)
   for(const sign of [-1,1]){
    const i=nearest+sign,x=sign*116
    if(i<0||i>sectorNames.length)continue
-   oval(x,269,23,23,'#1659ac','#86eaff',3)
-   line(snow,5,x-4*sign,260,x+5*sign,269,x-4*sign,278)
-   action(sign>0?'Next sector':'Previous sector',x,269,54,54,()=>stepCard(sign))
+   oval(x,251,23,23,'#1659ac','#86eaff',3)
+   line(snow,5,x-4*sign,242,x+5*sign,251,x-4*sign,260)
+   action(sign>0?'Next sector':'Previous sector',x,251,54,54,()=>stepCard(sign))
    if(!cardSlide&&!cardGesture?.dragging)action('Preview sector '+(i+1),sign*311,0,304,390,()=>stepCard(sign))
   }
   for(let i=0;i<=sectorNames.length;i++)oval((i-sectorNames.length/2)*22,254,6,6,i===nearest?yellow:'#5889c7',ink,2)
-  pill('Back',0,303,133,()=>changeMode(returnMode))
+  pill('Back',hasSectors()?-76:0,303,133,()=>changeMode(returnMode))
+  if(hasSectors())pill('Progress '+roadStats().pct+'%',75,303,151,()=>openReport())
  })
  for(const a of controls){a.x*=k;a.y=cy+a.y*k;a.w*=k;a.h*=k}
+ if(mode==='roadReport')roadPanel()
  sync()
 }
 function goHome(){
@@ -371,8 +459,8 @@ function challengeRow(n,bonus){
  rect(87,-215,62,26,on?'#ffe381':'#131a39',13,ink,2)
  oval(on?135:101,-202,10,10,on?'#952a16':'#899ab4')
  text(on?'ON':'OFF',on?107:129,-202,13,on?ink:snow)
- text((run.five?'80%':'75%')+' starting soldiers  •  '+(100-round(run.berserkRate*100))+'% slower fire',0,-181,13,'#ffe8c5')
- text('1.5× enemy damage',0,-163,14,'#fff394',ink,2)
+ text(run.berserkStartPercent+'% starting soldiers  •  '+(100-round(run.berserkRate*100))+'% slower fire',0,-181,13,'#ffe8c5')
+ text('1.25× damage • Titans unchanged',0,-163,14,'#fff394',ink,2)
  action((on?'Disable':'Enable')+' Berserk',0,-185,322,75,()=>{selection.berserk=!on;handle=''})
  text(count+' soldiers   •   '+speed+'% fire rate',0,74,16,'#cbf6ff',ink,3,.2)
 }
@@ -395,7 +483,7 @@ function sectorSelect(){
   panelBase(518)
   const first=1+pageSize*sectorPage
   if(previewSector<first||previewSector>=first+pageSize)previewSector=first
-  const [name,hint]=sectorInfo(previewSector)
+  const [name,hint]=mapOpen(previewSector)?sectorInfo(previewSector):['???','Stage details hidden until unlocked.']
   const stats=sectorStats(sectorPage)
   text('Stage '+previewSector+'   •   '+name,0,-224,20,yellow,ink,5,.65)
   text(hint,0,-195,13,snow,ink,2)
@@ -415,17 +503,23 @@ function sectorSelect(){
    rect(x-26,y-27,52,53,grad(y-26,52,...fill),12,edgeColor,2)
    text(n,x,y-2,n<100?23:16,boss&&open?ink:open?snow:'#d0dbed',boss&&open?null:ink,3,.7)
    if(boss){
-    poly(ink,x-13,y-23,x-16,y-37,x-6,y-32,x,y-41,x+6,y-32,x+16,y-37,x+13,y-23)
-    poly('#ffcf39',x-11,y-25,x-13,y-34,x-6,y-30,x,y-38,x+6,y-30,x+13,y-34,x+11,y-25)
+    const cx=berserkWins.has(n)?x+7:x
+    poly(ink,cx-13,y-23,cx-16,y-37,cx-6,y-32,cx,y-41,cx+6,y-32,cx+16,y-37,cx+13,y-23)
+    poly('#ffcf39',cx-11,y-25,cx-13,y-34,cx-6,y-30,cx,y-38,cx+6,y-30,cx+13,y-34,cx+11,y-25)
    }
-   if(berserkWins.has(n))flameBadge(x+16,y+18,.96)
-   else if(open&&n<unlocked){
+   if(hasSectors()&&pureWins.has(n))veteranBadge(x-22,y-23,1)
+   else if(berserkWins.has(n))flameBadge(x-22,y-23,.96)
+   if(open&&n<unlocked){
     oval(x+17,y+19,10,10,ink);oval(x+17,y+19,8,8,'#00b76b')
     line(snow,2.5,x+13,y+19,x+16,y+22,x+22,y+15)
    }else if(!open)lockIcon(x,y+17,.73,snow)
    action('Stage '+n,x,y,60,65,()=>{previewSector=n;handle=''})
   }
-  text(sectorPage===3?'Red = Drone Warfare  •  Boss coming soon':sectorPage===2?'Red = Watchtowers  •  Gold = Sector Boss':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
+  if(hasSectors())text(sectorPage===3?'Red = Drone Warfare  •  Gold = Sector Boss':sectorPage===2?'Red = Watchtowers  •  Gold = Sector Boss':sectorPage===1?'Red = Snowmen Outposts • Gold = Sector Boss':'Red = Archer Isles   •   Gold = Sector Boss',0,101,14,'#ffe881')
+  if(hasSectors()){
+   veteranBadge(-87,124,.78)
+   text('Veteran • No boosts or perks',11,124,12,'#92ffea')
+  }
   text(hasSectors()?sectorNames[sectorPage]:'Stages 1 – 15',0,147,20,sectorPage?'#93ebff':'#87ffda',ink,3,.3)
   pill('Back',-102,209,104,leaveGrid)
   if(mapOpen(previewSector))pill('Play Stage '+previewSector,58,209,190,launchPreview)
@@ -449,10 +543,10 @@ function instructions(){
    (pausedFrom==='home'?homePage()===3:run?.cyber)
     ?['5 LANES','Dodge both drone bombs.','Shoot exposed cores for EMP.']
     :(pausedFrom==='home'?homePage()===2:run?.guild)
-    ?(pausedFrom!=='home'&&run?.outlaw)?['BOSS',run.marksNeeded+' Rangers give a DMG gate.','Claim towers for '+run.captureDuration+'s.']:['5 LANES','Rangers: +2 normal, 0 Berserk.','Shoot to claim empty towers.']
+    ?(pausedFrom!=='home'&&run?.outlaw)?['BOSS',run.marksNeeded+' Rangers give a DMG gate.','Claim towers for '+run.captureDuration+'s.']:['5 LANES','+2 per Ranger. Laser hits all.','Capture for +5 and ally fire.']
     :(pausedFrom==='home'?homePage()===1:run?.frozen)
-    ?['5 LANES','Snowmen: +2 normal, 0 Berserk.','Snowballs stack Chill for 5s.']
-    :['5 LANES','Archers: +2 normal, 0 Berserk.','Boss: 3 kills give a DMG gate.']
+    ?['5 LANES','Snowmen give +2 soldiers.','Snowballs stack Chill for 5s.']
+    :['5 LANES','Isles: +2 per Archer.','Boss: 3 kills give a DMG gate.']
   ]
   let y=-199
   rows.forEach(([name,...lines],i)=>{
@@ -467,16 +561,21 @@ function siegeChoice(){
  modal(()=>{
   panelBase(476)
   const last=run.boss.phase===3,upgrade=run.perk==='gates'
-  text(last?'FINAL FURY':run.outlaw?'WANTED!':run.blizzard?'ICE STORM':'TITAN SURGE',0,-192,29,yellow,ink,6,1)
-  text(last?'Keep your first upgrade and choose one more.':run.outlaw?'Break cages to rescue your soldiers!':run.blizzard?'Dodge ice shards to keep your fire rate.':'3 lanes  •  Faster attacks  •  Titans every 5s',0,-151,last?13:15,snow,ink,2,.2)
+  text(last?(run.python?'FINAL UPGRADE':'FINAL FURY'):run.python?'SYSTEM UPGRADE':run.outlaw?'WANTED!':run.blizzard?'ICE STORM':'TITAN SURGE',0,-192,29,yellow,ink,6,1)
+  text(last?'Keep your first upgrade and choose one more.':run.python?'EMP cores slow Python and boost damage.':run.outlaw?'Break cages to rescue your soldiers!':run.blizzard?'Dodge ice shards to keep your fire rate.':'3 lanes  •  Faster attacks  •  Titans every 5s',0,-151,last?13:15,snow,ink,2,.2)
   for(const gates of [true,false]){
    const y=gates?-65:79,accent=gates?'#ffe25e':'#82fbff'
    const key=last?(gates?run.finalAbility:run.perk+'2'):(gates?'gates':'weaker')
-   const name=({gates:'Better Gates',weaker:'Weaker Boss',gates2:'Even Better Gates',weaker2:'Even Weaker Boss',overload:'Grab & Go',takeover:'Hostile Takeover'})[key]
+   const name=({gates:'Better Gates',weaker:'Weaker Boss',gates2:'Even Better Gates',weaker2:'Even Weaker Boss',overload:'Grab & Go',root:'Root Access',takeover:'Hostile Takeover'})[key]
    rect(-158,y-58,316,122,'#0b2047',17,ink,4)
    rect(-158,y-61,316,120,grad(y-61,120,...(gates?['#71400c','#422240']:['#224d93','#112662'])),17,accent,2)
    const delivery=key==='overload'
    at(-115,y,1,()=>{
+    if(key==='root'){
+     oval(0,0,30,30,ink);allyDrone(0,-3,1)
+     line('#7bffba',4,-7,14,0,21,12,10)
+     return
+    }
     if(key==='takeover'){
      oval(0,0,31,31,ink)
      for(const d of [-1,1]){
@@ -516,7 +615,11 @@ function siegeChoice(){
     }
    })
    text(name,-74,y-(last?38:30),last?17:22,accent,ink,3,.65,'left')
-   if(key==='takeover'){
+   if(key==='root'){
+    text('Trade EMPs for ally drones.',-74,y-12,13.5,snow,ink,2,0,'left')
+    text('Shoot empty booths to claim.',-74,y+10,13,snow,ink,2,0,'left')
+    text('7s control • Get one now!',-74,y+33,13,'#91ffca',ink,2,0,'left')
+   }else if(key==='takeover'){
     text('Capture both towers now.',-74,y-12,14,snow,ink,2,0,'left')
     text('All captures last 12s (+5s).',-74,y+10,14,snow,ink,2,0,'left')
     text('+20% tower damage',-74,y+33,13,'#91ffca',ink,2,0,'left')
@@ -527,7 +630,7 @@ function siegeChoice(){
    }else if(last){
     text(upgrade?'+'+run.recruits+' needs only 1 hit.':'40% damage resistance.',-74,y-12,14,snow,ink,2,0,'left')
     text(upgrade?'+99 needs 250 damage.':'No final attack speed surge.',-74,y+10,14,snow,ink,2,0,'left')
-    text(upgrade?'+99 gate respawns 5s faster!':run.outlaw?'Weaker Titans & half the theft!':'Weaker Titans & 50% weaker Chill!',-74,y+33,12,'#91ffca',ink,2,0,'left')
+    text(upgrade?'+99 gate respawns 5s faster!':run.python?'Weaker Titans & half Corruption!':run.outlaw?'Weaker Titans & half the theft!':'Weaker Titans & 50% weaker Chill!',-74,y+33,12,'#91ffca',ink,2,0,'left')
    }else{
     text(gates?'+'+run.recruits+' needs only 2 hits.':'Slower attacks and Titans.',-74,y,15,snow,ink,2,0,'left')
     text(gates?'+99 needs 500 damage.':'Take 25% less damage.',-74,y+23,15,snow,ink,2,0,'left')
@@ -548,16 +651,17 @@ function panel(){
  const paused=mode==='pause',won=mode==='won'
  modal(()=>{
   at(0,-24,1,()=>panelBase(374))
-  const title=paused?'PAUSED':won?(run.outlaw?'BUSTED!':run.blizzard?'MELTED!':run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
+  const title=paused?'PAUSED':won?(run.python?'404: BOSS NOT FOUND!':run.outlaw?'BUSTED!':run.blizzard?'MELTED!':run.siege?'CLAW DOWN!':'TITAN DOWN!'):'SQUAD DOWN'
   if(won&&lastTokens)text('SECTOR '+(run.sector/pageSize)+' COMPLETE!',0,-167,25,yellow,ink,6,.8)
-  else text(title,0,-167,33,yellow,ink,7,1.6)
+  else text(title,0,-167,won&&run.python?22:33,yellow,ink,7,1.6)
   text(won?'Stage '+run.sector+' Clear   •   '+run.kills+' KOs':('Stage '+run.sector)+'   •   '+(run.siege?'Phase '+run.boss.phase:'Wave '+run.wave)+'   •   '+run.kills+' KOs',0,-113,17)
   text(run.score.toLocaleString()+' pts',0,-72,32,snow,ink,5,1)
   if(run.berserk){
-   flameBadge(-108,-36,.96)
-   text(won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,'#ffcf68',ink,2,.25)
+   if(won&&newPure&&hasSectors())veteranBadge(-110,-36,1.12)
+   else flameBadge(-108,-36,.96)
+   text(won&&newPure&&hasSectors()?'VETERAN BADGE EARNED':won?(newBadge?'BERSERK BADGE EARNED':'BERSERK CLEAR  •  2x'):'BERSERK  •  2x COINS',10,-35,15,won&&newPure&&hasSectors()?'#92f5ff':'#ffcf68',ink,2,.25)
   }else text('Best  '+max(high,run.score).toLocaleString(),0,-35,16,'#9aeaff')
-  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.outlaw?'Robbin’ Hood had ':run.blizzard?'Sir Melts-a-Lot had ':run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
+  const note=won?(!lockerSaved||!saveOK?'+'+lastWinCoins+' Coins  •  Session only':'+'+lastWinCoins+' Coins'+(lastCases===2?'  +2 Cases':award?'  +1 Case':'')+(lastTokens?'  +1 Perk Token':'   •   '+coins.toLocaleString()+' total')):paused?'Your current run is paused':run.extraTroops?'Reinforcements now give +'+troopBonus(run.sector)+' soldiers':run.boss?(run.python?'Python.exe had ':run.outlaw?'Robbin’ Hood had ':run.blizzard?'Sir Melts-a-Lot had ':run.siege?'Claw had ':'Titan had ')+run.boss.hp.toLocaleString()+' HP left':'Try catching a green gate'
   text(note,0,1,won&&lastTokens?14:15,won?'#a3ff91':'#ffe882')
   const finish=won&&run.sector===stageLimit
 
@@ -639,7 +743,7 @@ let selection={rush:false,troops:false,berserk:false}
 const boostCosts={rush:50,troops:10}
 function troopBonus(n){return 5*((losses[n]||0)+1)}
 function boostPrice(key){
- if(key==='rush'&&run?.freeRush)return 0
+ if(key==='rush'&&(run?.freeRush||rushMastered()))return 0
  return boostCosts[key]*(run?.perks.has('sale')?.5:1)
 }
 function rushPrice(){return boostPrice('rush')}
@@ -658,6 +762,7 @@ function deploy(){
  run.permaRush=selection.rush
  run.startSquad(selection.berserk,selection.troops?troopBonus(run.sector):0)
  if(cost){coins-=cost;writeSuits()}
+ if(bossIntro())return
  beginWave()
  intro()
 }
@@ -688,7 +793,7 @@ function boostPanel(){
    text(rush?'Adds 25% fire rate. Stacks with Rush.':'Lose with this boost: next buy adds 5 more.',0,y+26,13,'#dcf5ff')
    if(available)action((active?'Remove ':'Add ')+title,0,y,322,96,()=>toggleBoost(key))
   }
-  const tip=sectorInfo(n)[1]
+  const tip=selection.berserk&&hasSectors()?(run.perks.size||selection.rush||selection.troops?'Veteran needs no perks or boosts.':'Veteran • Eligible'):sectorInfo(n)[1]
   text(tip,0,98,13,yellow,ink,2,.15)
   const replay=n<unlocked
   const prizes=winCases(n,selection.berserk)
@@ -720,6 +825,7 @@ const enemyLessons={
  20:['snowArcher','archer']
 }
 function enemyLesson(){
+ if(run.python)return
  if(run.cyber&&mode==='play'&&!run.over){
   if(run.cores.length&&teach('pulse50',run.cores[0]))return
  }
@@ -738,7 +844,7 @@ const lessons={
  sapIntro:['Sapshooter','Dodge repeated sap shots!','Each hit slows fire by 10%','for 3 seconds. Hits stack!'],
  bard32Song:['Battle Bard','Its lane gets +25% damage','and +28% speed during songs.','Invincible until it starts walking!'],
  armor33:['Heavies return!','Wooden armor, same tough Heavy.','Break through before the troops','behind it get too close.'],
- towerCapture:['Meet the Rangers','Surviving Rangers fortify towers.','Shoot an empty tower to capture','it until the next wave.'],
+ towerCapture:['Meet the Rangers','Towers upgrade at 3 and 5 Rangers.','Shoot an empty tower for +5 troops','and ally fire until the next wave.'],
  shieldedRunner:['Shielded Runner','The blue bar shows shield HP.','Once the shield breaks, this','Runner sprints at double speed!'],
  frostWalker:['Frost Walker','Enemies move faster on its ice.','Take out the Walker and the trail','melts away in 2 seconds.'],
  returningSummoner:['Summoners return!','New hat, same tricks. Stop the','Summoner before it calls in','reinforcements.'],
@@ -804,7 +910,7 @@ function boostLesson(id){
   'Reinforcements add 5 soldiers.',
   'Perma-Rush is free this time!'
  ]:[
-  'Enemies deal 1.5× damage!',
+  '1.25× damage except Titans',
   'Earn 2× coins. First clear on',
   'every 5th stage gives 2 cases!'
  ]

@@ -6,6 +6,7 @@ function artFile(name){
  return img
 }
 const sheets=[0,1,2,3].map(artFile)
+const veteranArt=artFile('veteran')
 const heroes=artFile('heroes'),caseArt=artFile('kukri')
 for(const n of suitSheets.slice(1))sheets.push(artFile('suit-'+n))
 let arrivals=[],rescues=[],slotNoticeUntil=0
@@ -25,12 +26,12 @@ function clawCue(key){
  const source=ac.createBufferSource(),level=ac.createGain()
  source.buffer=decodedClips[key]
  level.gain.value=key==="charge"?.34:.75
- source.connect(level);level.connect(mix);source.start()
+ source.connect(level);level.connect(fxBus);source.start()
 }
 function audio(){
  try{if(!ac){
   ac=new (window.AudioContext||window.webkitAudioContext)()
-  mix=ac.createGain();mix.gain.value=sound?1:0;mix.connect(ac.destination);loadClips()
+  mix=ac.createGain();mix.connect(ac.destination);fxBus=ac.createGain();musicBus=ac.createGain();fxBus.connect(mix);musicBus.connect(mix);adjustAudio();loadClips()
  }if(ac.state==='suspended')ac.resume()}catch{}
 }
 function beep(f,end,len=.08,vol=.035,type='sine',delay=0){
@@ -38,13 +39,14 @@ function beep(f,end,len=.08,vol=.035,type='sine',delay=0){
  const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain()
  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+len)
  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+len)
- o.connect(g);g.connect(mix);o.start(t);o.stop(t+len+.01)
+ o.connect(g);g.connect(musical?musicBus:fxBus);o.start(t);o.stop(t+len+.01)
 }
-function jingle(win){(win?[392,523,659,784,1046]:[294,220,165,110]).forEach((n,i)=>beep(n,n,.36,.08,'triangle',i*.115))}
+function jingle(win){musical=true;(win?[392,523,659,784,1046]:[294,220,165,110]).forEach((n,i)=>beep(n,n,.36,.08,'triangle',i*.115));musical=false}
 function tones(notes,step,duration,volume,type='triangle',delay=0){
  notes.forEach((f,i)=>beep(f,f,duration,volume,type,delay+i*step))
 }
 function waveCue(wave){
+ musical=true
  const titan=wave===5
  if(run.five){
   // Two low drums and a minor call distinguish the island waves.
@@ -57,6 +59,7 @@ function waveCue(wave){
   beep(145,37,.95,.14,'sawtooth')
   tones([220,165,110],.19,.54,.106,'triangle')
  }else tones([392,523,659],.098,.31,.094)
+ musical=false
 }
 function beginWave(){
  changeMode('play')
@@ -656,7 +659,7 @@ function enemySize(f,home=false){
  return f.titan?min(104,edge(y)*.31)*(frozenRoad?clip(.64+(f.z-.225)*1.7,.64,1):1): (b?min(217,W*(fiveRoad?.375:.48))*(.54+f.z*.54):min(65,W*(home?.13:.155))*(fiveRoad?.73:1)*(.42+.59*f.z)*(f.heavy?1.42:f.role==='walker'||f.shield?1.24:1))
 }
 function enemy(f,home=false){
- const y=floorY(f.z),x=laneX(f.x,y),b=f.boss||f.titan
+ const y=floorY(f.z),x=laneX(f.x+(f.spread||0),y),b=f.boss||f.titan
  let size=enemySize(f,home)*(cyberRoad?botScale(f):1)
  if(cyberRoad){
   if(home&&(f.role==='split'||f.role==='slip'))size=min(size,edge(y)*.137)
@@ -834,7 +837,7 @@ function shatterSound(volume){
    previous=n
   }
   const src=ac.createBufferSource()
-  src.buffer=buf;src.connect(mix);src.start()
+  src.buffer=buf;src.connect(fxBus);src.start()
  }
  beep(1240,318,.064,.054*volume,'triangle')
  for(const [f,d] of [[2110,0],[3457,.013],[1523,.033],[2786,.056],[4080,.078],[1871,.125],[3221,.175],[2465,.239]]){
@@ -842,6 +845,12 @@ function shatterSound(volume){
  }
 }
 function emit(kind,v){
+ if(kind==='pyWarn'){
+  const f={fatal:250,syntax:800,loop:1240,fork:480}[v]
+  for(let i=0;i<(v==='fatal'?4:2);i++)beep(f,f*1.6,.18,.05,'triangle',i*.2)
+  return
+ }
+ if(kind==='pyFire'){beep(1250,110,.15,.043,'triangle');return}
  if(cyberSound(kind,v))return
  if(kind==='fortify'){
   beep(165,65,.14,.066,'triangle');beep(1240,660,.2,.037,'sine',.06);return
@@ -875,7 +884,7 @@ function emit(kind,v){
   for(let j=0;j<5;j++)beep(225+j*37,90,.058,.04,'sawtooth',.21+j*.06)
   return
  }
- if(run?.outlaw&&(kind==='crack'||kind==='halfway')){
+ if((run?.outlaw||run?.python)&&(kind==='crack'||kind==='halfway')){
   for(let j=0;j<3;j++)beep(550-j*62,232-j*24,.13,.052,'sawtooth',.14*j)
   if(kind==='crack')crash(.45)
   return
@@ -1012,7 +1021,7 @@ function guildArcher(x,y,scale,a){
  })
 }
 // Static side profiles. Local +X points toward the center of the bridge.
-function towerGuard(id,side){
+function towerGuard(id,side,remote=false){
  at(-side*6,-40,side,()=>{
   const steel='#293753',black='#111831',white='#f7ffff',cyan='#57fffb'
   const suit=['#227bff','#0acd52','#ffad17','#ff3494','#f4ca87','#586686','#ff8834','#c2eeff','#ff4921','#ffb020','#203551','#b231fd'][id]
@@ -1065,6 +1074,13 @@ function towerGuard(id,side){
    rect(-22,-58,44,34,grad(-58,34,white,suit,suit,steel),9,ink,3)
    rect(2,-50,23,22,black,5);rect(14,-46,5,13,accent,2)
    rect(-22,-48,12,17,black,4);rect(-20,-45,8,11,accent,2)
+  }
+  if(remote){
+   rect(-6,-48,32,17,ink,5);rect(3,-46,21,11,'#37eaff',4)
+   line(snow,2,7,-38,11,-44)
+   rect(5,-25,25,14,ink,5);oval(12,-20,3,3,yellow);oval(24,-20,2,2,'#66ffea')
+   for(const a of [5,28])oval(a,-15+sin(clock*5),5,5,suit,ink,2)
+   return
   }
   // A braced rifle with the muzzle in line with the outgoing tracer.
   rect(0,-23,53,11,steel,3,ink,2)
@@ -1157,13 +1173,19 @@ function archer(a){
  if(a.tower&&run.archers.find(f=>f.x===a.x)!==a)return
  const d=a.tower?towerSize(y):min(64,edge(y)*.212)
  oval(x,y,d*.43,d*.13,'#25194373')
- if(a.tower){
-  watchtower(x,y,d,run.archers.filter(f=>f.x===a.x))
- }else if(run.frozen)snowBow(a,x,y,d)
+ const crew=a.tower?run.archers.filter(f=>f.x===a.x):[a]
+ if(a.tower)watchtower(x,y,d,crew)
+ else if(run.frozen)snowBow(a,x,y,d)
  else sprite(3,floor(clock*6+a.seed)%8,x,y,d*(a.flash>0?1.05:1))
- const top=y-d*(a.tower?(run.archers.filter(f=>f.x===a.x).length>2?1.22:1.06):1)
- rect(x-d*.41,top-5,d*.82,7,ink,4)
- rect(x-d*.41+1,top-4,(d*.82-2)*a.hp/a.max,5,'#ff6362',3)
+ // One segment per living Ranger in the same order as the tower sprites.
+ const top=y-d*(a.tower?(crew.length>2?1.22:1.06):1)
+ const width=d*.82,left=x-width/2,slot=(width-2)/crew.length
+ rect(left,top-5,width,7,ink,4)
+ crew.forEach((unit,i)=>{
+  const start=left+1+i*slot,w=slot-(i<crew.length-1?2:0)
+  if(crew.length>1)rect(start,top-4,w,5,'#583047',2)
+  rect(start,top-4,w*unit.hp/unit.max,5,'#ff6362',crew.length>1?2:3)
+ })
 }
 function incoming(a,mark){
  const origin=floorY(run.guild&&!run.outlaw?.29:a.z)
@@ -1272,6 +1294,7 @@ function effectHud(){
  }
  if(run.damageTime>0)items.push({label:'+25% DMG  '+seconds(run.damageTime),color:yellow,
    width:180,pct:run.damageTime/4,bg:'#582a09'})
+ if(run.python)for(const left of run.pulses)items.push({label:'EMP +25%  '+seconds(left),color:'#72ffff',bg:'#053455',width:176,pct:left/3})
  if(run.sap.length){
   const sap=run.sap[0],left=sap.end-run.time
   items.push({label:'SAP −'+run.sap.length*10+'% FIRE  '+seconds(left),short:'SAP −'+run.sap.length*10+'%',color:'#ffcd47',bg:'#70330d',width:212,pct:left/sap.duration})
@@ -1679,6 +1702,7 @@ function siegeRig(){
  const lane=edge(y)*.193
  const drive=a?.ram?clip((b.z-.15)/.79,0,1):0
  const k=min(.94,lane/51)*(1+.54*drive)
+ if(run.python)return pythonRig(b,x,y,k)
  if(run.outlaw){
   hood(b,x,y,k)
   if(!run.over){
@@ -1780,15 +1804,19 @@ function damagePickup(g){
 }
 function siegeHud(y){
  const b=run.boss
- if(run.outlaw)y-=min(topGap,14)
+ if(run.python||run.outlaw)y-=min(topGap,14)
  else if(run.blizzard)y-=10
  const attack=run.outlaw&&run.attack
- const title=attack?({blast:'EXPLOSIVE ARROW',rob:'HIGHWAY ROBBERY',sweep:attack.shots[0].lane<0?'RAPID FIRE  >>>':'<<<  RAPID FIRE',burst:'TRIPLE THREAT'})[attack.type]:
+ const title=run.python?(run.attack?pythonNames[run.attack.type]:'Stage 60   PYTHON.EXE'):attack?({blast:'EXPLOSIVE ARROW',rob:'HIGHWAY ROBBERY',sweep:attack.shots[0].lane<0?'RAPID FIRE  >>>':'<<<  RAPID FIRE',burst:'TRIPLE THREAT'})[attack.type]:
    'Stage '+run.sector+(run.outlaw?'   ROBBIN’ HOOD':run.blizzard?'   SIR MELTS-A-LOT':'   ADMIRAL CLAW')
- text(title,0,y-14,min(19,W*.042),attack?yellow:snow,ink,4,.6)
+ if(run.python&&run.attack){
+  const span=min(W-143,226)
+  rect(-span/2,y-29,span,27,'#a30f37',9,'#ff8a85',2)
+  text(title,0,y-15,min(19,span/9.5),snow,ink,3,.6)
+ }else text(title,0,y-14,min(19,W*.042),attack?yellow:snow,ink,4,.6)
  const w=min(W-146,264)
  rect(-w/2-3,y+1,w+6,20,ink,8)
- const marks=run.outlaw?[0,.30,.60,1]:run.blizzard?[0,.25,.5,1]:[0,.5,1]
+ const marks=run.outlaw||run.python?[0,.30,.60,1]:run.blizzard?[0,.25,.5,1]:[0,.5,1]
  for(let j=0;j<marks.length-1;j++){
   const fraction=marks[j+1]-marks[j],x=-w/2+marks[j]*w+1,n=w*fraction-2
   rect(x,y+4,n,14,'#39204f',4)
@@ -1797,7 +1825,8 @@ function siegeHud(y){
  }
  text('PHASE '+b.phase+'   •   '+b.hp.toLocaleString()+' HP',0,y+35,16,snow,ink,4,.3)
  const msg=({takeover:'HOSTILE TAKEOVER',gates2:'EVEN BETTER GATES',weaker2:'EVEN WEAKER BOSS',overload:run.weaponMisses>=2?(run.weaponGate?'AUTO-CATCH ACTIVE':'NEXT WEAPON AUTO-CATCH'):run.weaponMisses?'GRAB & GO  •  1 MISS':'GRAB & GO'})[run.finalPick]||(run.perk==='weaker'?'WEAKER BOSS':run.perk==='gates'?'BETTER GATES':'ARCHERS  '+run.marks+'/3')
- if(run.outlaw)text('RANGERS '+run.marks+'/'+run.marksNeeded+'  •  '+(run.finalPick||run.perk?msg:'DMG GATE'),0,y+51,11,yellow,ink,3)
+ if(run.python)text('OPERATORS '+run.marks+'/6  •  '+(run.finalPick==='root'?'ROOT ACCESS':run.perk?msg:'DMG GATE'),0,y+51,11,yellow,ink,3)
+ else if(run.outlaw)text('RANGERS '+run.marks+'/'+run.marksNeeded+'  •  '+(run.finalPick||run.perk?msg:'DMG GATE'),0,y+51,11,yellow,ink,3)
  else if(run.blizzard)text(msg,0,y+53,12,yellow,ink,3)
  else text(msg+(run.permaRush?'   '+Math.round(run.fireRate*100)+'% FIRE':''),0,y+56,14,yellow,ink,4,.4)
  powerHud()
@@ -1813,7 +1842,7 @@ const impacts=[
  [2.54,30,-90,.73],[2.87,0,-49,1.65]
 ]
 function hasDrop(){return run.siege&&pendingSector?.clears&&!pendingSector.legacy}
-function victoryLength(){return run.siege?wreckDuration+(hasDrop()?dropDuration:0):fadeDuration}
+function victoryLength(){return run.siege?(run.python?pythonEnd:wreckDuration)+(hasDrop()?dropDuration:0):fadeDuration}
 function wreckPoint(){
  const b=run.boss,y=floorY(b.z),x=laneX(b.x,y)
  const size=min(.94,edge(y)*.193/51)*(1+.54*clip((b.z-.15)/.79,0,1))
@@ -1829,11 +1858,12 @@ function crash(power){
   low+=.14*(v-low)
   a[i]=power*(.7*low+.21*v*Math.exp(-p*30))*Math.exp(-p*5)*min(1,(1-p)*30)
  }
- const src=ac.createBufferSource();src.buffer=buf;src.connect(mix);src.start()
+ const src=ac.createBufferSource();src.buffer=buf;src.connect(fxBus);src.start()
  beep(136,32,len,.115*power,'triangle')
  beep(355,68,.12,.034*power,'sawtooth')
 }
 function wreckSounds(prev,t){
+ if(run.python)return pythonSounds(prev,t)
  for(const [time,x,y,power] of impacts)if(prev<time&&t>=time)crash(power)
  if(prev<wreckDuration&&t>=wreckDuration&&hasDrop())beep(175,780,.48,.06,'triangle')
 }
@@ -1877,6 +1907,7 @@ function blast(age,power,seed){
  c.restore()
 }
 function clawWreck(t){
+ if(run.python)return pythonWreck(t)
  if(run.outlaw&&t>1.6&&t<wreckDuration){
   const p=(t-1.6)/(wreckDuration-1.6)
   text('BUSTED!',0,370-26*easeReveal(p),38,yellow,ink,7,1)
@@ -1905,7 +1936,7 @@ function clawWreck(t){
   if(age>=0&&age<1.12)at(x+dx*size,y+dy*size,size*power,()=>blast(age,power,i))
  }
 }
-function playfield(){
+function playfield(showBoss=true){
  const lane=round(run.x)
  const span=fiveRoad?.093:.154,center=lane*(fiveRoad?.193:.322)
  const a=edge(164),b=edge(base+35)
@@ -1920,9 +1951,10 @@ function playfield(){
  }
  if(run.cyber)cyberFloor()
  else if(run.trails.length)iceRoad()
+ if(run.python&&run.attack&&!fading)pyLanes(run.attack)
  if(run.siege){
-  if(run.attack&&!fading)run.outlaw?hoodWarning(run.attack,false):dangerRoad(run.attack)
-  if(!fading&&run.boss.z<=.15)siegeRig()
+  if(run.attack&&!fading&&!run.python)run.outlaw?hoodWarning(run.attack,false):dangerRoad(run.attack)
+  if(showBoss&&!fading&&run.boss.z<=.15)siegeRig()
  }
  if(run.guild&&run.five){
   const y=floorY(run.towers[0].z),d=towerSize(y)
@@ -1946,6 +1978,12 @@ function playfield(){
     text(Math.ceil(run.respawn)+'s',laneX(x,y),y-20,21,'#e5c7ff',ink,5)
    }
    if(run.cyber)hackOverlay(x,depth)
+   if(run.corrupt>0){
+    const py=floorY(depth),px=laneX(x,py)
+    rect(px-38,py-58,76,39,'#260829ef',8,'#ff4973',2)
+    text('LOCKED',px,py-47,12,snow)
+    text(run.corrupt.toFixed(1)+'s',px,py-30,14,'#ff9fb3')
+   }
    c.globalAlpha=fading?1-t*t*(3-2*t):1
   }
  for(const g of run.gates)movingGate(g)
@@ -1979,7 +2017,7 @@ function playfield(){
  if(run.siege){
   const waiting=run.foes.filter(f=>f.titan&&f.z<=.226).length
   if(waiting>1)text('×'+waiting,23,floorY(.225)-15,16,yellow,ink,4,.5)
-  if(!fading&&run.boss.z>.15)siegeRig()
+  if(showBoss&&!fading&&run.boss.z>.15)siegeRig()
  }
  c.restore()
  if(fading){
@@ -1991,7 +2029,7 @@ function playfield(){
  team(run.x,run.count,false)
  if(run.siege){
   for(const g of run.damageGates){damagePickup(g);catchLine(g,lane,true)}
-  if(run.attack)run.outlaw?hoodWarning(run.attack,true):siegeAttack(run.attack)
+  if(run.attack)run.python?pythonWarning(run.attack):run.outlaw?hoodWarning(run.attack,true):siegeAttack(run.attack)
  }
  for(const g of run.gates)catchLine(g,lane)
  if(run.weaponGate)catchLine(run.weaponGate,lane)
@@ -2001,6 +2039,7 @@ function playfield(){
   for(const g of arrivals)arrivalFx(g)
  }
  if(run.cyber&&!fading)droneArt()
+ if(run.python)pythonFacilities()
  if(run.guild)for(const f of run.foes)if(f.aiming)sapWarning(f)
  for(const a of run.arrows)incoming(a,run.arrows.find(b=>b.target===a.target)===a)
  if(run.five&&!run.siege)for(const x of [-2,2]){
@@ -2028,6 +2067,9 @@ function icon(name,x,y){
     if(sound){c.beginPath();c.arc(-1,0,7+i*5,-.81,.81);c.strokeStyle=snow;c.lineWidth=2.7;c.stroke()}
     else line(snow,2.7,5,-4+i*8,12,4-i*8)
    }
+  }else if(name==='settings'){
+   for(let i=0;i<8;i++)at(0,0,1,()=>{c.rotate(i*TAU/8);rect(-2,-12,4,7,snow,1)})
+   oval(0,0,9,9,snow);oval(0,0,4,4,ink)
   }else if(name==='pause'){rect(-9,-10,6.7,20,snow,2);rect(2,-10,6.7,20,snow,2)}
   else text('?',0,0,27,snow,null,0,1.1)
  })
@@ -2039,7 +2081,7 @@ function roundButton(name,x,y,cb){
  oval(x,y+3,23,23,'#0b3e78');oval(x,y,23,23,ink);oval(x,y,20.5,20.5,'#88daff')
  oval(x,y+1,19.6,19.6,grad(y-20,40,'#277ce2','#1544a2'))
  icon(name,x,y)
- action(name==='sound'?(sound?'Mute':'Unmute'):name==='pause'?'Pause':'How to play',x,y,51,51,cb)
+ action(name==='settings'?'Settings':name==='sound'?(sound?'Mute':'Unmute'):name==='pause'?'Pause':'How to play',x,y,51,51,cb)
 }
 function primary(label,y,cb,small=false,x=0,w=small?210:248){
  const h=small?56:66
@@ -2138,7 +2180,6 @@ function endShow(shop){
  receipt=null
  if(r.clears)rememberPage(min(sectorNames.length-1,r.i+1))
  goHome()
- if(shop){visitSkins();changeMode('perks');return}
  openSectors()
  if(!r.legacy&&r.clears&&r.n<stageLimit){
   carryStage={n:r.n+1,score:r.score}
@@ -2146,6 +2187,12 @@ function endShow(shop){
  }
  cardPage=cardPosition=sectorPage=min(sectorNames.length-1,r.i+Number(!!r.clears))
  previewSector=min(currentStage(),(sectorPage+1)*pageSize)
+ if(!r.legacy&&r.clears&&r.n===15)openReport(true)
+ if(!r.legacy&&(r.clears&&r.n===stageLimit||earnedRush||r.fires&&berserkWins.size===stageLimit))openReport()
+ if(shop){
+  if(mode!=='roadReport')goHome()
+  visitSkins();changeMode('perks')
+ }
 }
 function readingToken(){return receipt?.clears&&!receipt.legacy&&!receipt.read}
 function revealStart(){return receipt.i+1<sectorNames.length?2.5:3.6}
@@ -2191,9 +2238,9 @@ function advanceShow(dt){
 function tokenDrop(){
  const r=pendingSector
  if(!r?.clears||r.legacy||!run.siege)return
- const p=clip((victoryTime-wreckDuration)/dropDuration,0,1)
+ const p=clip((victoryTime-(run.python?pythonEnd:wreckDuration))/dropDuration,0,1)
  if(!p)return
- const {x,cy:y}=wreckPoint()
+ const {x,cy:y}=run.python?{x:0,cy:344}:wreckPoint()
  const target=(H+topGap-botGap)/2-100*showScale()
  const scale=showScale()
  at(x*(1-easeReveal(p)),y+(target-y)*p-105*sin(Math.PI*p),scale*(.1+.9*easeReveal(p)),()=>{
@@ -2344,8 +2391,10 @@ function celebration(){
  sync()
 }
 function paint(){
+ if(mode==='cinema')return playCinema()
+ if(mode==='settings'){controls=[];road(clock*.48);settingsPanel();sync();return}
  if(mode==='celebrate')return celebration()
- if(mode==='sectors')return sectorBrowser()
+ if(mode==='sectors'||mode==='roadReport')return sectorBrowser()
  if(inWardrobe())return wardrobe()
  controls=[]
  const home=mode==='home'||mode==='help'&&pausedFrom==='home'||mode==='map'&&returnMode==='home'
@@ -2359,6 +2408,7 @@ function paint(){
  if(mode==='play'||mode==='home'){
   const x=min(W/2-37,414),y=topGap+43
   roundButton('sound',x,y,toggleSound)
+  if(home)roundButton('settings',x,y+56,()=>changeMode('settings'))
   roundButton(home?'help':'pause',-x,y,home?showHelp:pause)
  }else if(mode==='victory')tokenDrop()
  else panel()
@@ -2378,7 +2428,7 @@ function sync(){
  })
 }
 function toggleSound(){
- sound=!sound;if(mix)mix.gain.value=sound?1:0;try{localStorage.surgeMute=sound?'0':'1'}catch{}
+ sound=!sound;adjustAudio();try{localStorage.surgeMute=sound?'0':'1'}catch{}
  if(sound)beep(500,880,.1)
 }
 function changeMode(newMode){
@@ -2412,25 +2462,32 @@ function steer(e){
  if(abs(run.aim)===run.extent){startAim=run.aim;dragOrigin=e.clientX}
 }
 canvas.onpointerdown=e=>{
+ if(mode==='settings')return adjustSlider(e,true)
  if(mode!=='play'||pointer!==null)return
  pointer=e.pointerId;canvas.setPointerCapture(pointer)
  dragOrigin=e.clientX;startAim=run.aim;moved=false
 }
-canvas.onpointermove=e=>{if(pointer===e.pointerId)steer(e)}
-canvas.onpointerup=e=>{
+canvas.onpointermove=e=>{if(mode==="settings")return adjustSlider(e,false);if(pointer===e.pointerId)steer(e)}
+canvas.onpointerup=e=>{sliderKey=null;
  if(pointer!==e.pointerId)return
  if(!moved&&abs(e.clientX-dragOrigin)<5&&(e.clientY*H/innerHeight)<735-botGap)run.aim=clip(round((e.clientX-innerWidth*.5)*H/innerHeight/laneX(1,clip(e.clientY*H/innerHeight,255,base))),-run.extent,run.extent)
  else {steer(e);run.aim=round(run.aim)}
  pointer=null
 }
-canvas.onpointercancel=e=>{if(pointer===e.pointerId){run.aim=round(run.aim);pointer=null}}
+canvas.onpointercancel=e=>{sliderKey=null;if(pointer===e.pointerId){run.aim=round(run.aim);pointer=null}}
 window.addEventListener('keydown',e=>{
  if(e.repeat)return
+ if(mode==='cinema'&&['Escape',' ','Enter'].includes(e.key)){e.preventDefault();finishCinema();return}
+ if(mode==='roadReport'){
+  if(e.target.tagName!=='BUTTON'&&['Enter','Escape',' '].includes(e.key)){e.preventDefault();closeReport()}
+  return
+ }
+ if(mode==='settings'&&e.key==='Escape'){changeMode('home');return}
  if(mode==='sectors'&&['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){
   if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return
   e.preventDefault()
   if(e.key.startsWith('Arrow'))stepCard(e.key==='ArrowRight'?1:-1)
-  else if(!currentCard(cardPage)&&!cardSlide&&!cardGesture)visitSector(cardPage)
+  else if(!cardSlide&&!cardGesture)currentCard(cardPage)?changeMode(returnMode):visitSector(cardPage)
   return
  }
  if(mode==='lesson'&&e.key==='Escape'){leaveLesson(true);return}
@@ -2459,6 +2516,12 @@ let last=0,lastPaint=''
 function loop(now){
  let dt=min(.072,(now-last)/1000);last=now
  if(mode==='celebrate'&&showTime>=7&&handle&&mode===lastPaint){requestAnimationFrame(loop);return}
+ if(mode==='cinema'){
+  clock+=dt;cinemaTime+=dt
+  if(cinemaTime>=5.5)finishCinema()
+  else if(cinemaTime>=3.06&&cinemaTime-dt<3.06){crash(.6);beep(120,530,.46,.06,'triangle')}
+  paint();lastPaint=mode;requestAnimationFrame(loop);return
+ }
  if(mode==='celebrate'){clock+=dt;advanceShow(dt)}
  else if(mode==='home'||mode==='play'||mode==='victory'||inWardrobe()||(mode==='lesson'&&guide?.id==='pilots50'))clock+=dt
  else if(mode==='sectors'&&!cardGesture&&cardSlide)advanceCard(dt)
@@ -2468,6 +2531,7 @@ function loop(now){
   victoryTime+=dt
   if(victoryTime>=victoryLength()){
    if(pendingSector)beginShow()
+   else if(earnedRush){goHome();openSectors();openReport();jingle(true)}
    else{changeMode('won');jingle(true);if(run.sector===5&&award)teach('crate')}
   }
  }else if(mode==='play'){
@@ -2482,7 +2546,7 @@ function loop(now){
   gateLesson()
   if(run.choosing)changeMode('perk')
   if(run.over){
-   if(run.over==='won')clearSector(run.sector,run.berserk,run.score)
+   if(run.over==='won')clearSector(run.sector,run.berserk,run.score,run)
    else loseSector(run)
    if(run.over==='won'){
     victoryTime=0;flash=0
@@ -2568,6 +2632,7 @@ function botArt(f,size,home){
  const hack=f.role==='hack',split=f.role==='split',pad=f.role==='slip'
  const t=home?clock:run.time,stun=!home&&run.emp
  const pulse=stun?0:sin(t*10+(f.seed||0))
+ if(f.titan)return mechaTitan(f,size,t)
  if(split)return splitterArt(f,size,t,stun)
  if(pad)return speedArt(f,size,t,stun)
  const neon=stun?'#96abcc':hack?'#55ff86':'#ff364e'
@@ -2736,7 +2801,7 @@ function cyberFloor(){
  if(!run.emp)for(const trail of run.trails)boostStrip(trail)
  for(const a of run.cores)stationArt(a)
  const h=run.hacker
- if(h&&(run.hacked||h.upload))for(const x of [-1,1]){
+ if(h&&(run.hacked||h.upload))for(const x of (run.python?[-2,2]:[-1,1])){
   if(x>0&&(run.respawn||(!h.upload&&!run.shieldHP)))continue
   const y=floorY(h.z),end=floorY(gateDepth(x))-32
   c.save();c.setLineDash([6,6]);c.lineDashOffset=-run.time*42
@@ -2850,7 +2915,7 @@ function stationArt(a){
  // Keep digits readable even on the narrowest road.
  const left=run.boothSeconds(a),final=left===Infinity
  const label=final?'∞':max(1,Math.ceil(left-1e-7))+'s'
- const fill=a.core?(final?1:clip(left/max(.001,run.wave*14-a.exposedAt),0,1)):min(1,a.pod.charge)
+ const fill=a.core?(final?1:clip(left/max(.001,run.python?5:run.wave*14-a.exposedAt),0,1)):min(1,a.pod.charge)
  const tint=a.core?(!final&&left<=3?'#ff775f':'#5dfaff'):run.emp?'#9caed4':'#ffb134'
  const w=clip(d*.8,47,74),tx=x-w/2,ty=y-max(2,d*.22-8),digits=label.length>2?23:17
  const span=w-digits-8
@@ -2863,7 +2928,7 @@ function droneArt(){
  if(run.emp){
   const r=(3-run.emp)*900
   c.beginPath();c.arc(0,base-210,r,0,TAU);c.strokeStyle='#85ffff99';c.lineWidth=9;c.stroke()
-  text('EMP  '+run.emp.toFixed(1)+'s',0,base-115,18,'#77ffff',ink,5,.7)
+  if(!run.python)text('EMP  '+run.emp.toFixed(1)+'s',0,base-115,18,'#77ffff',ink,5,.7)
  }
  for(const d of run.drones){
   const a=d.age,p=clip(a/.36,0,1),exit=clip((a-1.55)/.55,0,1)
@@ -2925,8 +2990,431 @@ function cyberSound(kind,v){
  return true
 }
 
+const pythonNames={syntax:'SSSYNTAX ERROR',fork:'FORK BOMB',loop:'INFINITE LOOP',fatal:'FATAL ERROR'}
+function pythonBoard(t,p,charge){
+ const neon=p===1?'#28f8ff':p===2?'#ffc542':'#ff456c'
+ for(const s of [-1,1])at(0,0,s,()=>{
+  const wing=charge*15
+  poly('#131338',27,-13,65+wing,-28,59+wing,-2,34,10)
+  poly('#7957d2',31,-9,61+wing,-21,53+wing,-5,32,3)
+  poly(neon,36,-6,57+wing,-16,52+wing,-8)
+  for(let i=0;i<p;i++){
+   const x=23+i*14
+   poly(neon,x-6,0,x+6,0,x+1,12+sin(t*28+i)*4)
+   poly(snow,x-3,0,x+3,0,x,9)
+  }
+ },1)
+ poly('#0b1031',-64,-13,64,-13,44,4,0,11,-44,4)
+ poly('#948bff',-58,-10,58,-10,41,-3,-41,-3)
+ line(neon,4,-43,0,0,7,43,0)
+ poly(ink,-12,-8,12,-8,0,8);poly(neon,-7,-6,7,-6,0,3)
+}
+function snakeArt(x,y,k,t,phase,shift=0,attack=run.attack){
+ const p=phase,neon=['','#63ff67','#ffb02b','#ff344c'][p],trim=['','#beff63','#fff479','#ff9771'][p]
+ const dark='#0b1032',body=['','#058266','#bd451e','#822260'][p]
+ const loop=attack?.type==='loop'?min(1,attack.age*3):0
+ const transform=sin(shift*Math.PI),spread=p===1?0:1-shift
+ const open=attack?(.5+.5*sin(t*14)):0
+ const hover=sin(t*4)*3
+ at(x,y,k,()=>{
+  c.translate(0,hover-14*transform)
+  // The tail unfolds into a moving figure eight behind the armored hood.
+  for(let i=17;i>=0;i--){
+   const u=i/17,a=u*TAU+t*1.4
+   const wide=spread*(22+loop*30)
+   const xx=sin(u*10+t*.82)*(34+wide)*(1-loop)+sin(a)*80*loop
+   const yy=-20-44*(1-u)*(1-u)-sin(u*9+t)*6-spread*35*u+loop*sin(2*a)*23
+   at(xx,yy,(16-u*9)/15,()=>{
+    if(i>12&&i%2)poly(goldPy(),-6,-7,1,-23,8,-7)
+    oval(0,0,16,16,dark);oval(0,0,13,13,body)
+    oval(-3,-4,10,8,neon)
+    poly(dark,-12,1,0,6,12,1,9,8,0,12,-9,8)
+    line(trim,2,-7,4,0,7,7,4)
+    if(i%3===0&&p>1&&i>3){
+     rect(-8,9,16,6,dark,2)
+     poly('#41f8ff',-5,14,5,14,0,19+4*sin(i+t*27))
+    }
+   })
+  }
+  at(0,0,1,()=>{c.rotate(.045*sin(t*4));pythonBoard(t,p,spread)})
+  at(sin(t*3)*4,-64+sin(t*5)*3,1,()=>{
+   c.rotate(.055*sin(t*3))
+   for(const d of [-1,1])at(0,0,d,()=>{
+    poly(dark,13,-16,45,-35,40,-6,30,19,8,30)
+    poly('#5947a3',18,-12,40,-28,33,0,19,18)
+    line(neon,3,27,-9,35,-17,32,-7,25,1)
+    if(p>1)poly('#ffd142',19,-21,31,-40,28,-20)
+   },1)
+   oval(0,13,25,15+open*6,dark)
+   oval(0,14,20,10+open*6,'#ad2058')
+   if(sin(t*5)>.26||open){
+    const tip=35+sin(t*14)*4
+    line('#ff487d',4,0,17,3,tip-4,-2,tip+3);line('#ff487d',3,3,tip-4,8,tip+2)
+   }
+   for(const s of [-1,1])poly(snow,s*10,10,s*20,10,s*13,27+3*p)
+   poly(dark,-34,-12,-23,-32,0,-38,23,-32,34,-12,29,9,14,18,-14,18,-29,9)
+   poly(body,-29,-12,-21,-28,0,-33,21,-28,29,-12,23,6,-23,6)
+   poly(neon,-28,-13,-18,-27,0,-32,18,-27,28,-13,0,-4)
+   poly(trim,-16,-25,0,-31,13,-26,0,-24)
+   poly(dark,0,-31,8,-24,0,-16,-8,-24)
+   poly('#56ffff',0,-28,4,-24,0,-20,-4,-24)
+   for(const s of [-1,1])at(0,0,s,()=>{
+    if(p<3){
+     poly(dark,-1,-12,33,-16,29,0,21,5,7,3,1,-6)
+     poly('#244581',5,-10,29,-13,24,-7,9,-5)
+     poly('#84faff',12,-10,18,-11,13,-5,8,-5)
+     if(p===2&&s>0)line('#acfaff',1.7,22,-13,17,-6,21,-5,16,3)
+    }else{
+     poly(dark,1,-11,29,-20,24,0,8,3)
+     poly('#ffdc32',5,-8,24,-14,20,-3,10,-2)
+     oval(15,-7,2,5,dark)
+    }
+   },1)
+   oval(0,8,22,8,dark);oval(0,7,20,7,trim)
+   for(const s of [-1,1])oval(7*s,6,2,2.8,dark)
+   if(!run.over&&run.boss.flash>0) sparkle(22,-22,8,snow)
+  })
+  if(transform>.01){
+   for(let i=0;i<12;i++){
+    const a=i*TAU/12+shift*3,r=54+transform*35
+    sparkle(cos(a)*r,-43+sin(a)*r,transform*6,trim)
+   }
+  }
+ })
+ function goldPy(){return p===3?'#ff8535':'#ffd838'}
+}
+function pythonRig(b,x,y,k){
+ const t=run.time+1.65*(b.phase-1-Number(run.choosing))-run.breakTime
+ const change=run.breakTime/1.65
+ const phase=b.phase-Number(run.choosing||change>.6)
+ const lift=run.attack?.type==='fatal'?sin(min(1,run.attack.age/run.attack.shots[0].impact)*Math.PI)*15:0
+ const s=min(1.04,max(.62,k),(y-topGap-86)/112)
+ snakeArt(x,y-lift,s,t,phase,change)
+ poly(yellow,x-7,y+18,x+7,y+18,x,y+10)
+ if(change){
+  rect(-141,base-166,282,35,'#090e31ed',9,'#64faff',2)
+  text(b.phase===2?'HARDWARE UPGRADE':'OVERCLOCKED!',0,base-148,18,b.phase===2?yellow:'#ff6174',ink,3)
+ }
+}
+// Draw hazard rails under units so even a four-lane hit leaves targets readable.
+function pyLanes(a){
+ const start=floorY(.31),end=base+27
+ for(let lane=-2;lane<=2;lane++){
+  const safe=a.type==='fatal'&&lane===a.safe
+  const h=a.shots.find(h=>h.lane===lane&&!h.done&&a.age>=h.warn)
+  if(!safe&&!h)continue
+  const close=!safe&&run.impactSeconds(h.impact-a.age)<.36
+  const color=safe?'#30ff99':close?'#ff2841':'#ff3556'
+  const x=(d,y)=>laneX(lane+d*.46,y)
+  poly(grad(start,end-start,color+'09',color+'35',color+(close?'99':'5a')),x(-1,start),start,x(1,start),start,x(1,end),end,x(-1,end),end)
+  for(const d of [-1,1]){
+   line(color+'55',8,x(d,start),start,x(d,end),end)
+   line(safe?'#6affaf':close?'#ffbbb3':'#ff4c5b',2.5,x(d,start),start,x(d,end),end)
+  }
+ }
+}
+function pythonWarning(a){
+ const y=floorY(run.boss.z)-37,ox=laneX(a.from,floorY(run.boss.z))
+ const fatal=a.type==='fatal',fork=a.type==='fork',splitY=y+(base-y)*.43
+ const mid=laneX(a.middle||0,splitY)
+ if(fork){
+  line(ink,7,ox,y,mid,splitY);line(yellow,3.5,ox,y,mid,splitY)
+  const u=min(1,a.age*2/a.shots[0].impact)
+  oval(ox+(mid-ox)*u,y+(splitY-y)*u,9,9,yellow)
+ }
+ const seen=new Set(),badges=[]
+ for(const h of a.shots){
+  if(a.age<h.warn||a.age>h.impact+.16)continue
+  const x=laneX(h.lane,base),sy=fork?splitY:y,sx=fork?mid:fatal?laneX(h.lane,y):ox
+  if(h.done){line('#ff394caa',fatal?23:10,sx,sy,x,base);line('#fff5cf',fatal?9:4,sx,sy,x,base);continue}
+  if(seen.has(h.lane))continue
+  seen.add(h.lane);badges.push(h)
+  const q=clip((a.age-h.warn)/(h.impact-h.warn),0,1)
+  line('#220827cc',6,sx,sy,x,base);line(fork?'#ffb934':'#ff5358',3,sx,sy,x,base)
+  if(!fatal&&(!fork||q>.5)){
+   const u=fork?q*2-1:clip(1-(h.impact-a.age)/.49,0,1)
+   at(sx+(x-sx)*u,sy+(base-sy)*u,.76+.5*u,()=>{
+    oval(0,0,16,16,'#ff303c88');oval(0,0,12,12,fork?yellow:a.type==='loop'?'#ff466d':'#85ff53')
+    oval(0,0,9,9,ink);text(a.type==='loop'?'∞':fork?'Y':String(floor(a.age*12)%2),0,0,14,snow)
+   })
+  }
+ }
+ const by=base-90,scale=min(1,edge(by)*.193/70)
+ if(fatal)at(laneX(a.safe,by),by,scale,()=>{
+  rect(-31,-25,62,51,'#04362f',11,'#67ffac',3)
+  line('#84ffbd',5,-10,-11,-3,-4,11,-18)
+  text('SAFE',0,11,17,'#adffd0',ink,3)
+ })
+ for(const h of badges)at(laneX(h.lane,by),by,scale,()=>{
+  const left=run.impactSeconds(h.impact-a.age),q=1-(h.impact-a.age)/(h.impact-h.warn)
+  const urgent=left<.36
+  rect(-31,-25,62,52,urgent?'#b21631':'#290d24',10,ink,6)
+  rect(-31,-25,62,52,urgent?'#b21631':'#290d24',10,urgent?'#ffed94':'#ff525a',3)
+  text('!',-20,-7,23,yellow,ink,3,1)
+  text((Math.ceil(left*10)/10).toFixed(1)+'s',7,-6,16,snow,ink,2,.45)
+  rect(-26,8,52,12,'#070921',4,'#fff8ea',1.5)
+  if(q>0)rect(-25,9,50*q,10,urgent?yellow:'#ff4055',3)
+ })
+}
+function allyDrone(x,y,k){
+ at(x,y,k,()=>{
+  for(const s of [-1,1]){
+   line(ink,5,0,0,s*18,-7);oval(s*18,-8,10,3,'#a8ffff')
+   oval(s*18,-8,10*abs(cos(clock*40)),2,'#008dff')
+  }
+  rect(-12,-8,24,16,'#008aff',6,ink,3);oval(0,0,5,5,'#8effff')
+ })
+}
+function pythonFacilities(){
+ for(const t of run.towers){
+  const x=laneX(t.x,floorY(t.z)),y=floorY(t.z),k=min(1,edge(y)*.17/100)
+  if(t.mode==='crew'){
+   const n=run.rangerCount(t)
+   if(n>1)text('×'+n,x,y+10,13,yellow,ink,3)
+   continue
+  }
+  if(t.mode==='core')continue
+  at(x,y,k,()=>{
+   poly(ink,-54,-26,54,-26,44,1,-44,1)
+   rect(-44,-22,88,14,t.friendly?'#209fff':'#574796',4)
+   if(t.friendly)at(0,10,1,()=>towerGuard(equipped,-Math.sign(t.x),true))
+   else if(t.mode==='claim')allyDrone(0,-48,1.23)
+  })
+  if(t.mode==='open')continue
+  const claim=t.mode==='claim',col=claim?yellow:'#58e6ff'
+  if(claim)text('CAPTURE',x,y-15,11,yellow,ink,3)
+  rect(x-33,y-6,66,28,ink,6,col,1)
+  text((claim?t.hp+' HP':t.friendly?'ALLY':'OFF')+' '+Math.ceil(t.remaining)+'s',x,y+3,10.8,col)
+  rect(x-28,y+12,56,5,'#534f7e',2)
+  rect(x-28,y+12,56*(claim?1-t.hp/t.max:t.remaining/(t.friendly?7:8)),5,col,2)
+  if(t.friendly&&t.tracer){
+   const u=clip((run.time-t.tracer.at)/.75,0,1),ty=floorY(t.tracer.z)-20,tx=laneX(t.tracer.x,ty+20)
+   const dx=x+(tx-x)*sin(u*Math.PI),dy=y-57+(ty-y)*sin(u*Math.PI)-50*sin(u*Math.PI)
+   allyDrone(dx,dy,.68)
+   if(u>.38&&u<.74)oval(tx,ty-(.74-u)*145,5,6,'#6affff',ink,2)
+   if(u>.74)sparkle(tx,ty,12,snow)
+  }
+ }
+}
+
+const preferences={master:1,music:1,sfx:1,intros:0}
+try{Object.assign(preferences,JSON.parse(localStorage.getItem('adAudioIntro1')||'{}'))}catch{}
+let fxBus,musicBus,musical=false,sliderKey=null,cinemaTime=0
+function adjustAudio(){
+ if(mix){
+  mix.gain.value=sound?preferences.master:0
+  fxBus.gain.value=preferences.sfx
+  musicBus.gain.value=preferences.music
+ }
+ try{localStorage.setItem('adAudioIntro1',JSON.stringify(preferences))}catch{}
+}
+function settingsPanel(){
+ modal(()=>{
+  panelBase(494)
+  text('SETTINGS',0,-202,30,yellow,ink,5,1)
+  for(const [j,key] of ['master','music','sfx'].entries()){
+   const y=-149+j*68,w=preferences[key]*272
+   text(['Master volume','Music & jingles','Sound effects'][j],-139,y,16,snow,ink,2,0,'left')
+   text(round(preferences[key]*100)+'%',139,y,15,'#78fffc',ink,2,0,'right')
+   rect(-136,y+20,272,10,ink,5)
+   rect(-136,y+20,w,10,'#24dfff',5)
+   oval(w-136,y+25,10,10,yellow,ink,3)
+  }
+  pill(sound?'Mute':'Unmute',0,61,145,toggleSound)
+  text('Boss intros',-146,126,16,snow,ink,2,0,'left')
+  pill(['First time','Always','Off'][preferences.intros],64,126,168,()=>{
+   preferences.intros=(preferences.intros+1)%3;adjustAudio();handle=''
+  })
+  primary('DONE',196,()=>changeMode('home'),true)
+ })
+}
+function adjustSlider(e,start){
+ const k=min(1.14,(W-26)/360),x=(e.clientX-innerWidth/2)*H/innerHeight/k,y=(e.clientY*H/innerHeight-425)/k
+ if(start){
+  const j=round((y+124)/68)
+  if(abs(x)>154||j<0||j>2||abs(y+124-j*68)>24)return
+  sliderKey=['master','music','sfx'][j];canvas.setPointerCapture(e.pointerId)
+ }
+ if(!sliderKey)return
+ preferences[sliderKey]=round(100*clip((x+136)/272,0,1))/100
+ adjustAudio();paint()
+}
+function bossIntro(){
+ if(!run.siege||preferences.intros===2||preferences.intros===0&&seenLessons.has('bossIntro'+run.sector))return false
+ cinemaTime=0;changeMode('cinema');beep(65,270,.8,.06,'triangle')
+ return true
+}
+function finishCinema(){
+ if(mode!=='cinema')return
+ introLayer=null;rememberLesson('bossIntro'+run.sector)
+ beginWave()
+}
+// Composite the real opening frame behind the moving character. Drawing to
+// a layer lets particles and the HUD set alpha without breaking the reveal.
+let introLayer
+function revealBattle(alpha){
+ if(!introLayer)introLayer=document.createElement('canvas')
+ if(introLayer.width!==canvas.width||introLayer.height!==canvas.height){
+  introLayer.width=canvas.width;introLayer.height=canvas.height
+ }
+ const main=c
+ try{
+  c=introLayer.getContext('2d')
+  c.setTransform(D,0,0,D,W/2*D,0);c.lineJoin='round'
+  c.clearRect(-W/2,0,W,H)
+  playfield(false);hud()
+  const x=min(W/2-37,414),y=topGap+43
+  roundButton('sound',x,y,toggleSound);roundButton('pause',-x,y,pause)
+ }finally{c=main;controls=[]}
+ c.save();c.globalAlpha=alpha;c.drawImage(introLayer,-W/2,0,W,H);c.restore()
+}
+function playCinema(){
+ controls=[];base=641-botGap*.97
+ // Hold the actual first gameplay frame for the final beat, before simulation starts.
+ if(cinemaTime>=5.36){
+  road(run.time);playfield();hud()
+  const x=min(W/2-37,414),y=topGap+43
+  roundButton('sound',x,y,toggleSound);roundButton('pause',-x,y,pause)
+  controls=[];sync();return
+ }
+ const t=cinemaTime,p=easeReveal((t-1.28)/1.95),title=easeReveal((t-3.06)/.42),out=easeReveal((t-4.18)/1.18)
+ const s=run.sector,py=s===60,accent=py?'#7dff92':s===45?'#ffda55':s===30?'#70efff':'#ff9367'
+ const b=run.boss,k=min(2.2,(W-30)/(py?156:180)),cx=(1-out)*(s===45?-W*.58*(1-p):py?W*.56*(1-p):0)
+ const cy=(1-out)*(435+(s===30?-490:s===15?305:85)*(1-p)-sin(p*Math.PI)*86)+out*floorY(b.z)
+ road(run.time)
+ if(t>4.13)revealBattle(easeReveal((t-4.13)/1.23))
+ rect(-W/2,0,W,H,'rgba(3,6,33,'+((py?.85:.54)*(1-out))+')')
+ c.save();c.globalAlpha=1-out
+ for(let i=0;i<40;i++){
+  const x=((i*97+sin(t*2+i)*17+W)%W)-W/2,y=(i*113+t*(s===30?88:py?138:60))%H
+  if(py)text(String(i%2),x,y,13,'#4eff7655')
+  else if(s===30)oval(x,y,3,3,'#e5ffffcb')
+  else if(s===45)at(x,y,1,()=>{c.rotate(i+t*3);oval(0,0,7,3,'#83ce39')})
+  else oval(x,H-y,6,6,'#7ceaff55',snow,1)
+ }
+ c.restore()
+ if(py&&t<2.4){
+  for(const d of [-1,1])oval(29*d,327,16,5,'#79ff63')
+  text(t<.74?'Connecting to Cyber City…':t<1.4?'Administrator access granted':'Running Python.exe…',0,433,18,accent,ink,3)
+ }
+ if(t>1.28){
+  c.save();c.globalAlpha=min(1,p*4)
+  // Use the identical pose, origin, perspective and animation clock as play.
+  const by=floorY(b.z),bx=laneX(b.x,by),scale=1+(k/(py?.85:s===30?.76:s===45?.91:1)-1)*(1-out)
+  c.translate(cx+bx*out,cy);c.scale(scale,scale)
+  c.rotate((py?TAU:s===30?.27:s===45?.6:0)*(p-1))
+  c.translate(-bx,-by);siegeRig()
+  c.restore()
+ }
+ if(t>2.55&&t<3.65){
+  const u=(t-2.55)/1.1
+  for(let i=0;i<24;i++)sparkle(cos(i*2.4)*u*W*.52,360+sin(i*2.4)*u*186,8*sin(Math.PI*u),accent)
+ }
+ if(title){
+  c.save();c.globalAlpha=title*(1-out)
+  const w=min(370,W-22),y=494+(1-title)*35
+  rect(-w/2,y,w,92,'#091530ee',17,accent,2)
+  text('SECTOR '+s/15+'   •   STAGE '+s,0,y+24,15,accent)
+  text(campaign[s][0].toUpperCase(),0,y+58,min(30,w*.082),yellow,ink,4,.6)
+  c.restore()
+ }
+ c.save();c.globalAlpha=1-easeReveal((t-4.05)/.48)
+ pill('Skip',0,699-botGap,132,finishCinema);c.restore()
+ sync()
+}
+const pythonEnd=6.05,shorts=[[.44,-43,-31],[.78,39,-50],[1.1,0,3]]
+function pythonSounds(prev,t){
+ const cue=at=>prev<at&&t>=at
+ if(cue(.01))beep(180,1150,1.42,.065,'triangle')
+ for(const [at] of shorts)if(cue(at)){
+  beep(1850,92,.19,.037,'sawtooth')
+  for(let j=0;j<5;j++)beep(2300-j*267,351,.046,.022,'square',.024*j)
+ }
+ if(cue(1.42)){
+  for(let i=0;i<20;i++)beep(1600-57*i,350+i*32,.052,.015,'square',i*.048)
+  beep(420,31,.73,.16,'sine');beep(1630,43,.57,.055,'triangle')
+  for(let i=0;i<12;i++)beep(2100-i*141,92,.084,.024,'square',i*.034)
+ }
+ if(cue(2.83)){beep(619,622,.11,.06,'triangle');beep(380,343,.34,.075,'triangle',.115)}
+ if(cue(pythonEnd)&&hasDrop())beep(175,780,.48,.06,'triangle')
+}
+function pythonWreck(t){
+ if(t>=pythonEnd)return
+ const b=run.boss,y0=floorY(b.z),x0=laneX(b.x,y0)
+ const k0=min(1.04,max(.62,min(.94,edge(y0)*.193/51)),(y0-topGap-86)/112)
+ const u=easeReveal(t/1.06),k=k0+(min(1.64,W/213)-k0)*u
+ const x=x0*(1-u),y=y0+(389-y0)*u
+ const end=easeReveal((t-5.7)/.35)
+ c.save();c.globalAlpha=easeReveal(t/.95)*(1-end)
+ rect(-W/2,0,W,H,'#030923af');c.restore()
+ if(t<2.7)at(x,y,k,()=>{
+  const age=run.time+3.3+t*.7
+  if(t<.68)snakeArt(0,0,1,age,3,0,run.deathAttack)
+  else{
+   // Sample only opaque cells of the actual pose. Delete from the board up,
+   // letting broken scan lines drift sideways before the last squares fade.
+   const sheet=pythonWreck.sheet??=document.createElement('canvas')
+   if(sheet.width!==448){sheet.width=448;sheet.height=320}
+   const main=c
+   try{
+    c=sheet.getContext('2d',{willReadFrequently:true})
+    c.setTransform(2,0,0,2,224,248);c.clearRect(-112,-124,224,160)
+    snakeArt(0,0,1,age,3,0,run.deathAttack)
+   }finally{c=main}
+   const mask=sheet.getContext('2d').getImageData(0,0,448,320).data
+   const frame=floor(t*16)
+   for(let row=0;row<32;row++){
+    const yy=row*5-124
+    const roll=sin(row*57+frame*17)
+    const slip=abs(roll)>.91?roll*9:0
+    for(let col=0;col<45;col++){
+     const xx=col*5-112,index=row*45+col
+     const seed=.5+.5*sin(index*743.7)
+     const lag=.85+(31-row)*.042+seed*.29
+     const d=t-lag
+     if(d>.29)continue
+     const sx=col*10,sy=row*10
+     if(d<-.07){
+      c.drawImage(sheet,sx,sy,10,10,xx+slip,yy,5.15,5.15)
+      continue
+     }
+     const px=4*((sy+5)*448+min(447,sx+5))
+     if(mask[px+3]<36)continue
+     const u=clip(d/.29,0,1),dir=sin(index*121)>0?1:-1
+     const color=index%3===0?'#ff477b':index%3===1?'#52feff':'#f6ffff'
+     c.globalAlpha=1-u
+     rect(xx+slip+dir*u*(22+62*seed),yy-u*seed*14,5+(1-u)*abs(roll)*6,4.5,color)
+     c.globalAlpha=1
+    }
+   }
+  }
+  for(const [start,dx,dy] of shorts){
+   const a=(t-start)/.31
+   if(a<=0||a>=1)continue
+   sparkle(dx,dy,16*(1-a),'#afffff')
+  }
+ })
+ const show=easeReveal((t-2.7)/.22)
+ if(show>0){
+  c.save();c.globalAlpha=show*(1-end)
+  at(0,344+14*(1-show),min(1.32,(W-24)/334),()=>{
+   rect(-162,-97,324,202,'#050828',20,ink,8)
+   rect(-162,-101,324,200,grad(-101,200,'#231543','#081436'),20,'#65fcff',3)
+   for(let j=0;j<3;j++)oval(-140+14*j,-83,4,4,['#ff506f',yellow,'#44ffc2'][j])
+   text('PYTHON.EXE',0,-83,13,'#acfeff',ink,2)
+   line('#425896',2,-160,-66,160,-66)
+   text('404:',0,-15,77,'#c92166',ink,6,2)
+   text('404:',0,-20,77,'#ffdb47',ink,6,2)
+   text('BOSS NOT FOUND!',0,41,28,snow,ink,5,.9)
+   for(const d of [-1,1])line('#5cfaff',3,d*84,77,d*124,77)
+   text('OFFLINE',0,77,14,'#ff7896',ink,2)
+  })
+  c.restore()
+ }
+}
+
 if(pendingSector)beginShow(true)
-Promise.all([...[...sheets,heroes,caseArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
+Promise.all([...[...sheets,heroes,caseArt,veteranArt].map(i=>i.decode()),document.fonts.load('700 30px LastAdFont')]).then(()=>{
  resize();document.querySelector('#loading').remove();requestAnimationFrame(loop)
 }).catch(()=>{const loading=document.querySelector('#loading');loading.textContent='Tap to reload Last Ad';loading.onclick=()=>location.reload()})
 
